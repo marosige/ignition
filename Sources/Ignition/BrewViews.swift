@@ -250,6 +250,8 @@ struct PackagePills: View {
     let ref: PackageRef
     var comment: String?
     var editable = true
+    /// Show the profile's name next to its icon (the detail page has room for it).
+    var showNames = false
 
     var body: some View {
         if ref.isIgnitionTool {
@@ -277,9 +279,9 @@ struct PackagePills: View {
         HStack(spacing: 5) {
             ForEach(have, id: \.self) { name in
                 if editable {
-                    PackagePill(ref: ref, profile: name)
+                    PackagePill(ref: ref, profile: name, showName: showNames)
                 } else {
-                    ProfileChip(name: name, dimmed: !state.layers.contains(name))
+                    ProfileChip(name: name, dimmed: !state.layers.contains(name), showName: showNames)
                 }
             }
             if editable {
@@ -315,11 +317,12 @@ struct PackagePill: View {
     @EnvironmentObject var store: BrewStore
     let ref: PackageRef
     let profile: String
+    var showName = false
     @State private var asking = false
 
     var body: some View {
         Button { asking = true } label: {
-            ProfileChip(name: profile, dimmed: !state.layers.contains(profile))
+            ProfileChip(name: profile, dimmed: !state.layers.contains(profile), showName: showName)
         }
         .buttonStyle(.plain)
         .help("In the \(profile.capitalized) profile – click to remove")
@@ -745,7 +748,7 @@ struct PackageDetailView: View {
 
                 card("Profiles") {
                     VStack(alignment: .leading, spacing: 8) {
-                        PackagePills(ref: package.ref, comment: package.desc)
+                        PackagePills(ref: package.ref, comment: package.desc, showNames: true)
                         Text(package.ref.isIgnitionTool
                              ? "Ignition installs this itself – no profile needed."
                              : "Profiles that list it get it installed by Apply. Click a pill to remove it, + to add it to another profile.")
