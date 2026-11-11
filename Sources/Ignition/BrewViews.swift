@@ -529,7 +529,7 @@ struct BrewDiscoverView: View {
                                     Spacer()
                                     PackagePills(ref: .mas(m.id, m.name))
                                     if store.masInstalled.contains(m.id) {
-                                        Label("Installed", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                                        StatusLabel(text: "Installed", symbol: "checkmark.circle.fill", color: .green)
                                     } else {
                                         Button("Get") { Task.detached { _ = Mas.install(m.id) { _ in } } }
                                             .buttonStyle(.glassProminent)
@@ -625,7 +625,7 @@ struct PackageRow: View {
             }
             Spacer()
             if installed {
-                Label("Installed", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                StatusLabel(text: "Installed", symbol: "checkmark.circle.fill", color: .green)
                 UninstallButton(ref: package.ref, assumeInstalled: true)
             }
         }
@@ -659,6 +659,23 @@ enum SoftwareSource {
         case .formula: return .secondary
         case .appStore: return .blue
         }
+    }
+}
+
+/// A small coloured status in a list row: a symbol and a word, close together (a `Label` leaves
+/// a wide gap between them inside a form row).
+struct StatusLabel: View {
+    let text: String
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+            Text(text)
+        }
+        .font(.caption)
+        .foregroundStyle(color)
     }
 }
 
@@ -884,11 +901,7 @@ struct InstalledView: View {
                         Text((store.working.contains("all") ? "Waiting · " : "") + "\(info.from) → \(info.to)")
                             .font(.caption).foregroundStyle(store.working.contains("all") ? Color.secondary : Color.orange)
                     } else if let to = store.updatedTo[key] {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                            Text("Updated to \(to)")
-                        }
-                        .font(.caption).foregroundStyle(.green)
+                        StatusLabel(text: "Updated to \(to)", symbol: "checkmark.circle.fill", color: .green)
                     } else {
                         Text(item.desc).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -1191,7 +1204,7 @@ struct BrewfileView: View {
                     Button("Install") { Task { await store.install(pkg, addTo: nil, state: state) } }
                         .buttonStyle(.glass).controlSize(.small)
                 } else {
-                    Label("Missing", systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange)
+                    StatusLabel(text: "Missing", symbol: "exclamationmark.circle", color: .orange)
                 }
             }
             PackagePills(ref: ref, comment: comment)
