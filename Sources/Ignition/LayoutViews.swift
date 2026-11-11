@@ -72,7 +72,7 @@ struct DockEditorView: View {
     private var items: [DockItem] { state.editing.dock ?? [] }
 
     var body: some View {
-        List {
+        Form {
             Section { ProfileTargetPicker() }
             Section {
                 fixedRow(name: "Finder", note: "always first") {
@@ -121,6 +121,7 @@ struct DockEditorView: View {
             }
             if let result { Section { Text(result).font(.callout) } }
         }
+        .formStyle(.grouped)
         .navigationTitle("Dock Layout")
         .toolbar {
             ToolbarItemGroup {
@@ -307,7 +308,7 @@ struct FinderSidebarView: View {
     private var items: [SidebarItem] { state.editing.finderSidebar ?? [] }
 
     var body: some View {
-        List {
+        Form {
             Section { ProfileTargetPicker() }
             Section {
                 ForEach(items) { item in
@@ -325,6 +326,7 @@ struct FinderSidebarView: View {
             }
             if let result { Section { Text(result) } }
         }
+        .formStyle(.grouped)
         .navigationTitle("Finder Sidebar")
         .toolbar {
             ToolbarItemGroup {

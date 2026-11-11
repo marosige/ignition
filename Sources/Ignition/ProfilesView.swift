@@ -35,7 +35,7 @@ struct ProfilesView: View {
                     .controlSize(.large)
                     .padding(.top, 4)
             }
-            .padding(24)
+            .padding(28)
             .frame(maxWidth: 760, alignment: .leading)
             .frame(maxWidth: .infinity)
         }

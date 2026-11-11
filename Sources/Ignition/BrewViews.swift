@@ -440,7 +440,7 @@ struct BrewDiscoverView: View {
             } else if results.isEmpty && (!showsStore || storeResults.isEmpty) {
                 ContentUnavailableView.search(text: query)
             } else {
-                List {
+                Form {
                     ForEach(results) { p in
                         Button { state.path.append(.brew(p)) } label: {
                             PackageRow(package: p, installed: store.installedIDs.contains(p.id))
@@ -471,6 +471,7 @@ struct BrewDiscoverView: View {
                         }
                     }
                 }
+                .formStyle(.grouped)
             }
         }
         .navigationTitle("Install Software")
@@ -664,7 +665,7 @@ struct InstalledView: View {
     }
 
     var body: some View {
-        List {
+        Form {
             Section {
                 HStack(spacing: 10) {
                     Picker("", selection: $planFilter) {
@@ -690,6 +691,7 @@ struct InstalledView: View {
                 ForEach(filtered) { row($0) }
             }
         }
+        .formStyle(.grouped)
         .overlay {
             if items.isEmpty { ContentUnavailableView("Nothing installed yet", systemImage: "mug") }
             else if filtered.isEmpty { ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle") }
@@ -976,7 +978,7 @@ struct BrewfileView: View {
     var body: some View {
         let layers = state.viewLayers
         let others = state.profileNames.filter { !layers.contains($0) }
-        List {
+        Form {
             ForEach(layers + others, id: \.self) { name in
                 section(name, onThisMac: state.layers.contains(name))
             }
@@ -998,6 +1000,7 @@ struct BrewfileView: View {
                 }
             }
         }
+        .formStyle(.grouped)
         .navigationTitle("Profile Software")
         .task { await store.refreshEverything() }
         .toolbar {

@@ -9,7 +9,7 @@ struct DotfilesView: View {
     @State private var message: String?
 
     var body: some View {
-        List {
+        Form {
             Section { ProfileTargetPicker() }
             Section {
                 if entries.isEmpty {
@@ -51,6 +51,7 @@ struct DotfilesView: View {
             }
             if let message { Section { Text(message).foregroundStyle(.secondary) } }
         }
+        .formStyle(.grouped)
         .navigationTitle("Dotfiles")
         .toolbar {
             ToolbarItemGroup {
