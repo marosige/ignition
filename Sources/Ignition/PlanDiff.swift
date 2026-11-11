@@ -103,13 +103,24 @@ extension AppState {
             }
             // Dock
             let oldDock = old.dock ?? [], newDock = new.dock ?? []
-            if oldDock != newDock {
+            // Items compare by content: the ids are made up fresh every time a profile is read.
+            func key(_ d: DockItem) -> String {
+                "\(d.kind.rawValue)|\(d.path ?? "")|\(d.kind == .folder ? "\(d.folderDisplay.rawValue)/\(d.folderView.rawValue)/\(d.folderSort.rawValue)" : "")"
+            }
+            if oldDock.map(key) != newDock.map(key) {
                 let oldPaths = oldDock.compactMap(\.path), newPaths = newDock.compactMap(\.path)
                 let added = newDock.filter { $0.path != nil && !oldPaths.contains($0.path!) }
                 let removed = oldDock.filter { $0.path != nil && !newPaths.contains($0.path!) }
                 for d in added { add(.added, "dock.rectangle", d.title, detail: "Dock") { $0.dock = old.dock } }
                 for d in removed { add(.removed, "dock.rectangle", d.title, detail: "Dock") { $0.dock = old.dock } }
-                if added.isEmpty && removed.isEmpty { add(.changed, "dock.rectangle", "Dock order or spacers", detail: "Dock") { $0.dock = old.dock } }
+                // What both sides still have: did the order, the spacers or a folder's options change?
+                let keptOld = oldDock.filter { $0.path == nil || newPaths.contains($0.path!) }
+                let keptNew = newDock.filter { $0.path == nil || oldPaths.contains($0.path!) }
+                if keptOld.map(key) != keptNew.map(key) {
+                    let samePaths = keptOld.compactMap(\.path) == keptNew.compactMap(\.path)
+                    let title = samePaths ? "Dock spacers or folder options" : "Dock order"
+                    add(.changed, "dock.rectangle", title, detail: "Dock") { $0.dock = old.dock }
+                }
             }
             // Login apps, folders, sidebar
             for a in Set(new.startup.apps).subtracting(old.startup.apps).sorted() {
