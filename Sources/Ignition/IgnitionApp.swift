@@ -41,8 +41,11 @@ struct ContentView: View {
             // Package pages replace the section instead of being pushed, so only the
             // toolbar's own back/forward buttons exist.
             Group {
-                if let package = state.path.last {
-                    PackageDetailView(package: package)
+                if let page = state.path.last {
+                    switch page {
+                    case .brew(let package): PackageDetailView(package: package)
+                    case .appStore(let entry): AppStoreDetailView(entry: entry)
+                    }
                 } else {
                     DetailRouter(destination: state.destination ?? .overview)
                 }

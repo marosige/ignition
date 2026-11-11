@@ -48,7 +48,7 @@ final class AppState: ObservableObject {
 
     @Published var destination: Destination? = .overview
     /// Detail pages pushed inside a section (e.g. a Homebrew package).
-    @Published var path: [BrewPackage] = []
+    @Published var path: [PackagePage] = []
     @Published var showConnection = false
     /// A setting to scroll to and flash after navigating from Apply or a diff.
     @Published var focusPref: String?

@@ -4,6 +4,12 @@ import IgnitionCore
 
 // MARK: - What a package is, across Homebrew, the App Store and VS Code
 
+/// A software page the detail area can show.
+enum PackagePage: Hashable {
+    case brew(BrewPackage)
+    case appStore(MasEntry)
+}
+
 enum PackageRef: Hashable {
     case cask(String), formula(String), mas(Int, String), vscode(String)
 
@@ -52,6 +58,10 @@ extension PackageRef {
         default: return false
         }
     }
+}
+
+extension PackageRef {
+    var isAppStore: Bool { if case .mas = self { return true } else { return false } }
 }
 
 extension PackageRef {
@@ -420,7 +430,7 @@ struct BrewDiscoverView: View {
             } else {
                 List {
                     ForEach(results) { p in
-                        Button { state.path.append(p) } label: {
+                        Button { state.path.append(.brew(p)) } label: {
                             PackageRow(package: p, installed: store.installedIDs.contains(p.id))
                                 .contentShape(Rectangle())
                         }
@@ -431,7 +441,10 @@ struct BrewDiscoverView: View {
                             ForEach(storeResults) { m in
                                 HStack(spacing: 12) {
                                     SourceBadge(source: .appStore)
-                                    Text(m.name).font(.headline)
+                                    Button { state.path.append(.appStore(m)) } label: {
+                                        Text(m.name).font(.headline).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
                                     Spacer()
                                     PackagePills(ref: .mas(m.id, m.name))
                                     if store.masInstalled.contains(m.id) {
@@ -479,7 +492,7 @@ struct PackageRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SourceBadge(source: package.kind == .cask ? .cask : .formula)
+            SourceBadge(source: package.kind == .cask ? .cask : .formula, names: [package.token, package.name])
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(package.name).font(.headline)
@@ -529,14 +542,33 @@ enum SoftwareSource {
 struct SourceBadge: View {
     let source: SoftwareSource
     var size: CGFloat = 34
+    /// Names to look the real app icon up by (cask token, title) for Homebrew apps.
+    var names: [String?] = []
 
     var body: some View {
-        Image(systemName: source.symbol)
+        Group {
+            switch source {
+            case .appStore:
+                AppStoreLogo(size: size)
+            case .cask:
+                if let path = AppIconIndex.path(for: names) {
+                    AppIcon(path: path, size: size)
+                } else {
+                    glassSymbol("app.dashed", tint: .secondary)
+                }
+            case .formula:
+                glassSymbol(source.symbol, tint: source.tint)
+            }
+        }
+        .help(source.label)
+    }
+
+    private func glassSymbol(_ name: String, tint: Color) -> some View {
+        Image(systemName: name)
             .font(.system(size: size * 0.5))
-            .foregroundStyle(source.tint)
+            .foregroundStyle(tint)
             .frame(width: size, height: size)
             .glassEffect(.regular, in: .rect(cornerRadius: size * 0.27))
-            .help(source.label)
     }
 }
 
@@ -676,9 +708,10 @@ struct InstalledView: View {
 
     private func row(_ item: SoftwareItem) -> some View {
         HStack(spacing: 12) {
-            SourceBadge(source: item.source)
+            SourceBadge(source: item.source, names: [item.package?.token, item.name])
             Button {
-                if let package = item.package { state.path.append(package) }
+                if let package = item.package { state.path.append(.brew(package)) }
+                else if case .mas(let id, let name) = item.ref { state.path.append(.appStore(MasEntry(id: id, name: name))) }
             } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.name).font(.headline)
@@ -691,7 +724,7 @@ struct InstalledView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(item.package == nil)
+            .disabled(item.package == nil && !item.ref.isAppStore)
             Spacer()
             if store.updates[item.ref.key] != nil {
                 if store.working.contains(item.ref.key) {
@@ -822,7 +855,7 @@ struct PackageDetailView: View {
                 } else {
                     Image(systemName: package.kind == .cask ? "app.fill" : "terminal.fill")
                         .font(.system(size: 38))
-                        .foregroundStyle(package.kind == .cask ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(Color.secondary)
                         .frame(width: 88, height: 88)
                         .glassEffect(.regular, in: .rect(cornerRadius: 22))
                 }
