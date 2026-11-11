@@ -187,7 +187,8 @@ public enum Setup {
             return false
         }
         log("brew bundle…")
-        let r = Shell.run("brew", ["bundle", "--file=\(AppPaths.generatedBrewfile.path)"], onLine: log)
+        let sudo = merged.casks.isEmpty ? [:] : (Privileged.askpassEnvironment() ?? [:])
+        let r = Shell.run("brew", ["bundle", "--file=\(AppPaths.generatedBrewfile.path)"], env: sudo, onLine: log)
         return r.ok
     }
 

@@ -182,20 +182,27 @@ public enum Brew {
     /// Upgrades one package, or everything when `package` is nil.
     @discardableResult
     public static func upgrade(_ package: BrewPackage?, log: @escaping (String) -> Void) -> ShellResult {
-        guard let package else { return Shell.run("brew", ["upgrade"], onLine: log) }
-        return Shell.run("brew", ["upgrade"] + (package.kind == .cask ? ["--cask"] : []) + [package.token], onLine: log)
+        guard let package else { return Shell.run("brew", ["upgrade"], env: Privileged.askpassEnvironment() ?? [:], onLine: log) }
+        return Shell.run("brew", ["upgrade"] + (package.kind == .cask ? ["--cask"] : []) + [package.token],
+                         env: sudoEnvironment(for: package), onLine: log)
     }
 
     // MARK: Actions
 
     @discardableResult
     public static func install(_ p: BrewPackage, log: @escaping (String) -> Void) -> ShellResult {
-        Shell.run("brew", ["install"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], onLine: log)
+        Shell.run("brew", ["install"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], env: sudoEnvironment(for: p), onLine: log)
     }
 
     @discardableResult
     public static func uninstall(_ p: BrewPackage, log: @escaping (String) -> Void) -> ShellResult {
-        Shell.run("brew", ["uninstall"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], onLine: log)
+        Shell.run("brew", ["uninstall"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], env: sudoEnvironment(for: p), onLine: log)
+    }
+
+    /// Apps (casks) often touch system files, so Homebrew runs `sudo` for them. There is no terminal
+    /// here, so give it the password the app asked for.
+    private static func sudoEnvironment(for package: BrewPackage) -> [String: String] {
+        package.kind == .cask ? (Privileged.askpassEnvironment() ?? [:]) : [:]
     }
 
     // MARK: Brewfile

@@ -13,6 +13,23 @@ public enum Privileged {
         lock.lock(); password = nil; lock.unlock()
     }
 
+    /// Environment for tools that call `sudo` themselves without a terminal (Homebrew removing or
+    /// installing apps with system files): `SUDO_ASKPASS` points at a tiny script that hands over the
+    /// password the app already asked for. Nil when no valid password could be obtained.
+    public static func askpassEnvironment() -> [String: String]? {
+        guard passwordProvider != nil, run("/usr/bin/true").ok else { return nil }
+        lock.lock(); let current = password; lock.unlock()
+        guard let current, !current.isEmpty else { return nil }
+        let script = AppPaths.support.appendingPathComponent("askpass.sh")
+        do {
+            try FileManager.default.createDirectory(at: AppPaths.support, withIntermediateDirectories: true)
+            // The script holds no secret: the password travels in the environment of the tool.
+            try "#!/bin/sh\nprintf '%s\\n' \"$IGNITION_SUDO_PW\"\n".write(to: script, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        } catch { return nil }
+        return ["SUDO_ASKPASS": script.path, "IGNITION_SUDO_PW": current]
+    }
+
     public static func run(_ script: String) -> ShellResult {
         guard let provider = passwordProvider else { return Shell.runPrivilegedViaOsascript(script) }
         var retry = false
