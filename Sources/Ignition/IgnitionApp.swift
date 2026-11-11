@@ -183,13 +183,15 @@ struct DeviceCard: View {
                             .font(.headline)
                             .lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("\(hardware.model) · \(hardware.chip) · \(hardware.memoryGB) GB")
+                        Text("\(hardware.model) · \(hardware.chip)")
                             .font(.caption).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.tail)
-                        Text(hardware.osVersion).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("\(hardware.memoryGB) GB · \(hardware.osVersion)")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                VStack(alignment: .leading, spacing: 4) {
+                ChipFlowLayout(spacing: 4) {
                     ForEach(state.layers, id: \.self) { name in
                         ProfileChip(name: name, showName: true)
                             .help("\(name.capitalized) is configured on this Mac")
@@ -202,6 +204,37 @@ struct DeviceCard: View {
             .contentShape(.rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Lays views out left to right and wraps to the next line when the row is full.
+struct ChipFlowLayout: Layout {
+    var spacing: CGFloat = 4
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(width: proposal.width ?? .infinity, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = arrange(width: bounds.width, subviews: subviews)
+        for (index, origin) in result.origins.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
+                                  proposal: .unspecified)
+        }
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
+        var origins: [CGPoint] = []
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, maxX: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { x = 0; y += rowHeight + spacing; rowHeight = 0 }
+            origins.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            maxX = max(maxX, x - spacing)
+            rowHeight = max(rowHeight, size.height)
+        }
+        return (CGSize(width: maxX, height: y + rowHeight), origins)
     }
 }
 
