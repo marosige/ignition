@@ -884,7 +884,11 @@ struct InstalledView: View {
                         Text((store.working.contains("all") ? "Waiting · " : "") + "\(info.from) → \(info.to)")
                             .font(.caption).foregroundStyle(store.working.contains("all") ? Color.secondary : Color.orange)
                     } else if let to = store.updatedTo[key] {
-                        Label("Updated to \(to)", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark.circle.fill")
+                            Text("Updated to \(to)")
+                        }
+                        .font(.caption).foregroundStyle(.green)
                     } else {
                         Text(item.desc).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
