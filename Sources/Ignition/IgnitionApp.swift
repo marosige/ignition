@@ -6,12 +6,16 @@ import IgnitionCore
 struct IgnitionApp: App {
     @StateObject private var state = AppState.shared
     @StateObject private var store = BrewStore()
+    @StateObject private var discoverMemory = DiscoverMemory()
+    @StateObject private var installedMemory = InstalledMemory()
 
     var body: some Scene {
         WindowGroup("Ignition") {
             ContentView()
                 .environmentObject(state)
                 .environmentObject(store)
+                .environmentObject(discoverMemory)
+                .environmentObject(installedMemory)
                 .frame(minWidth: 940, minHeight: 620)
         }
         .windowToolbarStyle(.unified)

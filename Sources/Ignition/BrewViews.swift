@@ -409,10 +409,7 @@ struct UninstallButton: View {
 struct BrewDiscoverView: View {
     @EnvironmentObject var store: BrewStore
     @EnvironmentObject var state: AppState
-    @State private var query = ""
-    @State private var kind: KindFilter = .all
-    @State private var storeResults: [MasEntry] = []
-    @State private var searchedStore = ""
+    @EnvironmentObject var memory: DiscoverMemory
 
     enum KindFilter: String, CaseIterable, Identifiable {
         case all = "All", apps = "Apps", tools = "Command line", appStore = "App Store"
@@ -427,18 +424,18 @@ struct BrewDiscoverView: View {
         }
     }
 
-    private var results: [BrewPackage] { Brew.search(query, in: store.catalog, kinds: kind.kinds) }
-    private var showsStore: Bool { kind == .all || kind == .appStore }
+    private var results: [BrewPackage] { Brew.search(memory.query, in: store.catalog, kinds: memory.kind.kinds) }
+    private var showsStore: Bool { memory.kind == .all || memory.kind == .appStore }
 
     var body: some View {
         Group {
-            if query.isEmpty {
+            if memory.query.isEmpty {
                 ContentUnavailableView("Search Homebrew and the App Store", systemImage: "sparkle.magnifyingglass",
                                        description: Text("Try “firefox”, “raycast” or “ripgrep”. Press return to include the App Store."))
             } else if store.loading && store.catalog.isEmpty {
                 ProgressView("Loading the Homebrew catalog…")
-            } else if results.isEmpty && (!showsStore || storeResults.isEmpty) {
-                ContentUnavailableView.search(text: query)
+            } else if results.isEmpty && (!showsStore || memory.storeResults.isEmpty) {
+                ContentUnavailableView.search(text: memory.query)
             } else {
                 Form {
                     ForEach(results) { p in
@@ -448,9 +445,9 @@ struct BrewDiscoverView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    if showsStore, !storeResults.isEmpty, searchedStore == query {
+                    if showsStore, !memory.storeResults.isEmpty, memory.searchedStore == memory.query {
                         Section("Mac App Store") {
-                            ForEach(storeResults) { m in
+                            ForEach(memory.storeResults) { m in
                                 HStack(spacing: 12) {
                                     SourceBadge(source: .appStore, names: [m.name])
                                     Button { state.path.append(.appStore(m)) } label: {
@@ -475,18 +472,19 @@ struct BrewDiscoverView: View {
             }
         }
         .navigationTitle("Install Software")
-        .searchable(text: $query, placement: .toolbar, prompt: "Search apps and tools")
+        .rememberScroll("discover")
+        .searchable(text: $memory.query, placement: .toolbar, prompt: "Search apps and tools")
         .onSubmit(of: .search) {
-            let q = query
+            let q = memory.query
             guard showsStore, Mas.isInstalled else { return }
             Task {
-                storeResults = await Task.detached { Mas.search(q) }.value
-                searchedStore = q
+                memory.storeResults = await Task.detached { Mas.search(q) }.value
+                memory.searchedStore = q
             }
         }
         .toolbar {
             ToolbarItem {
-                Picker("Source", selection: $kind) { ForEach(KindFilter.allCases) { Text($0.rawValue).tag($0) } }
+                Picker("Source", selection: $memory.kind) { ForEach(KindFilter.allCases) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented)
             }
         }
@@ -618,11 +616,7 @@ struct SoftwareItem: Identifiable {
 struct InstalledView: View {
     @EnvironmentObject var store: BrewStore
     @EnvironmentObject var state: AppState
-    @State private var query = ""
-    @State private var planFilter: PlanFilter = .all
-    @State private var profileFilter: String?
-    @State private var sourceFilter: SourceFilter = .all
-    @State private var updatesOnly = false
+    @EnvironmentObject var memory: InstalledMemory
 
     enum PlanFilter: String, CaseIterable, Identifiable {
         case all = "All", planned = "In a profile", open = "Not in a profile"
@@ -646,17 +640,17 @@ struct InstalledView: View {
     /// Stable order: rows never jump when you add something to a profile.
     private var filtered: [SoftwareItem] {
         items.filter { item in
-            guard query.isEmpty || item.name.localizedCaseInsensitiveContains(query) || item.desc.localizedCaseInsensitiveContains(query) else { return false }
-            if updatesOnly, store.updates[item.ref.key] == nil { return false }
-            switch sourceFilter {
+            guard memory.query.isEmpty || item.name.localizedCaseInsensitiveContains(memory.query) || item.desc.localizedCaseInsensitiveContains(memory.query) else { return false }
+            if memory.updatesOnly, store.updates[item.ref.key] == nil { return false }
+            switch memory.sourceFilter {
             case .all: break
             case .apps: if item.source != .cask { return false }
             case .tools: if item.source != .formula { return false }
             case .appStore: if item.source != .appStore { return false }
             }
             let have = store.profiles(containing: item.ref, state: state)
-            if let profileFilter { return have.contains(profileFilter) }
-            switch planFilter {
+            if let profileFilter = memory.profileFilter { return have.contains(profileFilter) }
+            switch memory.planFilter {
             case .all: return true
             case .planned: return !have.isEmpty
             case .open: return have.isEmpty && !item.ref.isIgnitionTool
@@ -668,17 +662,17 @@ struct InstalledView: View {
         Form {
             Section {
                 HStack(spacing: 10) {
-                    Picker("", selection: $planFilter) {
+                    Picker("", selection: $memory.planFilter) {
                         ForEach(PlanFilter.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented).labelsHidden().frame(width: 300)
-                    .disabled(profileFilter != nil)
-                    Picker("Profile", selection: $profileFilter) {
+                    .disabled(memory.profileFilter != nil)
+                    Picker("Profile", selection: $memory.profileFilter) {
                         Text("Any profile").tag(String?.none)
                         ForEach(state.profileNames, id: \.self) { Text($0.capitalized).tag(String?.some($0)) }
                     }
                     .fixedSize()
-                    Picker("Source", selection: $sourceFilter) {
+                    Picker("Source", selection: $memory.sourceFilter) {
                         ForEach(SourceFilter.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .fixedSize()
@@ -697,7 +691,8 @@ struct InstalledView: View {
             else if filtered.isEmpty { ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle") }
         }
         .navigationTitle("Installed")
-        .searchable(text: $query, placement: .toolbar)
+        .rememberScroll("installed")
+        .searchable(text: $memory.query, placement: .toolbar)
         .toolbar {
             Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
         }
@@ -720,7 +715,7 @@ struct InstalledView: View {
             } else {
                 Image(systemName: "arrow.down.circle.fill").foregroundStyle(.orange)
                 Text("\(store.updates.count) update\(store.updates.count == 1 ? "" : "s") available").fontWeight(.semibold)
-                Toggle("Only these", isOn: $updatesOnly).toggleStyle(.button).buttonStyle(.glass).controlSize(.small)
+                Toggle("Only these", isOn: $memory.updatesOnly).toggleStyle(.button).buttonStyle(.glass).controlSize(.small)
             }
             Spacer()
             Button { Task { await store.checkUpdates(refresh: true) } } label: {
