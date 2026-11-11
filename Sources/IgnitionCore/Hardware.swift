@@ -5,7 +5,7 @@ import IOKit.ps
 public struct HardwareInfo {
     /// Raw model identifier, e.g. "Mac16,7".
     public let model: String
-    /// Apple's marketing name for it, e.g. "MacBook Pro (16-inch, 2024)", when the system knows it.
+    /// Apple's marketing name for it, e.g. "MacBook Pro (16-inch, 2024)", when it is in the built-in table.
     public let marketingName: String?
     public let chip: String
     public let memoryGB: Int
@@ -22,15 +22,53 @@ public struct HardwareInfo {
         return String(cString: buffer)
     }
 
-    /// Looks the identifier up in the system's own model table (no subprocess, fails soft).
+    /// Apple's marketing names for Apple Silicon model identifiers (source: Apple Support "Identify your Mac").
+    /// The chip is left out on purpose, the device card shows it separately.
+    static let marketingNames: [String: String] = {
+        var t: [String: String] = [:]
+        func add(_ ids: [String], _ name: String) { for id in ids { t[id] = name } }
+        // MacBook Pro
+        add(["MacBookPro17,1"], "MacBook Pro (13-inch, 2020)")
+        add(["MacBookPro18,3", "MacBookPro18,4"], "MacBook Pro (14-inch, 2021)")
+        add(["MacBookPro18,1", "MacBookPro18,2"], "MacBook Pro (16-inch, 2021)")
+        add(["Mac14,7"], "MacBook Pro (13-inch, 2022)")
+        add(["Mac14,5", "Mac14,9"], "MacBook Pro (14-inch, 2023)")
+        add(["Mac14,6", "Mac14,10"], "MacBook Pro (16-inch, 2023)")
+        add(["Mac15,3", "Mac15,6", "Mac15,8", "Mac15,10"], "MacBook Pro (14-inch, Nov 2023)")
+        add(["Mac15,7", "Mac15,9", "Mac15,11"], "MacBook Pro (16-inch, Nov 2023)")
+        add(["Mac16,1", "Mac16,6", "Mac16,8"], "MacBook Pro (14-inch, 2024)")
+        add(["Mac16,5", "Mac16,7"], "MacBook Pro (16-inch, 2024)")
+        add(["Mac17,2"], "MacBook Pro (14-inch, 2025)")
+        add(["Mac17,7", "Mac17,9"], "MacBook Pro (14-inch, 2026)")
+        add(["Mac17,6", "Mac17,8"], "MacBook Pro (16-inch, 2026)")
+        // MacBook Air
+        add(["MacBookAir10,1"], "MacBook Air (2020)")
+        add(["Mac14,2"], "MacBook Air (13-inch, 2022)")
+        add(["Mac14,15"], "MacBook Air (15-inch, 2023)")
+        add(["Mac15,12"], "MacBook Air (13-inch, 2024)")
+        add(["Mac15,13"], "MacBook Air (15-inch, 2024)")
+        add(["Mac16,12"], "MacBook Air (13-inch, 2025)")
+        add(["Mac16,13"], "MacBook Air (15-inch, 2025)")
+        add(["Mac17,3"], "MacBook Air (13-inch, 2026)")
+        add(["Mac17,4"], "MacBook Air (15-inch, 2026)")
+        // Mac mini
+        add(["Macmini9,1"], "Mac mini (2020)")
+        add(["Mac14,3", "Mac14,12"], "Mac mini (2023)")
+        add(["Mac16,10", "Mac16,11"], "Mac mini (2024)")
+        // iMac
+        add(["iMac21,1", "iMac21,2"], "iMac (24-inch, 2021)")
+        add(["Mac15,4", "Mac15,5"], "iMac (24-inch, 2023)")
+        add(["Mac16,2", "Mac16,3"], "iMac (24-inch, 2024)")
+        // Mac Studio
+        add(["Mac13,1", "Mac13,2"], "Mac Studio (2022)")
+        add(["Mac14,13", "Mac14,14"], "Mac Studio (2023)")
+        add(["Mac15,14", "Mac16,9"], "Mac Studio (2025)")
+        add(["Mac17,14", "Mac17,15"], "Mac Studio (2026)")
+        return t
+    }()
+
     private static func marketingName(for identifier: String) -> String? {
-        let path = "/System/Library/PrivateFrameworks/ServerInformation.framework/Resources/English.lproj/SIMachineAttributes.plist"
-        guard let data = FileManager.default.contents(atPath: path),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let entry = plist[identifier] as? [String: Any] else { return nil }
-        let localized = entry["_LOCALIZABLE_"] as? [String: Any]
-        let name = (localized?["marketingModel"] ?? entry["marketingModel"]) as? String
-        return name?.isEmpty == false ? name : nil
+        marketingNames[identifier]
     }
 
     private static func read() -> HardwareInfo {
