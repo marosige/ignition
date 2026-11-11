@@ -1,0 +1,5 @@
+# Netlify: set "Base directory" to `site` in the site settings. The build then only sees this
+# folder (not the Swift package at the repo root, which Netlify would try to install Swift for).
+# There is nothing to build; the folder is published as it is.
+[build]
+  publish = "."

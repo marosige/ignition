@@ -1,3 +1,0 @@
-# Netlify serves the landing page from site/ (no build step).
-[build]
-  publish = "site"
