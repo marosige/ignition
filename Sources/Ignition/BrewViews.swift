@@ -100,6 +100,11 @@ final class BrewStore: ObservableObject {
     @Published var working: Set<String> = []
     @Published var updates: [String: UpdateInfo] = [:]
     @Published var checkingUpdates = false
+    /// The item(s) being updated right now (during "Update All": the one brew is on).
+    @Published var updatingNow: Set<String> = []
+    /// What was just updated: item key to the version it now has (shown until the next update run).
+    @Published var updatedTo: [String: String] = [:]
+    private var lastUpgradeKey: String?
     @Published var lastUpdateCheck: Date?
 
     var installedIDs: Set<String> { Set(installed.map(\.id)) }
@@ -164,8 +169,16 @@ final class BrewStore: ObservableObject {
         let key = ref?.key ?? "all"
         working.insert(key)
         logs[key] = []
+        let before = updates
+        lastUpgradeKey = nil
+        if let ref { updatingNow = [ref.key]; updatedTo[ref.key] = nil } else { updatingNow = []; updatedTo = [:] }
         let ok = await Task.detached { [weak self] () -> Bool in
-            let log: (String) -> Void = { line in Task { @MainActor in self?.logs[key, default: []].append(line) } }
+            let log: (String) -> Void = { line in
+                Task { @MainActor in
+                    self?.logs[key, default: []].append(line)
+                    if key == "all" { self?.noteProgress(line) }
+                }
+            }
             guard let ref else {
                 let a = Brew.upgrade(nil, log: log).ok
                 let b = Mas.isInstalled ? Mas.upgrade(nil, log: log).ok : true
@@ -178,9 +191,37 @@ final class BrewStore: ObservableObject {
             }
         }.value
         working.remove(key)
+        updatingNow = []
         if !ok { logs[key, default: []].append("✗ the update did not finish") }
         await refreshEverything()
         await checkUpdates(refresh: false)
+        // Whatever was outdated before and is not any more got its update.
+        for (itemKey, info) in before where updates[itemKey] == nil { updatedTo[itemKey] = info.to }
+    }
+
+    /// Reads brew's / mas's output during "Update All" to know which item is being updated, and
+    /// marks the one before it as done.
+    private func noteProgress(_ line: String) {
+        var current: String?
+        if let range = line.range(of: "==> Upgrading ") {
+            var token = String(line[range.upperBound...]).components(separatedBy: " ").first ?? ""
+            if token == "Cask", let next = String(line[range.upperBound...]).components(separatedBy: " ").dropFirst().first { token = next }
+            if !token.isEmpty, Int(token) == nil {
+                current = ["cask:\(token)", "formula:\(token)"].first { updates[$0] != nil }
+            }
+        }
+        if current == nil, line.localizedCaseInsensitiveContains("upgrad") {
+            // mas: the app's name appears in the line.
+            current = masEntries.first { line.localizedCaseInsensitiveContains($0.name) && updates["mas:\($0.id)"] != nil }
+                .map { "mas:\($0.id)" }
+        }
+        guard let current, current != lastUpgradeKey else { return }
+        if let last = lastUpgradeKey, let info = updates[last] {
+            updatedTo[last] = info.to
+            updates[last] = nil
+        }
+        lastUpgradeKey = current
+        updatingNow = [current]
     }
 
     // MARK: Install / uninstall (this Mac)
@@ -791,8 +832,14 @@ struct InstalledView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.name).font(.headline)
-                    if let info = store.updates[item.ref.key] {
-                        Text("\(info.from) → \(info.to)").font(.caption).foregroundStyle(.orange)
+                    let key = item.ref.key
+                    if store.updatingNow.contains(key) || store.working.contains(key) {
+                        Text("Updating…").font(.caption).fontWeight(.semibold).foregroundStyle(.orange)
+                    } else if let info = store.updates[key] {
+                        Text((store.working.contains("all") ? "Waiting · " : "") + "\(info.from) → \(info.to)")
+                            .font(.caption).foregroundStyle(store.working.contains("all") ? Color.secondary : Color.orange)
+                    } else if let to = store.updatedTo[key] {
+                        Label("Updated to \(to)", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
                     } else {
                         Text(item.desc).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -802,13 +849,11 @@ struct InstalledView: View {
             .buttonStyle(.plain)
             .disabled(item.package == nil && !item.ref.isAppStore)
             Spacer()
-            if store.updates[item.ref.key] != nil {
-                if store.working.contains(item.ref.key) {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button("Update") { Task { await store.upgrade(item.ref, brew: item.package) } }
-                        .buttonStyle(.glass).controlSize(.small)
-                }
+            if store.updatingNow.contains(item.ref.key) || store.working.contains(item.ref.key) {
+                ProgressView().controlSize(.small)
+            } else if store.updates[item.ref.key] != nil, !store.working.contains("all") {
+                Button("Update") { Task { await store.upgrade(item.ref, brew: item.package) } }
+                    .buttonStyle(.glass).controlSize(.small)
             }
             PackagePills(ref: item.ref, comment: item.desc)
             UninstallButton(ref: item.ref, assumeInstalled: true)
