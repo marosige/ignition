@@ -16,6 +16,10 @@ public enum DefaultsService {
         guard let raw = CFPreferencesCopyValue(def.key as CFString, app, kCFPreferencesCurrentUser, host) else {
             return nil
         }
+        if def.id == "keyboard.full-access", let n = raw as? NSNumber {
+            // macOS stores 0/1 for "text boxes and lists only" and 2/3 for "all controls".
+            return .int(n.intValue & 2 != 0 ? 3 : 0)
+        }
         if let n = raw as? NSNumber {
             if CFGetTypeID(n) == CFBooleanGetTypeID() { return .bool(n.boolValue) }
             if CFNumberIsFloatType(n as CFNumber) { return .double(n.doubleValue) }

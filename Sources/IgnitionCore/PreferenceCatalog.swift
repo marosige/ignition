@@ -255,7 +255,7 @@ public enum PreferenceCatalog {
                default: .int(0), restart: [.systemUI])
 
         // MARK: Keyboard
-        let keyboardUI: [PrefOption] = [.init(.int(0), "Text boxes and lists only"), .init(.int(1), "Text boxes and lists only (Ignition)"), .init(.int(3), "All controls")]
+        let keyboardUI: [PrefOption] = [.init(.int(0), "Text boxes and lists only"), .init(.int(3), "All controls")]
         picker("keyboard.full-access", .keyboard, "Keyboard Navigation", "Move focus with Tab between", domain: global, key: "AppleKeyboardUIMode", keyboardUI, default: .int(0))
         toggle("keyboard.fn-state", .keyboard, "Keyboard Navigation", "Use F1, F2, etc. keys as standard function keys", domain: global, key: "com.apple.keyboard.fnState", default: false)
         toggle("keyboard.press-and-hold", .keyboard, "Key Repeat", "Show accent menu when holding a key", "Off enables key repeat for held keys.", domain: global, key: "ApplePressAndHoldEnabled", default: true)
