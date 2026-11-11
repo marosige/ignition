@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ignition – ignite a reproducible Mac</title>
+<meta name="description" content="Ignition is a native macOS app that sets up any Mac the way you like it: settings, apps, Dock, dotfiles. Configure once, apply anywhere.">
+<link rel="icon" href="icon.png">
+<meta property="og:title" content="Ignition – ignite a reproducible Mac">
+<meta property="og:description" content="Same settings, apps, Dock and dotfiles on every Mac. Configure once, apply anywhere.">
+<meta property="og:image" content="icon.png">
+<style>
+  :root {
+    --bg: #f6f5f3; --card: #ffffff; --text: #1c1b1a; --muted: #6b6762; --line: #e6e3de;
+    --accent: #e8590c; --accent-text: #ffffff; --code: #efece7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151413; --card: #1f1d1c; --text: #f2efeb; --muted: #a39e97; --line: #2f2c2a;
+      --accent: #ff7a2f; --accent-text: #1a0e05; --code: #262321;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 0 20px; }
+  header.hero { text-align: center; padding: 72px 0 40px; }
+  .hero img { width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+  h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); line-height: 1.1; margin: 24px 0 12px; letter-spacing: -.02em; }
+  .lead { font-size: 1.2rem; color: var(--muted); max-width: 36em; margin: 0 auto 28px; }
+  .btn {
+    display: inline-block; background: var(--accent); color: var(--accent-text);
+    padding: 14px 28px; border-radius: 12px; font-weight: 600; font-size: 1.05rem; text-decoration: none;
+  }
+  .btn:hover { filter: brightness(1.06); }
+  .meta { color: var(--muted); font-size: .9rem; margin-top: 12px; }
+  section { padding: 36px 0; }
+  h2 { font-size: 1.5rem; margin: 0 0 18px; letter-spacing: -.01em; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .card h3 { margin: 0 0 4px; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .95rem; }
+  ol.steps { padding-left: 1.2em; margin: 0; }
+  ol.steps li { margin: 8px 0; }
+  code, pre { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre {
+    background: var(--code); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; overflow-x: auto; margin: 10px 0 0;
+  }
+  .note { color: var(--muted); font-size: .92rem; }
+  footer { padding: 36px 0 56px; text-align: center; color: var(--muted); font-size: .92rem; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <img src="icon.png" alt="Ignition app icon">
+    <h1>Ignite a reproducible Mac.</h1>
+    <p class="lead">Ignition turns any Mac into <em>your</em> Mac: the same settings, apps, Dock and dotfiles every time, and keeps it that way.</p>
+    <a id="download" class="btn" href="https://github.com/marosige/ignition/releases">Download for macOS</a>
+    <p class="meta"><span id="version">Latest release on GitHub</span> · Requires macOS 26 or later</p>
+  </header>
+
+  <section>
+    <h2>What is it?</h2>
+    <p>A small native Mac app. You set up your Mac once in a window that looks like System Settings, save it to a private GitHub repo, and on any other Mac you connect that repo and press <strong>Apply</strong>. New laptop, reinstall, a second machine for work: done in minutes instead of an afternoon of clicking.</p>
+  </section>
+
+  <section>
+    <h2>What can it do?</h2>
+    <div class="grid">
+      <div class="card"><h3>System settings</h3><p>Dock, Finder, keyboard, trackpad, clock and more, with a reset to the macOS default for every one.</p></div>
+      <div class="card"><h3>Dock layout</h3><p>Pick the apps, spacers and folders visually and apply them in one go.</p></div>
+      <div class="card"><h3>Apps &amp; tools</h3><p>Browse and install Homebrew apps and Mac App Store apps, and keep the list in your profile.</p></div>
+      <div class="card"><h3>Dotfiles</h3><p>Your shell and config files live in the repo and are linked back, with backups of anything replaced.</p></div>
+      <div class="card"><h3>Profiles</h3><p>A shared base plus personal and work layers, switched on per Mac.</p></div>
+      <div class="card"><h3>GitHub sync</h3><p>Save, pull and review changes with a clear diff. Your data stays in your own private repo.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><strong>Set it up once.</strong> Choose your settings, Dock, apps and dotfiles.</li>
+      <li><strong>Save to GitHub.</strong> Everything goes into a private repo of yours.</li>
+      <li><strong>Apply anywhere.</strong> On another Mac, connect the repo, pick your profiles and press Apply.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Install</h2>
+    <p>Easiest: paste this into Terminal on your Mac. It downloads the latest version into Applications and opens it.</p>
+    <pre><code>bash -c "$(curl -fsSL https://raw.githubusercontent.com/marosige/ignition/main/scripts/install.sh)"</code></pre>
+    <p class="note" style="margin-top:14px">Prefer the zip? Use the download button above, unzip it, move <code>Ignition.app</code> to Applications, then run this once, because the app is not notarized:</p>
+    <pre><code>xattr -dr com.apple.quarantine /Applications/Ignition.app</code></pre>
+  </section>
+
+  <footer>
+    <a href="https://github.com/marosige/ignition">Source on GitHub</a> · <a href="https://github.com/marosige/ignition/releases">All releases</a>
+  </footer>
+
+</div>
+
+<script>
+  // Every release is currently marked as a pre-release, so GitHub's "latest" shortcut would not
+  // find it. Ask the API for the newest release that has an Ignition.zip and point the button there.
+  (function () {
+    fetch("https://api.github.com/repos/marosige/ignition/releases?per_page=10")
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+      .then(function (releases) {
+        for (var i = 0; i < releases.length; i++) {
+          var r = releases[i];
+          if (r.draft) continue;
+          var assets = r.assets || [];
+          for (var j = 0; j < assets.length; j++) {
+            if (assets[j].name === "Ignition.zip") {
+              document.getElementById("download").href = assets[j].browser_download_url;
+              document.getElementById("version").textContent = r.tag_name;
+              return;
+            }
+          }
+        }
+      })
+      .catch(function () { /* keep the link to the releases page */ });
+  })();
+</script>
+</body>
+</html>
