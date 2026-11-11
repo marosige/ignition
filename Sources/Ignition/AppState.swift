@@ -234,7 +234,11 @@ final class AppState: ObservableObject {
         if let idx = device.activeProfiles.firstIndex(of: name) {
             device.activeProfiles.remove(at: idx)
         } else {
-            device.activeProfiles.append(name)
+            // Switching a profile on also switches on everything it builds on, so the
+            // parents stay on (and become switchable) if the child is switched off later.
+            for profile in resolve([name]) where !device.activeProfiles.contains(profile) {
+                device.activeProfiles.append(profile)
+            }
         }
         saveDevice()
         refreshLive()
