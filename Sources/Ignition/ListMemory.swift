@@ -21,6 +21,12 @@ final class InstalledMemory: ObservableObject {
     @Published var updatesOnly = false
 }
 
+/// The "All / In a profile / Not in a profile" choice of each settings page.
+@MainActor
+final class SettingsMemory: ObservableObject {
+    @Published var filters: [PrefCategory: PreferencesView.Filter] = [:]
+}
+
 /// Scroll positions by list name.
 @MainActor
 enum ScrollOffsets {

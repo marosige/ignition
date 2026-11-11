@@ -8,7 +8,13 @@ import IgnitionCore
 struct PreferencesView: View {
     @EnvironmentObject var state: AppState
     let category: PrefCategory
-    @State private var filter: Filter = .all
+    @EnvironmentObject var memory: SettingsMemory
+
+    /// Remembered per page, so it is still there after opening another screen and coming back.
+    private var filter: Filter {
+        get { memory.filters[category] ?? .all }
+        nonmutating set { memory.filters[category] = newValue }
+    }
 
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All", planned = "In a profile", open = "Not in a profile"
@@ -56,7 +62,7 @@ struct PreferencesView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Picker("", selection: $filter) {
+                    Picker("", selection: Binding(get: { filter }, set: { filter = $0 })) {
                         ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented).labelsHidden().frame(width: 300)
