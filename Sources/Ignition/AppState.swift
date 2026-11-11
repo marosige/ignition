@@ -62,6 +62,8 @@ final class AppState: ObservableObject {
     @Published var live: [String: PrefValue] = [:]
     @Published var token: String
     @Published var changedFiles: [String] = []
+    /// What the Apply page found for the plan with this fingerprint (how many things it would do).
+    @Published var planCheck: (fingerprint: String, count: Int)?
     @Published var commits: [String] = []
     @Published var syncInfo: SyncInfo?
     @Published var conflicts: [ConflictInfo] = []
@@ -310,7 +312,10 @@ final class AppState: ObservableObject {
 
     /// The plan was edited (or never applied) since the last Apply.
     var needsApply: Bool {
-        device.lastApplied == nil || device.lastAppliedPlan != planFingerprint || !pending.isEmpty
+        // The Apply page works out exactly what it would do; when it has looked at the
+        // current plan, trust it so the toolbar and the page never disagree.
+        if let check = planCheck, check.fingerprint == planFingerprint { return check.count > 0 }
+        return device.lastApplied == nil || device.lastAppliedPlan != planFingerprint || !pending.isEmpty
     }
 
     /// Installed things that no profile lists (shown as the badge on Installed).

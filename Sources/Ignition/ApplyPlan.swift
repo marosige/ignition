@@ -75,9 +75,12 @@ extension AppState {
         let rest = await Task.detached(priority: .userInitiated) {
             AppState.inspect(profile: profile, layers: layerNames, steps: steps)
         }.value
-        return (prefActions + rest).sorted {
+        let plan = (prefActions + rest).sorted {
             (ApplyStep.allCases.firstIndex(of: $0.step) ?? 0) < (ApplyStep.allCases.firstIndex(of: $1.step) ?? 0)
         }
+        // The toolbar's Apply button follows this result, so it agrees with the Apply page.
+        planCheck = (fingerprint: planFingerprint, count: plan.count)
+        return plan
     }
 
     nonisolated static func inspect(profile: Profile, layers: [String], steps: Set<ApplyStep>) -> [ApplyAction] {
