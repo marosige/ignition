@@ -245,9 +245,14 @@ public enum PreferenceCatalog {
                domain: "/Library/Preferences/com.apple.timezone.auto.plist", key: "Active", default: true, scope: .system)
         toggle("clock.analog", .dateTime, "Clock", "Analog clock in menu bar", domain: "com.apple.menuextra.clock", key: "IsAnalog", default: false, restart: [.systemUI])
         toggle("clock.flash-separators", .dateTime, "Clock", "Flash the time separators", domain: "com.apple.menuextra.clock", key: "FlashDateSeparators", default: false, restart: [.systemUI])
-        add("clock.format", .dateTime, "Clock", "Menu bar clock format",
-            "h = 12h, HH = 24h, mm, ss, a = AM/PM, EEE = weekday, d = day, MMM = month.",
-            domain: "com.apple.menuextra.clock", key: "DateFormat", .text(placeholder: "MMM d EEE HH:mm"), default: .string("EEE MMM d  h:mm a"), restart: [.systemUI])
+        let clock = "com.apple.menuextra.clock"
+        toggle("clock.24h", .dateTime, "Clock", "Use a 24-hour clock", domain: clock, key: "Show24Hour", default: false, restart: [.systemUI])
+        toggle("clock.ampm", .dateTime, "Clock", "Show AM/PM", "Only used with the 12-hour clock.", domain: clock, key: "ShowAMPM", default: true, restart: [.systemUI])
+        toggle("clock.seconds", .dateTime, "Clock", "Display the time with seconds", domain: clock, key: "ShowSeconds", default: false, restart: [.systemUI])
+        toggle("clock.weekday", .dateTime, "Clock", "Show the day of the week", domain: clock, key: "ShowDayOfWeek", default: true, restart: [.systemUI])
+        picker("clock.date", .dateTime, "Clock", "Show the date", domain: clock, key: "ShowDate",
+               [.init(.int(0), "When space allows"), .init(.int(1), "Always"), .init(.int(2), "Never")],
+               default: .int(0), restart: [.systemUI])
 
         // MARK: Keyboard
         let keyboardUI: [PrefOption] = [.init(.int(0), "Text boxes and lists only"), .init(.int(1), "Text boxes and lists only (Ignition)"), .init(.int(3), "All controls")]
