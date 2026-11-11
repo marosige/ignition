@@ -213,17 +213,29 @@ final class BrewStore: ObservableObject {
 
     /// Uninstalls anything Ignition manages from this Mac; `removeFrom` profiles forget it too.
     func uninstall(_ ref: PackageRef, removeFrom: [String], state: AppState) async {
-        let ok = await Task.detached { () -> Bool in
+        let result = await Task.detached { () -> ShellResult in
             switch ref {
-            case .cask(let t): return Brew.uninstall(BrewPackage(kind: .cask, token: t)) { _ in }.ok
-            case .formula(let t): return Brew.uninstall(BrewPackage(kind: .formula, token: t)) { _ in }.ok
-            case .mas(let id, _): return Mas.uninstall(id).ok
-            case .vscode(let t): return Shell.run("code", ["--uninstall-extension", t]).ok
+            case .cask(let t): return Brew.uninstall(BrewPackage(kind: .cask, token: t)) { _ in }
+            case .formula(let t): return Brew.uninstall(BrewPackage(kind: .formula, token: t)) { _ in }
+            case .mas(let id, _): return Mas.uninstall(id)
+            case .vscode(let t): return Shell.run("code", ["--uninstall-extension", t])
             }
         }.value
         await refreshEverything()
-        if ok { for name in removeFrom { remove(ref, from: name, state: state) } }
-        else { state.errorMessage = "Could not uninstall \(ref.title)." }
+        if result.ok { for name in removeFrom { remove(ref, from: name, state: state) } }
+        else { state.errorMessage = Self.uninstallFailure(ref, result) }
+    }
+
+    /// What went wrong, in words a person can act on.
+    private static func uninstallFailure(_ ref: PackageRef, _ result: ShellResult) -> String {
+        let text = result.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+        var message = "Could not uninstall \(ref.title)."
+        if text == "Cancelled" { return "Uninstall of \(ref.title) was cancelled (no password entered)." }
+        if text.lowercased().contains("not permitted") || text.lowercased().contains("permission") {
+            message += " macOS blocked it: open System Settings → Privacy & Security → App Management (or Full Disk Access), switch on Ignition, then quit and reopen Ignition and try again."
+        }
+        if !text.isEmpty { message += "\n\n" + String(text.suffix(600)) }
+        return message
     }
 
     // MARK: Profiles
