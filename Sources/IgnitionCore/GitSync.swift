@@ -303,7 +303,7 @@ public struct GitSync {
 
     /// What GitHub has and this Mac does not.
     public func incomingDiff() -> [FileDiff] {
-        let base = hasCommits ? "HEAD" : "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+        let base = hasCommits ? "HEAD" : GitSync.emptyTree
         return parse(git(["diff", "\(base)...origin/\(currentBranch)"]).out)
     }
 

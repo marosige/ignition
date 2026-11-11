@@ -20,7 +20,6 @@ public struct AppStoreInfo: Decodable, Equatable {
     public var contentAdvisoryRating: String?
     public var languageCodesISO2A: [String]?
     public var artworkUrl512: String?
-    public var trackViewUrl: String?
 
     /// Download size as text ("212 MB").
     public var sizeText: String? {

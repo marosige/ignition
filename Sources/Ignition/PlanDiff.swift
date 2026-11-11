@@ -15,6 +15,23 @@ struct PlanChange: Identifiable {
     var undo: ((inout Profile) -> Void)?
 }
 
+extension PlanChange.Kind {
+    var symbol: String {
+        switch self {
+        case .added: return "plus.circle.fill"
+        case .removed: return "minus.circle.fill"
+        case .changed: return "pencil.circle.fill"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .added: return .green
+        case .removed: return .red
+        case .changed: return .orange
+        }
+    }
+}
+
 /// A profile as it was and as it is, plus the files that changed in its folder.
 struct ProfileDelta {
     let name: String
@@ -38,7 +55,7 @@ extension AppState {
         let (oldRev, newRev): (GitSync.Revision, GitSync.Revision) = side == .mine ? (.base, .working) : (.base, .remote)
         func decode(_ name: String, _ rev: GitSync.Revision) -> Profile? {
             guard let data = sync.fileData("\(folder)/profiles/\(name)/profile.json", at: rev) else { return nil }
-            return try? JSONDecoder().decode(Profile.self, from: data)
+            return try? ConfigStore.profile(from: data)
         }
         return names.keys.sorted().map { name in
             let dot = (names[name] ?? []).filter { $0.path.contains("/\(name)/dotfiles/") }
@@ -138,11 +155,7 @@ extension AppState {
             if (old.finderSidebar ?? []) != (new.finderSidebar ?? []) {
                 add(.changed, "sidebar.left", "Finder sidebar", detail: "\((new.finderSidebar ?? []).count) items") { $0.finderSidebar = old.finderSidebar }
             }
-            // Notes and looks
-            for key in Set(old.manualNotes.keys).union(new.manualNotes.keys).sorted() where old.manualNotes[key] != new.manualNotes[key] {
-                let title = ManualSettings.all.first { $0.id == key }?.title ?? key
-                add(.changed, "hand.point.up.left", title, detail: "note") { $0.manualNotes[key] = old.manualNotes[key] }
-            }
+            // Menu bar and looks
             for app in Set(old.menuBarApps.keys).union(new.menuBarApps.keys).sorted() where old.menuBarApps[app] != new.menuBarApps[app] {
                 let o = old.menuBarApps[app], n = new.menuBarApps[app]
                 let kind: PlanChange.Kind = o == nil ? .added : (n == nil ? .removed : .changed)
@@ -152,7 +165,7 @@ extension AppState {
             if old.extends != new.extends {
                 add(.changed, "square.stack.3d.up", "Builds on", detail: "\(old.extends?.capitalized ?? "nothing") → \(new.extends?.capitalized ?? "nothing")") { $0.extends = old.extends }
             }
-            if old.color != new.color { add(.changed, "paintpalette", "Colour") { $0.color = old.color } }
+            if old.color != new.color { add(.changed, "paintpalette", "Color") { $0.color = old.color } }
             if old.icon != new.icon { add(.changed, "star", "Icon") { $0.icon = old.icon } }
         default:
             break
@@ -225,7 +238,7 @@ extension AppState {
             var json = object(profile)
             for patch in patches { apply(patch.value, at: patch.path[...], to: &json) }
             guard let data = try? JSONSerialization.data(withJSONObject: json),
-                  let restored = try? JSONDecoder().decode(Profile.self, from: data) else { return }
+                  let restored = try? ConfigStore.profile(from: data) else { return }
             profile = restored
         }
     }

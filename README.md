@@ -14,9 +14,8 @@ to a private GitHub repo, and on any other Mac you connect the repo, press **App
 | **Login apps** | The list of apps that start after login. |
 | **Finder sidebar** | Favorites list. |
 | **Folders** | The directory structure you want (`~/workspace/work`, …). |
-| **Dotfiles** | Files are moved into the repo and symlinked back. Suggestions for files found on the Mac, backups of anything replaced. |
-| **Homebrew** | A store: search all formulae and casks, detail page, install / uninstall, installed list, Brewfile view that shows what is missing from your profile. |
-| **App Store** | `mas` search, install and list. |
+| **Dotfiles** | Files are moved into the repo and symlinked back (or copied, for apps that ignore symlinks). Suggestions for files found on the Mac, backups of anything replaced. |
+| **Software** | One place for Homebrew, the Mac App Store and VS Code extensions: search and install, an Installed list with one-click updates, and a Profile Software page that shows what each profile wants and what is missing on this Mac (exportable as a Brewfile). |
 | **GitHub sync** | Fine-grained token + `owner/repo`; optional config folder and branch. Green / orange / red status, one smart button (save, pull or sync), diff viewer and a conflict resolver. Commits are tagged with the device (`[Mac mini] Update base (settings)`). |
 
 ## Profiles: base + personal / work
@@ -48,6 +47,16 @@ ignition/
 `seed/ignition` in this repository is the author’s own configuration. Use **Overview → Load starter
 configuration** to start from it, then push it to your private repo.
 
+`profile.json` carries a `schema` number. A file written by a newer Ignition is refused with a clear
+message instead of being half-read and overwritten; a file that cannot be read is left untouched.
+
+## Beta
+
+Ignition is in beta. It runs on macOS 26 or later, is not notarized, and keeps all data in *your*
+private GitHub repo, with full history. Things worth trying and
+reporting: connecting a fresh repo, Apply on a second Mac, conflicts between two Macs, and
+anything that looks different from System Settings.
+
 ## Install
 
 On a fresh Mac:
@@ -76,6 +85,5 @@ installed OS version. Rows without a saved value always show what is currently a
 
 ## Notes
 
-* The home-server part moved out of this repository.
 * Settings that need administrator rights are written through one password prompt.
 * Don’t put secrets into tracked dotfiles.

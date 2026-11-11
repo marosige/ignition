@@ -14,31 +14,21 @@ public enum Keychain {
     private static let lock = NSLock()
     private static var cache: [String: String?] = [:]
 
-    /// Items written by this scheme. Older schemes used the plain name or ".open".
-    private static func current(_ account: String) -> String { account + ".cli" }
-    private static func previous(_ account: String) -> String { account + ".open" }
+    /// The keychain item name for an account.
+    private static func item(_ account: String) -> String { account + ".cli" }
 
     public static func save(_ value: String, account: String) {
         lock.lock(); defer { lock.unlock() }
         cache[account] = value
-        removeAll(account)
+        _ = runTool(["delete-generic-password", "-s", service, "-a", item(account)])
         guard !value.isEmpty else { return }
-        add(value, account: current(account))
+        add(value, account: item(account))
     }
 
     public static func load(account: String) -> String? {
         lock.lock(); defer { lock.unlock() }
         if let cached = cache[account] { return cached }
-        var found = read(current(account))
-        if found == nil {
-            // Older versions: ".open" is readable by the tool without a prompt; the plain
-            // name may ask once. Move whatever is found to the current scheme.
-            if let old = read(previous(account)) ?? readDirect(account) {
-                found = old
-                removeAll(account)
-                add(old, account: current(account))
-            }
-        }
+        let found = read(item(account))
         cache[account] = found
         return found
     }
@@ -65,12 +55,6 @@ public enum Keychain {
         return value.isEmpty ? nil : value
     }
 
-    private static func removeAll(_ account: String) {
-        for name in [current(account), previous(account), account] {
-            _ = runTool(["delete-generic-password", "-s", service, "-a", name])
-        }
-    }
-
     // MARK: Direct access
 
     private static func add(_ value: String, account: String) {
@@ -87,20 +71,5 @@ public enum Keychain {
             item[kSecAttrAccess as String] = access
         }
         SecItemAdd(item as CFDictionary, nil)
-    }
-
-    /// Items from the oldest version, saved under the plain name for the app itself.
-    private static func readDirect(_ account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var out: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
-              let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
     }
 }

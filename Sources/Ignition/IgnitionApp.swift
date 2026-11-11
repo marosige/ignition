@@ -70,6 +70,7 @@ struct ContentView: View {
         .sheet(isPresented: $state.showDiff) { DiffSheet() }
         .sheet(isPresented: $state.showConnection) { ConnectionSheet() }
         .task {
+            await state.reloadLive()
             if state.applyConfigured { _ = await state.computeApplyPlan() }
             await state.checkSync()
             await store.refreshInstalled()

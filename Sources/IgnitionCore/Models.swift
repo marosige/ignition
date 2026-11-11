@@ -110,6 +110,20 @@ public struct DockItem: Codable, Equatable, Identifiable, Hashable {
         self.path = path
     }
 
+    /// Two items are equal when they say the same thing; the `id` is made up fresh every time a
+    /// profile is read, so it must not count.
+    public static func == (a: DockItem, b: DockItem) -> Bool {
+        a.kind == b.kind && a.path == b.path && a.display == b.display && a.view == b.view && a.sort == b.sort
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(kind)
+        hasher.combine(path)
+        hasher.combine(display)
+        hasher.combine(view)
+        hasher.combine(sort)
+    }
+
     public var folderDisplay: DockFolderDisplay { display ?? .stack }
     public var folderView: DockFolderView { view ?? .fan }
     public var folderSort: DockFolderSort { sort ?? .dateadded }
@@ -131,6 +145,14 @@ public struct SidebarItem: Codable, Equatable, Identifiable, Hashable {
         self.name = name
         self.path = path
     }
+
+    /// Content only: the `id` is made up fresh every time a profile is read.
+    public static func == (a: SidebarItem, b: SidebarItem) -> Bool { a.name == b.name && a.path == b.path }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(path)
+    }
 }
 
 public struct DirectorySpec: Codable, Equatable, Identifiable, Hashable {
@@ -143,6 +165,14 @@ public struct DirectorySpec: Codable, Equatable, Identifiable, Hashable {
     public init(path: String, comment: String? = nil) {
         self.path = path
         self.comment = comment
+    }
+
+    /// Content only: the `id` is made up fresh every time a profile is read.
+    public static func == (a: DirectorySpec, b: DirectorySpec) -> Bool { a.path == b.path && a.comment == b.comment }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(path)
+        hasher.combine(comment)
     }
 }
 
@@ -220,38 +250,45 @@ public enum MenuBarVisibility: String, Codable, CaseIterable, Identifiable {
 /// One layer of configuration (base, personal, work, ...). Lives in
 /// `ignition/profiles/<name>/profile.json` in the config repo.
 public struct Profile: Codable, Equatable {
-    public var title: String = ""
+    /// Version of the profile.json layout. A file written by a newer Ignition is refused
+    /// instead of being half-read and then overwritten.
+    public static let schemaVersion = 1
+
     /// Preference id (see `PreferenceCatalog`) to the value I want.
     public var preferences: [String: PrefValue] = [:]
     /// `nil` means "this profile does not touch the Dock layout".
     public var dock: [DockItem]?
+    /// `nil` means "this profile does not touch the Finder sidebar".
     public var finderSidebar: [SidebarItem]?
     public var directories: [DirectorySpec] = []
     public var packages = Packages()
     public var startup = Startup()
-    /// Dotfiles (paths relative to $HOME) that must be copied instead of symlinked.
+    /// Dotfiles (paths relative to $HOME) that are copied instead of symlinked.
     public var copyFiles: [String] = []
-    /// What I want for settings macOS does not let scripts change (see `ManualSettings`).
-    public var manualNotes: [String: String] = [:]
     /// App name to whether it should be allowed in the menu bar. macOS does not let scripts
     /// change this, so Apply shows it as a checklist.
     public var menuBarApps: [String: MenuBarVisibility] = [:]
     /// Name of the profile this one builds on (it is switched on together with it).
     public var extends: String?
-    /// Colour name used for this profile's pills and icon (see ProfileColor in the app).
+    /// Color name used for this profile's pills and icon (see ProfileColor in the app).
     public var color: String?
     /// SF Symbol shown instead of the profile name. Empty means the name is shown.
     public var icon: String?
 
-    public init(title: String = "") { self.title = title }
+    public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case title, preferences, dock, finderSidebar, directories, packages, startup, copyFiles, manualNotes, menuBarApps, extends, color, icon
+        case schema, preferences, dock, finderSidebar, directories, packages, startup, copyFiles, menuBarApps, extends, color, icon
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        let schema = try c.decodeIfPresent(Int.self, forKey: .schema) ?? 1
+        guard schema <= Profile.schemaVersion else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .schema, in: c,
+                debugDescription: "This profile was saved by a newer version of Ignition (format \(schema)). Update Ignition.")
+        }
         preferences = try c.decodeIfPresent([String: PrefValue].self, forKey: .preferences) ?? [:]
         dock = try c.decodeIfPresent([DockItem].self, forKey: .dock)
         finderSidebar = try c.decodeIfPresent([SidebarItem].self, forKey: .finderSidebar)
@@ -259,18 +296,15 @@ public struct Profile: Codable, Equatable {
         packages = try c.decodeIfPresent(Packages.self, forKey: .packages) ?? Packages()
         startup = try c.decodeIfPresent(Startup.self, forKey: .startup) ?? Startup()
         copyFiles = try c.decodeIfPresent([String].self, forKey: .copyFiles) ?? []
-        manualNotes = try c.decodeIfPresent([String: String].self, forKey: .manualNotes) ?? [:]
         menuBarApps = try c.decodeIfPresent([String: MenuBarVisibility].self, forKey: .menuBarApps) ?? [:]
         extends = try c.decodeIfPresent(String.self, forKey: .extends)
         color = try c.decodeIfPresent(String.self, forKey: .color)
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
     }
 
-    /// Same as the generated encoding, except that an empty menu bar list is left out so that
-    /// profiles saved before that setting existed do not change on disk.
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(title, forKey: .title)
+        try c.encode(Profile.schemaVersion, forKey: .schema)
         try c.encode(preferences, forKey: .preferences)
         try c.encodeIfPresent(dock, forKey: .dock)
         try c.encodeIfPresent(finderSidebar, forKey: .finderSidebar)
@@ -278,8 +312,7 @@ public struct Profile: Codable, Equatable {
         try c.encode(packages, forKey: .packages)
         try c.encode(startup, forKey: .startup)
         try c.encode(copyFiles, forKey: .copyFiles)
-        try c.encode(manualNotes, forKey: .manualNotes)
-        if !menuBarApps.isEmpty { try c.encode(menuBarApps, forKey: .menuBarApps) }
+        try c.encode(menuBarApps, forKey: .menuBarApps)
         try c.encodeIfPresent(extends, forKey: .extends)
         try c.encodeIfPresent(color, forKey: .color)
         try c.encodeIfPresent(icon, forKey: .icon)
@@ -287,7 +320,7 @@ public struct Profile: Codable, Equatable {
 
     /// Layers profiles in order; later ones win.
     public static func merged(_ layers: [Profile]) -> Profile {
-        var result = Profile(title: layers.map(\.title).joined(separator: " + "))
+        var result = Profile()
         for layer in layers {
             result.preferences.merge(layer.preferences) { _, new in new }
             if let dock = layer.dock { result.dock = dock }
@@ -305,7 +338,6 @@ public struct Profile: Codable, Equatable {
             result.startup.apps = unique(result.startup.apps + layer.startup.apps)
             result.startup.closeFinderWindows = result.startup.closeFinderWindows || layer.startup.closeFinderWindows
             result.copyFiles = unique(result.copyFiles + layer.copyFiles)
-            result.manualNotes.merge(layer.manualNotes) { _, new in new }
             result.menuBarApps.merge(layer.menuBarApps) { _, new in new }
         }
         return result

@@ -68,6 +68,7 @@ struct DockEditorView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
     @State private var result: String?
+    @State private var applying = false
 
     private var items: [DockItem] { state.editing.dock ?? [] }
 
@@ -135,10 +136,16 @@ struct DockEditorView: View {
                     Label("Import from this Mac", systemImage: "square.and.arrow.down")
                 }
                 Button {
-                    let ok = Setup.applyDock(state.effective.dock ?? [], log: { _ in })
-                    result = ok ? "Dock updated." : "Some Dock items could not be applied (is dockutil installed?)."
+                    let dock = state.effective.dock ?? []
+                    applying = true
+                    Task {
+                        let ok = await Task.detached { Setup.applyDock(dock, log: { _ in }) }.value
+                        result = ok ? "Dock updated." : "Some Dock items could not be applied (is dockutil installed?)."
+                        applying = false
+                    }
                 } label: { Label("Apply to Dock", systemImage: "play.fill") }
                 .buttonStyle(.glassProminent)
+                .disabled(applying)
             }
         }
         .sheet(isPresented: $showPicker) {
@@ -206,10 +213,7 @@ struct DockEditorView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         if panel.runModal() == .OK, let url = panel.url {
-            var path = url.path
-            let home = NSHomeDirectory()
-            if path.hasPrefix(home) { path = "~" + path.dropFirst(home.count) }
-            update { $0.append(DockItem(kind: .folder, path: path)) }
+            update { $0.append(DockItem(kind: .folder, path: collapseTilde(url.path))) }
         }
     }
 }
@@ -220,6 +224,7 @@ struct LoginAppsView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
     @State private var result: String?
+    @State private var applying = false
 
     var body: some View {
         Form {
@@ -227,7 +232,7 @@ struct LoginAppsView: View {
             Section {
                 ForEach(state.editing.startup.apps, id: \.self) { name in
                     HStack {
-                        if let app = InstalledApp.scan().first(where: { $0.name == name }) { AppIcon(path: app.path) }
+                        if let path = AppIconIndex.path(for: [name]) { AppIcon(path: path) }
                         Text(name)
                         Spacer()
                         moveMenu(for: name)
@@ -246,8 +251,15 @@ struct LoginAppsView: View {
             }
             Section {
                 Button("Apply now") {
-                    result = Setup.applyStartup(state.effective.startup, log: { _ in }) ? "Login apps updated." : "Could not load the launch agent."
+                    let startup = state.effective.startup
+                    applying = true
+                    Task {
+                        let ok = await Task.detached { Setup.applyStartup(startup, log: { _ in }) }.value
+                        result = ok ? "Login apps updated." : "Could not load the launch agent."
+                        applying = false
+                    }
                 }
+                .disabled(applying)
                 if let result { Text(result).foregroundStyle(.secondary) }
             } footer: {
                 Text("Ignition installs one launch agent that opens these apps in order a few seconds after login.")
@@ -304,6 +316,7 @@ struct LoginAppsView: View {
 struct FinderSidebarView: View {
     @EnvironmentObject var state: AppState
     @State private var result: String?
+    @State private var applying = false
 
     private var items: [SidebarItem] { state.editing.finderSidebar ?? [] }
 
@@ -317,10 +330,18 @@ struct FinderSidebarView: View {
                         Text(item.name)
                         Spacer()
                         Text(item.path).font(.caption).foregroundStyle(.secondary)
+                        Button {
+                            update { $0.removeAll { $0.id == item.id } }
+                        } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .help("Remove from the sidebar")
                     }
                 }
                 .onMove { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
                 .onDelete { offsets in update { $0.remove(atOffsets: offsets) } }
+                if items.isEmpty {
+                    Text("No favorites in this profile yet.").foregroundStyle(.secondary)
+                }
             } footer: {
                 Text("Favorites shown in the Finder sidebar. Requires the mysides tool, which Ignition installs with your packages.")
             }
@@ -335,15 +356,20 @@ struct FinderSidebarView: View {
                     panel.canChooseDirectories = true
                     panel.canChooseFiles = false
                     if panel.runModal() == .OK, let url = panel.url {
-                        var path = url.path
-                        if path.hasPrefix(NSHomeDirectory()) { path = "~" + path.dropFirst(NSHomeDirectory().count) }
-                        update { $0.append(SidebarItem(name: url.lastPathComponent, path: path)) }
+                        update { $0.append(SidebarItem(name: url.lastPathComponent, path: collapseTilde(url.path))) }
                     }
                 } label: { Label("Add Folder", systemImage: "plus") }
                 Button {
-                    result = Setup.applySidebar(state.effective.finderSidebar ?? [], log: { _ in }) ? "Sidebar updated." : "Could not update the sidebar (is mysides installed?)."
+                    let sidebar = state.effective.finderSidebar ?? []
+                    applying = true
+                    Task {
+                        let ok = await Task.detached { Setup.applySidebar(sidebar, log: { _ in }) }.value
+                        result = ok ? "Sidebar updated." : "Could not update the sidebar (is mysides installed?)."
+                        applying = false
+                    }
                 } label: { Label("Apply", systemImage: "play.fill") }
                 .buttonStyle(.glassProminent)
+                .disabled(applying)
             }
         }
     }
@@ -437,11 +463,6 @@ struct DirectoriesView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        if panel.runModal() == .OK, let url = panel.url {
-            var path = url.path
-            let home = NSHomeDirectory()
-            if path.hasPrefix(home) { path = "~" + path.dropFirst(home.count) }
-            newPath = path
-        }
+        if panel.runModal() == .OK, let url = panel.url { newPath = collapseTilde(url.path) }
     }
 }

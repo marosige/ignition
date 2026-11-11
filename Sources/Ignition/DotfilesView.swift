@@ -27,16 +27,22 @@ struct DotfilesView: View {
                         if entry.state != .linked && entry.state != .copied {
                             Button("Link") { run { try Dotfiles.apply(entry, log: { _ in }) } }.buttonStyle(.glass)
                         }
+                        placementMenu(entry)
                         Button { NSWorkspace.shared.open(entry.source) } label: { Image(systemName: "square.and.pencil") }
                             .buttonStyle(.borderless).help("Open in your editor")
-                        Button(role: .destructive) { run { try Dotfiles.remove(entry) } } label: { Image(systemName: "minus.circle") }
+                        Button(role: .destructive) {
+                            run {
+                                try Dotfiles.remove(entry)
+                                state.setCopy(entry.relativePath, copy: false, in: entry.profile)
+                            }
+                        } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless).help("Stop tracking")
                     }
                 }
             } header: {
                 Text("Tracked files")
             } footer: {
-                Text("Files live in the config repo and are symlinked into your home folder, so editing ~/.zshrc edits the repo. Don’t track secrets – the repo is only as private as your GitHub account.")
+                Text("Files live in the config repo and are symlinked into your home folder, so editing ~/.zshrc edits the repo. Some apps ignore symlinks (keyboard layouts, for example) – set those to Copy. Don’t track secrets – the repo is only as private as your GitHub account.")
             }
             if !suggestions.isEmpty {
                 Section("Found on this Mac") {
@@ -90,6 +96,27 @@ struct DotfilesView: View {
             let rels = try Dotfiles.adopt(url, into: state.device.editingProfile, copy: !state.editingIsActive)
             message = "Tracking \(rels.count) file\(rels.count == 1 ? "" : "s") in \(state.device.editingProfile.capitalized)."
         }
+    }
+
+    /// Whether the file is linked or copied into the home folder.
+    private func placementMenu(_ entry: DotfileEntry) -> some View {
+        Menu {
+            Picker("In your home folder", selection: Binding(
+                get: { entry.copy },
+                set: { copy in
+                    state.setCopy(entry.relativePath, copy: copy, in: entry.profile)
+                    reload()
+                })) {
+                Label("Link to the repo", systemImage: "link").tag(false)
+                Label("Copy", systemImage: "doc.on.doc").tag(true)
+            }
+        } label: {
+            Image(systemName: entry.copy ? "doc.on.doc" : "link")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(entry.copy ? "Copied into your home folder – click to change" : "Linked to the repo – click to change")
     }
 
     private func label(_ e: DotfileEntry) -> String {

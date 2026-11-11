@@ -107,8 +107,7 @@ public enum DefaultsService {
             guard r.ok, let range = r.out.range(of: "zoneinfo/") else { return nil }
             return .string(String(r.out[range.upperBound...]))
         case .networkTime:
-            // `systemsetup -get…` needs administrator rights and otherwise prints an error
-            // (which used to be read as "off"), so read the setting from the file it lives in.
+            // `systemsetup -get…` needs administrator rights, so read the setting from the file it lives in.
             let plist = Shell.run("defaults", ["read", "/Library/Preferences/com.apple.timed.plist", "TMAutomaticTimeOnlyEnabled"])
             if plist.ok, let on = Int(plist.out.trimmingCharacters(in: .whitespacesAndNewlines)) { return .bool(on != 0) }
             let r = Shell.run("systemsetup", ["-getusingnetworktime"])

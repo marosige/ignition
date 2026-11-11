@@ -99,8 +99,6 @@ struct OverviewView: View {
     }
 }
 
-// MARK: - Sync
-
 // MARK: - Apply
 
 struct ApplyView: View {
@@ -248,44 +246,27 @@ struct ApplyView: View {
 
     @ViewBuilder
     private var reminderSection: some View {
-        let reminders = ManualSettings.all.filter {
-            $0.id != ManualSettings.menuBarAppsID && state.effective.manualNotes[$0.id] != nil
-        }
         let menuBar = state.effective.menuBarApps
-        if !reminders.isEmpty || !menuBar.isEmpty {
+        if !menuBar.isEmpty {
             Section {
-                if !menuBar.isEmpty, let item = ManualSettings.all.first(where: { $0.id == ManualSettings.menuBarAppsID }) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(item.title).font(.headline)
-                            Spacer()
-                            Button("Open System Settings") {
-                                if let url = URL(string: item.settingsURL) { NSWorkspace.shared.open(url) }
-                            }.buttonStyle(.glass)
-                        }
-                        ForEach(MenuBarVisibility.allCases) { visibility in
-                            let apps = menuBar.filter { $0.value == visibility }.keys.sorted()
-                            if !apps.isEmpty {
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Image(systemName: visibility == .allowed ? "checkmark.circle.fill" : "eye.slash.fill")
-                                        .foregroundStyle(visibility == .allowed ? .green : .orange)
-                                    Text("\(visibility == .allowed ? "Allow" : "Hide"): \(apps.joined(separator: ", "))")
-                                        .foregroundStyle(.secondary)
-                                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(MenuBarSettings.title).font(.headline)
+                        Spacer()
+                        Button("Open System Settings") {
+                            if let url = URL(string: MenuBarSettings.settingsURL) { NSWorkspace.shared.open(url) }
+                        }.buttonStyle(.glass)
+                    }
+                    ForEach(MenuBarVisibility.allCases) { visibility in
+                        let apps = menuBar.filter { $0.value == visibility }.keys.sorted()
+                        if !apps.isEmpty {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Image(systemName: visibility == .allowed ? "checkmark.circle.fill" : "eye.slash.fill")
+                                    .foregroundStyle(visibility == .allowed ? .green : .orange)
+                                Text("\(visibility == .allowed ? "Allow" : "Hide"): \(apps.joined(separator: ", "))")
+                                    .foregroundStyle(.secondary)
                             }
                         }
-                    }
-                }
-                ForEach(reminders) { item in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(item.title).font(.headline)
-                            Spacer()
-                            Button("Open System Settings") {
-                                if let url = URL(string: item.settingsURL) { NSWorkspace.shared.open(url) }
-                            }.buttonStyle(.glass)
-                        }
-                        Text(state.effective.manualNotes[item.id] ?? "").foregroundStyle(.secondary)
                     }
                 }
             } header: { Text("Do by hand") } footer: { Text("macOS does not allow scripts to change these.") }
@@ -319,7 +300,7 @@ struct ApplyView: View {
 
     private func refreshPlan() async {
         guard state.applyConfigured else { return }
-        state.refreshLive()
+        await state.reloadLive()
         plan = await state.computeApplyPlan()
     }
 
@@ -350,7 +331,7 @@ struct ApplyView: View {
             results[step] = ok
             output.append(ok ? "✓ \(step.title) done\n" : "✗ \(step.title) had problems\n")
         }
-        state.refreshLive()
+        await state.reloadLive()
         if results.values.contains(true) { state.markApplied() }
         running = false
         plan = await state.computeApplyPlan()

@@ -130,7 +130,7 @@ struct NewProfileSheet: View {
                         Text("Nothing (stand-alone)").tag("")
                         ForEach(state.profileNames, id: \.self) { Text($0.capitalized).tag($0) }
                     }
-                    LabeledContent("Colour") { ColorSwatches(selected: color) { color = $0 } }
+                    LabeledContent("Color") { ColorSwatches(selected: color) { color = $0 } }
                     LabeledContent("Icon") { IconChoices(selected: icon, tint: color.color) { icon = $0 } }
                 }
                 Section("Preview") {
@@ -250,7 +250,7 @@ struct ProfileCard: View {
 
 // MARK: - Edit
 
-/// Name, what it builds on, colour, icon – everything about how a profile looks and relates.
+/// Name, what it builds on, color, icon – everything about how a profile looks and relates.
 struct EditProfileSheet: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
@@ -284,7 +284,7 @@ struct EditProfileSheet: View {
                     }
                 }
                 Section("Look") {
-                    LabeledContent("Colour") {
+                    LabeledContent("Color") {
                         ColorSwatches(selected: state.profileColor(of: name)) { state.setColor($0, of: name) }
                     }
                     LabeledContent("Icon") {

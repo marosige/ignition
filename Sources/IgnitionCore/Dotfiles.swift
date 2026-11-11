@@ -44,6 +44,8 @@ public enum Dotfiles {
         let path = e.destination.path
         guard (try? fm.attributesOfItem(atPath: path)) != nil else { return .missing }
         if e.copy {
+            // A symlink left from when the file was linked still has to be replaced by a real copy.
+            if (try? fm.destinationOfSymbolicLink(atPath: path)) != nil { return .outdatedCopy }
             return fm.contentsEqual(atPath: e.source.path, andPath: path) ? .copied : .outdatedCopy
         }
         if let target = try? fm.destinationOfSymbolicLink(atPath: path), target == e.source.path { return .linked }
@@ -91,6 +93,8 @@ public enum Dotfiles {
         for file in files {
             let rel = String(file.path.dropFirst(home.count + 1))
             let target = AppPaths.dotfilesDir(profile).appendingPathComponent(rel)
+            // Already linked to the repo: copying it over itself would delete the only copy.
+            if (try? fm.destinationOfSymbolicLink(atPath: file.path)) == target.path { continue }
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
             try fm.copyItem(at: file, to: target)

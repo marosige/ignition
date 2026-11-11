@@ -76,13 +76,7 @@ struct PreferencesView: View {
                     }
                 }
             }
-            ForEach(ManualSettings.items(in: category)) { item in
-                if item.id == ManualSettings.menuBarAppsID {
-                    MenuBarAppsSection(item: item)
-                } else {
-                    ManualSettingSection(item: item)
-                }
-            }
+            if category == MenuBarSettings.category { MenuBarAppsSection() }
         }
         .formStyle(.grouped)
         .navigationTitle(category.title)
@@ -261,7 +255,7 @@ struct SaveToProfileMenu: View {
 
 // MARK: - Pills
 
-/// One pill per profile that sets the value, in the profile's colour, with its value inside.
+/// One pill per profile that sets the value, in the profile's color, with its value inside.
 /// Click a pill to change that profile's value or remove it.
 struct OriginPills: View {
     @EnvironmentObject var state: AppState
@@ -430,59 +424,11 @@ struct DefaultPill: View {
     }
 }
 
-// MARK: - Manual settings
-
-struct ManualSettingSection: View {
-    @EnvironmentObject var state: AppState
-    let item: ManualSetting
-    @State private var text = ""
-
-    /// Notes live in the most specific profile on this Mac.
-    private var target: String { state.layers.last ?? state.device.editingProfile }
-
-    var body: some View {
-        Section {
-            Label {
-                Text("Not scriptable – set it by hand in System Settings.")
-            } icon: {
-                Image(systemName: "hand.point.up.left")
-            }
-            .foregroundStyle(.secondary)
-            Button {
-                if let url = URL(string: item.settingsURL) { NSWorkspace.shared.open(url) }
-            } label: {
-                Label("Open System Settings", systemImage: "arrow.up.forward.app")
-            }
-            .buttonStyle(.glass)
-            TextEditor(text: $text)
-                .font(.body)
-                .frame(minHeight: 80)
-                .scrollContentBackground(.hidden)
-                .overlay(alignment: .topLeading) {
-                    if text.isEmpty {
-                        Text(item.placeholder).foregroundStyle(.tertiary).padding(.top, 8).padding(.leading, 5).allowsHitTesting(false)
-                    }
-                }
-                .onChange(of: text) { _, new in
-                    guard var profile = state.profiles[target] else { return }
-                    profile.manualNotes[item.id] = new.isEmpty ? nil : new
-                    state.profiles[target] = profile
-                    state.persist(target)
-                }
-        } header: {
-            Text(item.title)
-        } footer: {
-            Text("\(item.detail) Saved in \(target.capitalized).")
-        }
-        .onAppear { text = state.effective.manualNotes[item.id] ?? "" }
-    }
-}
-
+// MARK: - Menu bar apps
 
 /// The "Allow in the Menu Bar" list as two choices per app, saved in the profile.
 struct MenuBarAppsSection: View {
     @EnvironmentObject var state: AppState
-    let item: ManualSetting
     @State private var newName = ""
     @State private var newVisibility = MenuBarVisibility.hidden
 
@@ -532,7 +478,7 @@ struct MenuBarAppsSection: View {
             }
             .foregroundStyle(.secondary)
             Button {
-                if let url = URL(string: item.settingsURL) { NSWorkspace.shared.open(url) }
+                if let url = URL(string: MenuBarSettings.settingsURL) { NSWorkspace.shared.open(url) }
             } label: {
                 Label("Open System Settings", systemImage: "arrow.up.forward.app")
             }
@@ -566,7 +512,7 @@ struct MenuBarAppsSection: View {
                 Button("Add", action: add).buttonStyle(.glassProminent).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         } header: {
-            Text(item.title)
+            Text(MenuBarSettings.title)
         } footer: {
             Text("Saved in \(target.capitalized) and synced with GitHub. Apps you do not list are left as they are.")
         }

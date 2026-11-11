@@ -24,7 +24,6 @@ jobs:
           xcodebuild -version
           swift --version
       - name: Test
-        continue-on-error: true
         run: swift test
       - name: Build app
         run: UNIVERSAL=1 ./scripts/build-app.sh

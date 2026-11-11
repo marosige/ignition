@@ -269,6 +269,17 @@ final class BrewStore: ObservableObject {
         if result.ok, let profile { add(p.ref, comment: p.desc, to: profile, state: state) }
     }
 
+    /// Installs an App Store app here and refreshes what is known to be installed.
+    func installFromAppStore(_ entry: MasEntry) async -> ShellResult {
+        let key = PackageRef.mas(entry.id, entry.name).key
+        working.insert(key)
+        let id = entry.id
+        let result = await Task.detached { Mas.install(id) { _ in } }.value
+        working.remove(key)
+        await refreshEverything()
+        return result
+    }
+
     /// Uninstalls from this Mac; `removeFrom` lists profiles that should forget it too.
     func uninstall(_ p: BrewPackage, removeFrom: [String], state: AppState) async {
         working.insert(p.id); logs[p.id] = []
@@ -530,9 +541,18 @@ struct BrewDiscoverView: View {
                                     PackagePills(ref: .mas(m.id, m.name))
                                     if store.masInstalled.contains(m.id) {
                                         StatusLabel(text: "Installed", symbol: "checkmark.circle.fill", color: .green)
+                                    } else if store.working.contains(PackageRef.mas(m.id, m.name).key) {
+                                        ProgressView().controlSize(.small)
                                     } else {
-                                        Button("Get") { Task.detached { _ = Mas.install(m.id) { _ in } } }
-                                            .buttonStyle(.glassProminent)
+                                        Button("Get") {
+                                            Task {
+                                                let result = await store.installFromAppStore(m)
+                                                if !result.ok {
+                                                    state.errorMessage = result.combined.isEmpty ? "Could not install \(m.name)." : result.combined
+                                                }
+                                            }
+                                        }
+                                        .buttonStyle(.glassProminent)
                                     }
                                 }
                                 .padding(.vertical, 2)
@@ -662,7 +682,7 @@ enum SoftwareSource {
     }
 }
 
-/// A small coloured status in a list row: a symbol and a word, close together (a `Label` leaves
+/// A small colored status in a list row: a symbol and a word, close together (a `Label` leaves
 /// a wide gap between them inside a form row).
 struct StatusLabel: View {
     let text: String
@@ -946,23 +966,23 @@ struct PackageDetailView: View {
                     Text(package.desc).font(.title3).foregroundStyle(.primary)
                 }
 
-                card("Details") {
-                    detailRow("On this Mac") {
+                DetailCard("Details") {
+                    DetailRow("On this Mac") {
                         Label(isInstalled ? "Installed" : "Not installed",
                               systemImage: isInstalled ? "checkmark.circle.fill" : "circle.dashed")
                             .foregroundStyle(isInstalled ? Color.green : Color.secondary)
                     }
-                    detailRow("Kind") { Text(package.kind == .cask ? "App (cask)" : "Command line tool (formula)") }
-                    detailRow("Token") { Text(package.token).textSelection(.enabled).font(.body.monospaced()) }
-                    if !package.version.isEmpty { detailRow("Version") { Text(package.version) } }
+                    DetailRow("Kind") { Text(package.kind == .cask ? "App (cask)" : "Command line tool (formula)") }
+                    DetailRow("Token") { Text(package.token).textSelection(.enabled).font(.body.monospaced()) }
+                    if !package.version.isEmpty { DetailRow("Version") { Text(package.version) } }
                     if let url = URL(string: package.homepage), !package.homepage.isEmpty {
-                        detailRow("Website") {
+                        DetailRow("Website") {
                             Link(destination: url) { Label(url.host() ?? package.homepage, systemImage: "arrow.up.forward.square") }
                         }
                     }
                 }
 
-                card("Profiles") {
+                DetailCard("Profiles") {
                     VStack(alignment: .leading, spacing: 8) {
                         PackagePills(ref: package.ref, comment: package.desc, showNames: true)
                         Text(package.ref.isIgnitionTool
@@ -974,7 +994,7 @@ struct PackageDetailView: View {
                 }
 
                 if let lines = store.logs[package.id], !lines.isEmpty {
-                    card("Output") {
+                    DetailCard("Output") {
                         ScrollView {
                             Text(lines.suffix(200).joined(separator: "\n"))
                                 .font(.callout.monospaced()).frame(maxWidth: .infinity, alignment: .leading)
@@ -1054,25 +1074,6 @@ struct PackageDetailView: View {
         }
     }
 
-    private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.headline)
-            VStack(alignment: .leading, spacing: 0) { content() }
-                .padding(.horizontal, 16).padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassEffect(.regular, in: .rect(cornerRadius: 18))
-        }
-    }
-
-    private func detailRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
-            Text(label).foregroundStyle(.secondary).frame(width: 110, alignment: .leading)
-            value()
-            Spacer(minLength: 0)
-        }
-        .font(.body)
-        .padding(.vertical, 9)
-    }
 
     @ViewBuilder
     private var actions: some View {

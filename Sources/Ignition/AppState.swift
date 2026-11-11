@@ -81,10 +81,10 @@ final class AppState: ObservableObject {
     @Published var busy = false
     @Published var status: String?
     @Published var errorMessage: String?
-    @Published var log: [String] = []
     @Published var connected = false
 
     private var lastWritten: [String: (PrefValue, Date)] = [:]
+    private var liveTask: Task<Void, Never>?
     private var pendingRestart = Set<ProcessToRestart>()
     private var restartTask: Task<Void, Never>?
 
@@ -95,7 +95,6 @@ final class AppState: ObservableObject {
         self.token = Keychain.load(account: "github-token") ?? ""
         self.connected = FileManager.default.fileExists(atPath: AppPaths.repo.appendingPathComponent(".git").path)
         reloadProfiles()
-        refreshLive()
     }
 
     // MARK: Navigation
@@ -146,9 +145,9 @@ final class AppState: ObservableObject {
     var viewLayers: [String] { resolve(device.activeProfiles + [device.editingProfile]) }
     var editingIsActive: Bool { layers.contains(device.editingProfile) }
     var activeProfiles: [Profile] { layers.compactMap { profiles[$0] } }
-    /// The colour of a profile: its own choice, else one picked by position.
+    /// The color of a profile: its own choice, else one picked by position.
     func profileColor(of name: String) -> ProfileColor {
-        if let raw = profiles[name]?.color, let chosen = ProfileColor.stored(raw) { return chosen }
+        if let raw = profiles[name]?.color, let chosen = ProfileColor(rawValue: raw) { return chosen }
         let index = profileNames.firstIndex(of: name) ?? 0
         return ProfileColor.allCases[index % ProfileColor.allCases.count]
     }
@@ -166,6 +165,21 @@ final class AppState: ObservableObject {
         p.icon = symbol
         profiles[name] = p
         persist(name)
+    }
+
+    /// Chooses whether a tracked dotfile is copied into the home folder instead of linked
+    /// (some apps ignore symlinks, e.g. keyboard layouts). Turning it off clears every profile.
+    func setCopy(_ relativePath: String, copy: Bool, in owner: String) {
+        for name in profileNames {
+            guard var p = profiles[name] else { continue }
+            let had = p.copyFiles.contains(relativePath)
+            let wants = copy && name == owner
+            guard had != wants else { continue }
+            p.copyFiles.removeAll { $0 == relativePath }
+            if wants { p.copyFiles.append(relativePath) }
+            profiles[name] = p
+            persist(name)
+        }
     }
 
     func setColor(_ color: ProfileColor, of name: String) {
@@ -192,14 +206,23 @@ final class AppState: ObservableObject {
         persist(name)
     }
     var editing: Profile {
-        get { profiles[device.editingProfile] ?? Profile(title: device.editingProfile) }
+        get { profiles[device.editingProfile] ?? Profile() }
         set { profiles[device.editingProfile] = newValue; persist(device.editingProfile) }
     }
 
     func reloadProfiles() {
-        profileNames = ConfigStore.profileNames()
-        profiles = [:]
-        for name in profileNames { profiles[name] = ConfigStore.loadProfile(name) }
+        var loaded: [String: Profile] = [:]
+        var unreadable: [String] = []
+        for name in ConfigStore.profileNames() {
+            do { loaded[name] = try ConfigStore.loadProfile(name) }
+            catch { unreadable.append("• \(name): \(Self.readableReason(error))") }
+        }
+        // A profile that cannot be read stays out of the app, so it can never be overwritten by an empty one.
+        profiles = loaded
+        profileNames = ConfigStore.profileNames().filter { loaded[$0] != nil }
+        if !unreadable.isEmpty {
+            errorMessage = "Some profiles could not be read and are left untouched:\n" + unreadable.joined(separator: "\n")
+        }
         device.activeProfiles = device.activeProfiles.filter { profileNames.contains($0) }
         if device.activeProfiles.isEmpty {
             device.activeProfiles = [profileNames.contains("base") ? "base" : (profileNames.first ?? "base")]
@@ -209,6 +232,17 @@ final class AppState: ObservableObject {
         }
         saveDevice()
         refreshChanges()
+    }
+
+    private static func readableReason(_ error: Error) -> String {
+        if let decoding = error as? DecodingError {
+            switch decoding {
+            case .dataCorrupted(let c), .typeMismatch(_, let c), .valueNotFound(_, let c), .keyNotFound(_, let c):
+                return c.debugDescription
+            @unknown default: break
+            }
+        }
+        return error.localizedDescription
     }
 
     func persist(_ name: String) {
@@ -222,7 +256,7 @@ final class AppState: ObservableObject {
     func createProfile(_ name: String, extends parent: String? = nil, color: ProfileColor? = nil, icon: String? = nil) -> Bool {
         let slug = name.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" }
         guard !slug.isEmpty, profiles[slug] == nil else { return false }
-        var profile = Profile(title: name)
+        var profile = Profile()
         profile.extends = parent
         profile.color = color?.rawValue
         profile.icon = icon
@@ -261,19 +295,26 @@ final class AppState: ObservableObject {
 
     // MARK: Preferences
 
+    /// Re-reads what this Mac has for every setting, in the background (a few of them need commands).
     func refreshLive() {
-        var values: [String: PrefValue] = [:]
-        for def in PreferenceCatalog.all {
-            if let v = DefaultsService.read(def) { values[def.id] = v }
-            // The preference cache can lag behind a write we just made; trust our own write briefly.
-            if let (written, when) = lastWritten[def.id], Date().timeIntervalSince(when) < 5 { values[def.id] = written }
-        }
-        live = values
+        liveTask?.cancel()
+        liveTask = Task { await reloadLive() }
     }
 
-    /// What a row's control shows: the plan, or the macOS default while no profile says anything.
-    func value(for def: PreferenceDef) -> PrefValue? {
-        controlOrigin(for: def)?.value ?? def.osDefault ?? live[def.id]
+    /// Same, for callers that need the result before going on (the Apply plan).
+    func reloadLive() async {
+        let values = await Task.detached(priority: .userInitiated) { () -> [String: PrefValue] in
+            var out: [String: PrefValue] = [:]
+            for def in PreferenceCatalog.all {
+                if let v = DefaultsService.read(def) { out[def.id] = v }
+            }
+            return out
+        }.value
+        guard !Task.isCancelled else { return }
+        var merged = values
+        // The preference cache can lag behind a write we just made; trust our own write briefly.
+        for (id, entry) in lastWritten where Date().timeIntervalSince(entry.1) < 5 { merged[id] = entry.0 }
+        live = merged
     }
 
     /// The value a setting starts with when you add it to a profile: what this Mac has now,
@@ -339,8 +380,6 @@ final class AppState: ObservableObject {
         saveDevice()
     }
 
-    func isManaged(_ def: PreferenceDef) -> Bool { isPlanned(def) }
-
     /// Profiles in layering order, then the ones that are not on this Mac.
     var allProfilesOrdered: [String] { layers + profileNames.filter { !layers.contains($0) } }
 
@@ -361,16 +400,8 @@ final class AppState: ObservableObject {
         return all.last(where: \.active) ?? all.last
     }
 
-    /// Profiles a setting can still be added to (those inheriting it already have it).
-    func profilesToAdd(_ def: PreferenceDef) -> [String] {
-        let have = origins(for: def).map(\.profile)
-        return profileNames.filter { name in
-            !have.contains(name) && !resolve([name]).contains(where: have.contains)
-        }
-    }
-
     func savedCount(in category: PrefCategory) -> Int {
-        PreferenceCatalog.defs(in: category).filter { isManaged($0) }.count
+        PreferenceCatalog.defs(in: category).filter { isPlanned($0) }.count
     }
 
     /// Human readable value ("Genie effect", "32 px", "On").
@@ -420,11 +451,6 @@ final class AppState: ObservableObject {
         for name in profileNames where profiles[name]?.preferences[def.id] != nil { remove(def, from: name) }
     }
 
-    /// Puts what this Mac has now into a profile.
-    func adopt(_ def: PreferenceDef, into profileName: String) {
-        set(def, to: initialValue(def), in: profileName)
-    }
-
     /// Stepper clicks come in bursts; restart Dock/Finder once things settle.
     private func scheduleRestart(_ processes: [ProcessToRestart]) {
         guard !processes.isEmpty else { return }
@@ -466,8 +492,8 @@ final class AppState: ObservableObject {
         changedFiles = sync.changedFiles().filter { path in
             guard path.hasSuffix("/profile.json"), path.contains("/profiles/"),
                   let now = sync.fileData(path, at: .working), let before = sync.fileData(path, at: .head),
-                  let a = try? JSONDecoder().decode(Profile.self, from: now),
-                  let b = try? JSONDecoder().decode(Profile.self, from: before) else { return true }
+                  let a = try? ConfigStore.profile(from: now),
+                  let b = try? ConfigStore.profile(from: before) else { return true }
             return a != b
         }
         syncInfo?.changedFiles = changedFiles
@@ -498,7 +524,7 @@ final class AppState: ObservableObject {
             var saved: [String: Profile] = [:]
             for name in names {
                 if let data = sync.committedFile("\(folder)/profiles/\(name)/profile.json"),
-                   let profile = try? JSONDecoder().decode(Profile.self, from: data) {
+                   let profile = try? ConfigStore.profile(from: data) {
                     saved[name] = profile
                 }
             }
@@ -586,7 +612,6 @@ final class AppState: ObservableObject {
                 return (f, sync.conflictBase(f), v.mine, v.theirs)
             }
         }.value
-        let decoder = JSONDecoder()
         conflicts = raw.map { item in
             var profile: String?
             var mine: [PlanChange] = [], theirs: [PlanChange] = []
@@ -594,7 +619,7 @@ final class AppState: ObservableObject {
             if item.file.hasPrefix(marker), item.file.hasSuffix("/profile.json"),
                let name = item.file.dropFirst(marker.count).split(separator: "/").first.map(String.init) {
                 profile = name
-                func decode(_ text: String) -> Profile? { text.data(using: .utf8).flatMap { try? decoder.decode(Profile.self, from: $0) } }
+                func decode(_ text: String) -> Profile? { text.data(using: .utf8).flatMap { try? ConfigStore.profile(from: $0) } }
                 let base = decode(item.base)
                 if let m = decode(item.mine) { mine = planChanges(ProfileDelta(name: name, old: base, new: m, dotfiles: [])) }
                 if let t = decode(item.theirs) { theirs = planChanges(ProfileDelta(name: name, old: base, new: t, dotfiles: [])) }
@@ -632,8 +657,4 @@ final class AppState: ObservableObject {
         status = nil
         if let error, !error.isEmpty { errorMessage = error }
     }
-
-    // MARK: Logging
-
-    func append(_ line: String) { log.append(line) }
 }

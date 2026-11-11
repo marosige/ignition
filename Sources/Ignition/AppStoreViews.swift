@@ -56,14 +56,13 @@ struct AppStoreDetailView: View {
     let entry: MasEntry
     @State private var info: AppStoreInfo?
     @State private var loaded = false
-    @State private var installing = false
     @State private var confirmGet = false
     @State private var showAllText = false
     @State private var output: [String] = []
 
     private var ref: PackageRef { .mas(entry.id, entry.name) }
     private var isInstalled: Bool { store.masInstalled.contains(entry.id) }
-    private var isWorking: Bool { installing || store.working.contains(ref.key) }
+    private var isWorking: Bool { store.working.contains(ref.key) }
     private var inProfiles: [String] { store.profiles(containing: ref, state: state) }
     private var activeHave: [String] { inProfiles.filter { state.layers.contains($0) } }
     private var appURL: URL? {
@@ -88,56 +87,56 @@ struct AppStoreDetailView: View {
                     }
                 }
 
-                card("Details") {
-                    detailRow("On this Mac") {
+                DetailCard("Details") {
+                    DetailRow("On this Mac") {
                         Label(isInstalled ? "Installed" : "Not installed",
                               systemImage: isInstalled ? "checkmark.circle.fill" : "circle.dashed")
                             .foregroundStyle(isInstalled ? Color.green : Color.secondary)
                     }
-                    detailRow("Source") { Text("Mac App Store") }
+                    DetailRow("Source") { Text("Mac App Store") }
                     if !loaded {
-                        detailRow("Loading") { ProgressView().controlSize(.small) }
+                        DetailRow("Loading") { ProgressView().controlSize(.small) }
                     } else if let info {
-                        if let v = info.version, !v.isEmpty { detailRow("Version") { Text(v) } }
-                        if let size = info.sizeText { detailRow("Size") { Text(size) } }
-                        if let price = info.formattedPrice { detailRow("Price") { Text(price) } }
-                        if let seller = info.sellerName { detailRow("Developer") { Text(seller) } }
-                        if let genre = info.primaryGenreName { detailRow("Category") { Text(genre) } }
+                        if let v = info.version, !v.isEmpty { DetailRow("Version") { Text(v) } }
+                        if let size = info.sizeText { DetailRow("Size") { Text(size) } }
+                        if let price = info.formattedPrice { DetailRow("Price") { Text(price) } }
+                        if let seller = info.sellerName { DetailRow("Developer") { Text(seller) } }
+                        if let genre = info.primaryGenreName { DetailRow("Category") { Text(genre) } }
                         if let rating = info.averageUserRating, rating > 0 {
-                            detailRow("Rating") {
+                            DetailRow("Rating") {
                                 Label(String(format: "%.1f", rating) + (info.userRatingCount.map { " (\($0.formatted()) ratings)" } ?? ""),
                                       systemImage: "star.fill")
                                     .foregroundStyle(.orange)
                             }
                         }
-                        if let os = info.minimumOsVersion { detailRow("Requires") { Text("macOS \(os) or later") } }
-                        if let date = info.updatedDate { detailRow("Updated") { Text(date.formatted(date: .abbreviated, time: .omitted)) } }
-                        if let age = info.contentAdvisoryRating { detailRow("Age rating") { Text(age) } }
+                        if let os = info.minimumOsVersion { DetailRow("Requires") { Text("macOS \(os) or later") } }
+                        if let date = info.updatedDate { DetailRow("Updated") { Text(date.formatted(date: .abbreviated, time: .omitted)) } }
+                        if let age = info.contentAdvisoryRating { DetailRow("Age rating") { Text(age) } }
                         if let languages = info.languageCodesISO2A, !languages.isEmpty {
-                            detailRow("Languages") { Text("\(languages.count) language\(languages.count == 1 ? "" : "s")") }
+                            DetailRow("Languages") { Text("\(languages.count) language\(languages.count == 1 ? "" : "s")") }
                         }
-                        if let bundle = info.bundleId { detailRow("Bundle ID") { Text(bundle).textSelection(.enabled).font(.body.monospaced()) } }
+                        if let bundle = info.bundleId { DetailRow("Bundle ID") { Text(bundle).textSelection(.enabled).font(.body.monospaced()) } }
                         if let site = info.sellerUrl, let url = URL(string: site) {
-                            detailRow("Website") {
+                            DetailRow("Website") {
                                 Link(destination: url) { Label(url.host() ?? site, systemImage: "arrow.up.forward.square") }
                             }
                         }
                     } else {
-                        detailRow("Details") {
+                        DetailRow("Details") {
                             Text("Could not load the App Store details (offline?).").foregroundStyle(.secondary)
                         }
                     }
-                    detailRow("App Store ID") { Text(String(entry.id)).textSelection(.enabled).font(.body.monospaced()) }
+                    DetailRow("App Store ID") { Text(String(entry.id)).textSelection(.enabled).font(.body.monospaced()) }
                 }
 
                 if let notes = info?.releaseNotes, !notes.isEmpty {
-                    card("What’s new" + (info?.version.map { " in \($0)" } ?? "")) {
+                    DetailCard("What’s new" + (info?.version.map { " in \($0)" } ?? "")) {
                         Text(notes).textSelection(.enabled).padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
 
-                card("Profiles") {
+                DetailCard("Profiles") {
                     VStack(alignment: .leading, spacing: 8) {
                         PackagePills(ref: ref, showNames: true)
                         Text("Profiles that list it get it installed by Apply. Click a pill to remove it, + to add it to another profile.")
@@ -147,7 +146,7 @@ struct AppStoreDetailView: View {
                 }
 
                 if !output.isEmpty {
-                    card("Output") {
+                    DetailCard("Output") {
                         ScrollView {
                             Text(output.suffix(200).joined(separator: "\n"))
                                 .font(.callout.monospaced()).frame(maxWidth: .infinity, alignment: .leading)
@@ -166,7 +165,7 @@ struct AppStoreDetailView: View {
             loaded = false
             info = await AppStoreCatalog.lookup(id: entry.id)
             loaded = true
-            await store.refreshInstalled()
+            await store.refreshEverything()
         }
         .confirmationDialog("Get \(entry.name)", isPresented: $confirmGet) {
             ForEach(state.layers, id: \.self) { name in
@@ -255,35 +254,12 @@ struct AppStoreDetailView: View {
     }
 
     private func install(addTo profile: String?) {
-        installing = true
         output = []
-        let id = entry.id
         Task {
-            let result = await Task.detached { Mas.install(id) { _ in } }.value
-            installing = false
+            let result = await store.installFromAppStore(entry)
             if !result.ok { output = [result.combined.isEmpty ? "Install failed." : result.combined] }
-            await store.refreshInstalled()
             if result.ok, let profile { store.add(ref, to: profile, state: state) }
         }
     }
 
-    private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.headline)
-            VStack(alignment: .leading, spacing: 0) { content() }
-                .padding(.horizontal, 16).padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassEffect(.regular, in: .rect(cornerRadius: 18))
-        }
-    }
-
-    private func detailRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
-            Text(label).foregroundStyle(.secondary).frame(width: 110, alignment: .leading)
-            value()
-            Spacer(minLength: 0)
-        }
-        .font(.body)
-        .padding(.vertical, 9)
-    }
 }

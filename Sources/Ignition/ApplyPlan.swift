@@ -35,7 +35,7 @@ enum ApplyStep: String, CaseIterable, Identifiable {
         case .dotfiles: return "Link or copy your dotfiles into your home folder"
         case .preferences: return "Set the settings saved in your profiles"
         case .dock: return "Arrange the Dock"
-        case .sidebar: return "Set the Finder sidebar favourites"
+        case .sidebar: return "Set the Finder sidebar favorites"
         case .startup: return "Open your login apps at startup"
         }
     }

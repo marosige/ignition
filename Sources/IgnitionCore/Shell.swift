@@ -125,3 +125,10 @@ public enum Shell {
 public func expandTilde(_ path: String) -> String {
     (path as NSString).expandingTildeInPath
 }
+
+/// "/Users/me/Documents" becomes "~/Documents".
+public func collapseTilde(_ path: String) -> String {
+    let home = NSHomeDirectory()
+    if path == home { return "~" }
+    return path.hasPrefix(home + "/") ? "~" + String(path.dropFirst(home.count)) : path
+}

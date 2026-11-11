@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A profile as a small coloured capsule: its icon, or its name when it has none.
+/// A profile as a small colored capsule: its icon, or its name when it has none.
 struct ProfileChip: View {
     @EnvironmentObject var state: AppState
     let name: String

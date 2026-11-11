@@ -106,11 +106,9 @@ struct ChangeList: View {
     }
 
     private func row(_ change: PlanChange, undone item: UndoneChange?) -> some View {
-        let color: Color = change.kind == .added ? .green : (change.kind == .removed ? .red : .orange)
-        let mark = change.kind == .added ? "plus.circle.fill" : (change.kind == .removed ? "minus.circle.fill" : "pencil.circle.fill")
         let canOpen = side == .mine && change.prefID != nil && item == nil
         return HStack(spacing: 10) {
-            Image(systemName: mark).foregroundStyle(color)
+            Image(systemName: change.kind.symbol).foregroundStyle(change.kind.color)
             Image(systemName: change.symbol).foregroundStyle(.secondary).frame(width: 20)
             VStack(alignment: .leading, spacing: 1) {
                 Text(change.title).strikethrough(item != nil)
@@ -505,8 +503,7 @@ struct ConflictCard: View {
                     if changes.isEmpty { Text("No changes of its own").font(.caption).foregroundStyle(.secondary) }
                     ForEach(changes.prefix(12)) { change in
                         HStack(spacing: 6) {
-                            Image(systemName: change.kind == .added ? "plus.circle.fill" : (change.kind == .removed ? "minus.circle.fill" : "pencil.circle.fill"))
-                                .foregroundStyle(change.kind == .added ? Color.green : (change.kind == .removed ? .red : .orange))
+                            Image(systemName: change.kind.symbol).foregroundStyle(change.kind.color)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(change.title).font(.caption)
                                 if let detail = change.detail { Text(detail).font(.caption2).foregroundStyle(.secondary) }

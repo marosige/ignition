@@ -39,9 +39,14 @@ public enum ConfigStore {
             .sorted { a, b in a == "base" ? true : (b == "base" ? false : a < b) }
     }
 
-    public static func loadProfile(_ name: String) -> Profile? {
-        guard let data = try? Data(contentsOf: AppPaths.profileFile(name)) else { return nil }
-        return try? JSONDecoder().decode(Profile.self, from: data)
+    /// Reads a profile. Throws instead of returning nothing, so a damaged file is reported
+    /// and never replaced by an empty profile on the next save.
+    public static func loadProfile(_ name: String) throws -> Profile {
+        try profile(from: Data(contentsOf: AppPaths.profileFile(name)))
+    }
+
+    public static func profile(from data: Data) throws -> Profile {
+        try JSONDecoder().decode(Profile.self, from: data)
     }
 
     public static func saveProfile(_ profile: Profile, name: String) throws {
