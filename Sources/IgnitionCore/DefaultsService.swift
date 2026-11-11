@@ -115,6 +115,12 @@ public enum DefaultsService {
             let text = r.out.lowercased()
             guard r.ok, text.contains("network time") else { return nil }
             return .bool(text.hasSuffix("on"))
+        case .lockPassword:
+            let domain = "com.apple.screensaver" as CFString
+            let ask = (CFPreferencesCopyAppValue("askForPassword" as CFString, domain) as? NSNumber)?.boolValue ?? true
+            if !ask { return .int(-1) }
+            let delay = (CFPreferencesCopyAppValue("askForPasswordDelay" as CFString, domain) as? NSNumber)?.intValue ?? 5
+            return .int(delay)
         case .trackpadClick:
             guard let n = CFPreferencesCopyAppValue("FirstClickThreshold" as CFString, trackpadDomains[0] as CFString) as? NSNumber else { return nil }
             return .int(n.intValue)
@@ -142,6 +148,11 @@ public enum DefaultsService {
             return Shell.runPrivileged("systemsetup -settimezone \(Shell.quote(value.stringValue ?? "UTC"))")
         case .networkTime:
             return Shell.runPrivileged("systemsetup -setusingnetworktime \(value.boolValue == true ? "on" : "off")")
+        case .lockPassword:
+            let seconds = value.intValue ?? 5
+            let ask = Shell.run("defaults", ["write", "com.apple.screensaver", "askForPassword", "-bool", seconds < 0 ? "false" : "true"])
+            guard seconds >= 0, ask.ok else { return ask }
+            return Shell.run("defaults", ["write", "com.apple.screensaver", "askForPasswordDelay", "-int", String(seconds)])
         case .trackpadClick:
             var last = ShellResult(status: 0, out: "", err: "")
             for domain in trackpadDomains {
@@ -170,6 +181,11 @@ public enum DefaultsService {
     private static func resetCustom(_ custom: PrefCustom) -> ShellResult {
         switch custom {
         case .timezone, .networkTime: return ShellResult(status: 0, out: "", err: "")
+        case .lockPassword:
+            for key in ["askForPassword", "askForPasswordDelay"] {
+                _ = Shell.run("defaults", ["delete", "com.apple.screensaver", key])
+            }
+            return ShellResult(status: 0, out: "", err: "")
         case .trackpadClick:
             for domain in trackpadDomains {
                 for key in ["FirstClickThreshold", "SecondClickThreshold"] {

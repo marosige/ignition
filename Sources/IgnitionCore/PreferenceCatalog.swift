@@ -74,7 +74,7 @@ public struct PrefOption: Equatable, Hashable {
 
 /// Settings that are not a plain `defaults` key.
 public enum PrefCustom: String {
-    case timezone, networkTime, showLibrary, inputSource, defaultShell, trackpadClick
+    case timezone, networkTime, showLibrary, inputSource, defaultShell, trackpadClick, lockPassword
 }
 
 public enum ProcessToRestart: String { case dock = "Dock", finder = "Finder", systemUI = "SystemUIServer", controlCenter = "ControlCenter" }
@@ -316,9 +316,12 @@ public enum PreferenceCatalog {
         toggle("siri.menubar", .siri, "Siri", "Show Siri in menu bar", domain: "com.apple.Siri", key: "StatusMenuVisible", default: true, restart: [.systemUI])
 
         // MARK: Privacy & Security
-        toggle("privacy.screensaver-password", .privacy, "Lock Screen", "Require password after sleep or screen saver", domain: "com.apple.screensaver", key: "askForPassword", default: false)
-        picker("privacy.password-delay", .privacy, "Lock Screen", "Require password", domain: "com.apple.screensaver", key: "askForPasswordDelay",
-               [.init(.int(0), "Immediately"), .init(.int(5), "After 5 seconds"), .init(.int(60), "After 1 minute"), .init(.int(300), "After 5 minutes")], default: .int(0))
+        // System Settings has one menu for this; it is two keys: askForPassword (on/off) and askForPasswordDelay.
+        add("privacy.lock-password", .privacy, "Lock Screen", "Require password after screen saver begins or display is turned off",
+            domain: "com.apple.screensaver", key: "askForPasswordDelay",
+            .picker([.init(.int(-1), "Never"), .init(.int(0), "Immediately"), .init(.int(5), "After 5 seconds"),
+                     .init(.int(60), "After 1 minute"), .init(.int(300), "After 5 minutes")]),
+            default: .int(5), custom: .lockPassword)
         toggle("privacy.quarantine", .privacy, "Security", "Ask “Are you sure you want to open this application?”", domain: "com.apple.LaunchServices", key: "LSQuarantine", default: true)
         picker("privacy.firewall", .privacy, "Firewall", "Firewall", domain: "/Library/Preferences/com.apple.alf", key: "globalstate",
                [.init(.int(0), "Off"), .init(.int(1), "On"), .init(.int(2), "Block all incoming connections")], default: .int(0), scope: .system)
