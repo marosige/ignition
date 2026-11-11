@@ -204,7 +204,7 @@ public enum Setup {
                 privileged.append((["defaults"] + DefaultsService.writeArguments(def, value)).map(Shell.quote).joined(separator: " "))
             } else {
                 let r = DefaultsService.write(def, value)
-                if !r.ok { ok = false; log("✗ \(def.title): \(r.combined)") } else { log("✓ \(def.title)") }
+                if !r.ok { ok = false; log("✗ \(def.title): \(DefaultsService.failureMessage(def, r))") } else { log("✓ \(def.title)") }
             }
             restart.formUnion(def.restart)
         }

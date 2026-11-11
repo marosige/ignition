@@ -62,6 +62,17 @@ public enum DefaultsService {
         (def.scope == .currentHost ? ["-currentHost"] : []) + ["delete", def.domain, def.key]
     }
 
+    /// Turns a failed `defaults` run into something a person can act on.
+    public static func failureMessage(_ def: PreferenceDef, _ result: ShellResult) -> String {
+        let text = result.combined
+        if text.contains("Could not write domain") {
+            return "macOS does not let apps change “\(def.title)” without Full Disk Access. "
+                + "Open System Settings → Privacy & Security → Full Disk Access, switch on Ignition (add it with +), "
+                + "then quit and reopen Ignition and try again. If this Mac is managed by your organization, it may also be blocked by a profile."
+        }
+        return text.isEmpty ? "failed" : text
+    }
+
     @discardableResult
     public static func write(_ def: PreferenceDef, _ value: PrefValue) -> ShellResult {
         if let custom = def.custom { return writeCustom(custom, value) }

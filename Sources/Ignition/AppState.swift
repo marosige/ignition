@@ -404,7 +404,7 @@ final class AppState: ObservableObject {
     /// Changes the Mac itself, right now (like System Settings). Profiles are not touched.
     func applyLive(_ def: PreferenceDef, _ value: PrefValue) {
         let r = DefaultsService.write(def, value)
-        if !r.ok { errorMessage = "\(def.title): \(r.combined.isEmpty ? "failed" : r.combined)"; return }
+        if !r.ok { errorMessage = DefaultsService.failureMessage(def, r); return }
         live[def.id] = value
         lastWritten[def.id] = (value, Date())
         scheduleRestart(def.restart)
