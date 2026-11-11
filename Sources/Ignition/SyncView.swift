@@ -59,6 +59,24 @@ struct ChangeList: View {
     var onNavigate: (() -> Void)?
     @State private var changes: [PlanChange] = []
     @State private var loading = true
+    /// Changes that were just undone: shown dimmed with a Redo button for a few seconds.
+    @State private var undone: [UndoneChange] = []
+
+    private struct UndoneChange: Identifiable {
+        let change: PlanChange
+        let index: Int
+        let redo: (inout Profile) -> Void
+        var id: UUID { change.id }
+    }
+
+    /// The live changes with the just-undone ones put back where they were.
+    private var rows: [(change: PlanChange, undone: UndoneChange?)] {
+        var rows: [(change: PlanChange, undone: UndoneChange?)] = changes.map { (change: $0, undone: nil) }
+        for item in undone.sorted(by: { $0.index < $1.index }) {
+            rows.insert((change: item.change, undone: item), at: min(item.index, rows.count))
+        }
+        return rows
+    }
 
     private var reloadKey: String {
         "\(side.rawValue)|\(state.changedFiles)|\(state.syncInfo?.ahead ?? 0)|\(state.syncInfo?.behind ?? 0)"
@@ -66,54 +84,83 @@ struct ChangeList: View {
 
     private var profileNames: [String] {
         var seen = Set<String>()
-        return changes.map(\.profile).filter { seen.insert($0).inserted }
+        return rows.map(\.change.profile).filter { seen.insert($0).inserted }
     }
 
     var body: some View {
         Group {
             if loading && changes.isEmpty {
                 ProgressView().controlSize(.small)
-            } else if changes.isEmpty {
+            } else if rows.isEmpty {
                 Text(side == .mine ? "Nothing changed on this Mac" : "Nothing new on GitHub").foregroundStyle(.secondary)
             } else {
                 ForEach(profileNames, id: \.self) { name in
                     HStack(spacing: 6) {
                         ProfileChip(name: name, showName: true)
                     }
-                    ForEach(changes.filter { $0.profile == name }) { row($0) }
+                    ForEach(rows.filter { $0.change.profile == name }, id: \.change.id) { row($0.change, undone: $0.undone) }
                 }
             }
         }
         .task(id: reloadKey) { await load() }
     }
 
-    private func row(_ change: PlanChange) -> some View {
+    private func row(_ change: PlanChange, undone item: UndoneChange?) -> some View {
         let color: Color = change.kind == .added ? .green : (change.kind == .removed ? .red : .orange)
         let mark = change.kind == .added ? "plus.circle.fill" : (change.kind == .removed ? "minus.circle.fill" : "pencil.circle.fill")
-        let canOpen = side == .mine && change.prefID != nil
+        let canOpen = side == .mine && change.prefID != nil && item == nil
         return HStack(spacing: 10) {
             Image(systemName: mark).foregroundStyle(color)
             Image(systemName: change.symbol).foregroundStyle(.secondary).frame(width: 20)
             VStack(alignment: .leading, spacing: 1) {
-                Text(change.title)
+                Text(change.title).strikethrough(item != nil)
                 if let detail = change.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
-            if side == .mine, change.undo != nil {
+            if let item {
                 Button {
-                    state.undo(change)
+                    redo(item)
+                } label: { Label("Redo", systemImage: "arrow.uturn.forward") }
+                .buttonStyle(.glass).controlSize(.small)
+                .help("Make this change again")
+            } else if side == .mine, change.undo != nil {
+                Button {
+                    undo(change)
                 } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
                 .buttonStyle(.glass).controlSize(.small)
                 .help("Put it back the way it is on GitHub")
             }
             if canOpen { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary) }
         }
+        .opacity(item == nil ? 1 : 0.5)
         .contentShape(Rectangle())
         .onTapGesture {
             guard canOpen, let id = change.prefID else { return }
             onNavigate?()
             state.reveal(id)
         }
+    }
+
+    private func undo(_ change: PlanChange) {
+        guard let before = state.profiles[change.profile] else { return }
+        let index = changes.firstIndex { $0.id == change.id } ?? changes.count
+        state.undo(change)
+        guard let after = state.profiles[change.profile] else { return }
+        let item = UndoneChange(change: change, index: index,
+                                redo: AppState.redoPatch(before: before, after: after))
+        undone.append(item)
+        changes.removeAll { $0.id == change.id }
+        Task {
+            await load()
+            try? await Task.sleep(for: .seconds(5))
+            undone.removeAll { $0.id == item.id }
+        }
+    }
+
+    private func redo(_ item: UndoneChange) {
+        state.redo(item.redo, profile: item.change.profile)
+        undone.removeAll { $0.id == item.id }
+        Task { await load() }
     }
 
     private func load() async {

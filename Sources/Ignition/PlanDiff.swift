@@ -162,4 +162,54 @@ extension AppState {
         profiles[change.profile] = profile
         persist(change.profile)
     }
+
+    /// Applies a redo made by `redoPatch` to the profile as it is now.
+    func redo(_ patch: (inout Profile) -> Void, profile name: String) {
+        guard var profile = profiles[name] else { return }
+        patch(&profile)
+        profiles[name] = profile
+        persist(name)
+    }
+
+    /// Re-applies exactly what an undo took away: only the values that differ between the
+    /// profile before and after the undo are put back, so other edits made meanwhile survive.
+    nonisolated static func redoPatch(before: Profile, after: Profile) -> (inout Profile) -> Void {
+        func object(_ profile: Profile) -> [String: Any] {
+            guard let data = try? JSONEncoder().encode(profile),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+            return json
+        }
+        // Paths (and the value they had before the undo, nil = absent) that the undo changed.
+        var patches: [(path: [String], value: Any?)] = []
+        func diff(_ a: Any?, _ b: Any?, _ path: [String]) {
+            if let a = a as? [String: Any], let b = b as? [String: Any] {
+                for key in Set(a.keys).union(b.keys) { diff(a[key], b[key], path + [key]) }
+            } else if let a = a as AnyObject?, let b = b as AnyObject?, a.isEqual(b) {
+                return
+            } else if a == nil && b == nil {
+                return
+            } else {
+                patches.append((path, a))
+            }
+        }
+        diff(object(before), object(after), [])
+
+        func apply(_ value: Any?, at path: ArraySlice<String>, to node: inout [String: Any]) {
+            guard let key = path.first else { return }
+            if path.count == 1 {
+                node[key] = value
+            } else {
+                var child = node[key] as? [String: Any] ?? [:]
+                apply(value, at: path.dropFirst(), to: &child)
+                node[key] = child
+            }
+        }
+        return { profile in
+            var json = object(profile)
+            for patch in patches { apply(patch.value, at: patch.path[...], to: &json) }
+            guard let data = try? JSONSerialization.data(withJSONObject: json),
+                  let restored = try? JSONDecoder().decode(Profile.self, from: data) else { return }
+            profile = restored
+        }
+    }
 }
