@@ -183,13 +183,14 @@ struct DeviceCard: View {
                             .font(.headline)
                             .lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("\(hardware.marketingName ?? hardware.model) · \(hardware.chip)")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .help(hardware.model)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("\(hardware.memoryGB) GB · \(hardware.osVersion)")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(hardware.marketingName ?? hardware.model)
+                                .help(hardware.model)
+                            Text(hardware.chip)
+                            Text("\(hardware.memoryGB) GB · \(hardware.osVersion)")
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 ChipFlowLayout(spacing: 4) {
