@@ -179,21 +179,29 @@ struct PrefValueControl: View {
     }
 }
 
-/// Text field that only reports when the user presses return.
+/// Text field that reports its value on return and when it loses focus, so no save step is needed.
 struct CommitTextField: View {
     let placeholder: String
     let initial: String
     let commit: (String) -> Void
     @State private var text = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
         TextField(placeholder, text: $text)
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .frame(width: 200)
-            .onSubmit { commit(text) }
+            .focused($focused)
+            .onSubmit { commitIfChanged() }
+            .onChange(of: focused) { _, isFocused in if !isFocused { commitIfChanged() } }
             .onAppear { text = initial }
             .onChange(of: initial) { _, new in text = new }
+    }
+
+    private func commitIfChanged() {
+        guard text != initial else { return }
+        commit(text)
     }
 }
 
