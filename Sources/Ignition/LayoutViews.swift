@@ -229,10 +229,12 @@ struct LoginAppsView: View {
                         if let app = InstalledApp.scan().first(where: { $0.name == name }) { AppIcon(path: app.path) }
                         Text(name)
                         Spacer()
+                        moveMenu(for: name)
                         Button(role: .destructive) { update { $0.startup.apps.removeAll { $0 == name } } } label: {
                             Image(systemName: "minus.circle")
                         }.buttonStyle(.borderless)
                     }
+                    .contextMenu { moveMenu(for: name) }
                 }
                 Button("Add App…") { showPicker = true }
             } header: { Text("Open at login") }
@@ -261,6 +263,38 @@ struct LoginAppsView: View {
         var p = state.editing
         change(&p)
         state.editing = p
+    }
+
+    /// Moves an app to another profile (it leaves this one and joins the other).
+    @ViewBuilder
+    private func moveMenu(for name: String) -> some View {
+        let others = state.profileNames.filter { $0 != state.device.editingProfile }
+        if !others.isEmpty {
+            Menu {
+                ForEach(others, id: \.self) { target in
+                    Button {
+                        move(name, to: target)
+                    } label: {
+                        Label(target.capitalized, systemImage: state.icon(of: target) ?? "square.stack.3d.up")
+                    }
+                }
+            } label: {
+                Label("Move to profile", systemImage: "arrow.left.arrow.right")
+                    .labelStyle(.iconOnly)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Move to another profile")
+        }
+    }
+
+    private func move(_ name: String, to target: String) {
+        guard var destination = state.profiles[target] else { return }
+        if !destination.startup.apps.contains(name) { destination.startup.apps.append(name) }
+        state.profiles[target] = destination
+        state.persist(target)
+        update { $0.startup.apps.removeAll { $0 == name } }
     }
 }
 
