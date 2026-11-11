@@ -410,6 +410,8 @@ struct BrewDiscoverView: View {
     @EnvironmentObject var store: BrewStore
     @EnvironmentObject var state: AppState
     @EnvironmentObject var memory: DiscoverMemory
+    @FocusState private var centerFocused: Bool
+    @FocusState private var toolbarFocused: Bool
 
     enum KindFilter: String, CaseIterable, Identifiable {
         case all = "All", apps = "Apps", tools = "Command line", appStore = "App Store"
@@ -430,8 +432,7 @@ struct BrewDiscoverView: View {
     var body: some View {
         Group {
             if memory.query.isEmpty {
-                ContentUnavailableView("Search Homebrew and the App Store", systemImage: "sparkle.magnifyingglass",
-                                       description: Text("Try “firefox”, “raycast” or “ripgrep”. Press return to include the App Store."))
+                startScreen
             } else if store.loading && store.catalog.isEmpty {
                 ProgressView("Loading the Homebrew catalog…")
             } else if results.isEmpty && (!showsStore || memory.storeResults.isEmpty) {
@@ -474,12 +475,17 @@ struct BrewDiscoverView: View {
         .navigationTitle("Install Software")
         .rememberScroll("discover")
         .searchable(text: $memory.query, placement: .toolbar, prompt: "Search apps and tools")
-        .onSubmit(of: .search) {
-            let q = memory.query
-            guard showsStore, Mas.isInstalled else { return }
-            Task {
-                memory.storeResults = await Task.detached { Mas.search(q) }.value
-                memory.searchedStore = q
+        .searchFocused($toolbarFocused)
+        .onSubmit(of: .search) { searchStore() }
+        .onChange(of: memory.query) { old, new in
+            // Typing in the middle of the start screen: carry on in the toolbar search field,
+            // with the cursor after what was typed.
+            guard old.isEmpty, !new.isEmpty, centerFocused else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                toolbarFocused = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    NSApp.sendAction(#selector(NSResponder.moveToEndOfLine(_:)), to: nil, from: nil)
+                }
             }
         }
         .toolbar {
@@ -491,6 +497,41 @@ struct BrewDiscoverView: View {
         .task {
             await store.loadCatalog()
             await store.refreshEverything()
+        }
+    }
+
+    /// Before anything is typed: a search field in the middle as well as the one in the toolbar.
+    private var startScreen: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "sparkle.magnifyingglass")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(.secondary)
+            Text("Search Homebrew and the App Store").font(.title2.weight(.semibold))
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("", text: $memory.query, prompt: Text("Search apps and tools"))
+                    .textFieldStyle(.plain)
+                    .font(.title3)
+                    .focused($centerFocused)
+                    .onSubmit { searchStore() }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 11)
+            .frame(maxWidth: 440)
+            .glassEffect(.regular, in: .capsule)
+            Text("Try “firefox”, “raycast” or “ripgrep”. Press return to include the App Store.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { centerFocused = true }
+    }
+
+    private func searchStore() {
+        let q = memory.query
+        guard showsStore, Mas.isInstalled, !q.isEmpty else { return }
+        Task {
+            memory.storeResults = await Task.detached { Mas.search(q) }.value
+            memory.searchedStore = q
         }
     }
 }
