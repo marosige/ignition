@@ -452,7 +452,7 @@ struct BrewDiscoverView: View {
                         Section("Mac App Store") {
                             ForEach(storeResults) { m in
                                 HStack(spacing: 12) {
-                                    SourceBadge(source: .appStore)
+                                    SourceBadge(source: .appStore, names: [m.name])
                                     Button { state.path.append(.appStore(m)) } label: {
                                         Text(m.name).font(.headline).contentShape(Rectangle())
                                     }
@@ -551,28 +551,47 @@ enum SoftwareSource {
     }
 }
 
+/// The software's own icon (or a terminal tile for command line tools) with a tiny mark in the
+/// corner for where it comes from: a mug for Homebrew, a bag for the Mac App Store.
 struct SourceBadge: View {
     let source: SoftwareSource
     var size: CGFloat = 34
-    /// Names to look the real app icon up by (cask token, title) for Homebrew apps.
+    /// Names to look the real app icon up by (Homebrew token, title).
     var names: [String?] = []
 
     var body: some View {
-        Group {
-            switch source {
-            case .appStore:
-                AppStoreLogo(size: size)
-            case .cask:
-                if let path = AppIconIndex.path(for: names) {
-                    AppIcon(path: path, size: size)
-                } else {
-                    glassSymbol("app.dashed", tint: .secondary)
-                }
-            case .formula:
-                glassSymbol(source.symbol, tint: source.tint)
-            }
+        ZStack(alignment: .bottomTrailing) {
+            base
+            mark
+                .offset(x: size * 0.14, y: size * 0.14)
         }
+        .frame(width: size, height: size)
+        .padding(.trailing, size * 0.1)
         .help(source.label)
+    }
+
+    @ViewBuilder
+    private var base: some View {
+        switch source {
+        case .formula:
+            glassSymbol(source.symbol, tint: source.tint)
+        case .cask:
+            if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
+            else { glassSymbol("app.dashed", tint: .secondary) }
+        case .appStore:
+            if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
+            else { AppStoreLogo(size: size) }
+        }
+    }
+
+    private var mark: some View {
+        let isStore = source == .appStore
+        return Image(systemName: isStore ? "bag.fill" : "mug.fill")
+            .font(.system(size: size * 0.26, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size * 0.46, height: size * 0.46)
+            .background(isStore ? Color.blue : Color.orange, in: .circle)
+            .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
     }
 
     private func glassSymbol(_ name: String, tint: Color) -> some View {
