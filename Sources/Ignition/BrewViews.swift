@@ -199,6 +199,36 @@ final class BrewStore: ObservableObject {
         for (itemKey, info) in before where updates[itemKey] == nil { updatedTo[itemKey] = info.to }
     }
 
+    /// Updates just these items, one after the other (used when the list is filtered).
+    func upgrade(items: [(ref: PackageRef, brew: BrewPackage?)]) async {
+        working.insert("all")
+        logs["all"] = []
+        updatedTo = [:]
+        lastUpgradeKey = nil
+        for item in items {
+            let key = item.ref.key
+            updatingNow = [key]
+            let ok = await Task.detached { [weak self] () -> Bool in
+                let log: (String) -> Void = { line in Task { @MainActor in self?.logs["all", default: []].append(line) } }
+                switch item.ref {
+                case .cask, .formula: return Brew.upgrade(item.brew, log: log).ok
+                case .mas(let id, _): return Mas.upgrade(id, log: log).ok
+                case .vscode: return true
+                }
+            }.value
+            if ok, let info = updates[key] {
+                updatedTo[key] = info.to
+                updates[key] = nil
+            } else if !ok {
+                logs["all", default: []].append("✗ \(item.ref.title) did not update")
+            }
+        }
+        working.remove("all")
+        updatingNow = []
+        await refreshEverything()
+        await checkUpdates(refresh: false)
+    }
+
     /// Reads brew's / mas's output during "Update All" to know which item is being updated, and
     /// marks the one before it as done.
     private func noteProgress(_ line: String) {
@@ -792,6 +822,10 @@ struct InstalledView: View {
     }
 
     /// A small app manager: what can be updated, and one button for all of it.
+    /// The listed items that have an update: what the bar counts when a filter is on.
+    private var visibleUpdates: [SoftwareItem] { filtered.filter { store.updates[$0.ref.key] != nil } }
+    private var isFiltered: Bool { visibleUpdates.count != store.updates.count }
+
     private var updatesBar: some View {
         HStack(spacing: 12) {
             if store.checkingUpdates {
@@ -803,7 +837,10 @@ struct InstalledView: View {
                 if let last = store.lastUpdateCheck { Text("checked \(ago(last))").font(.caption).foregroundStyle(.secondary) }
             } else {
                 Image(systemName: "arrow.down.circle.fill").foregroundStyle(.orange)
-                Text("\(store.updates.count) update\(store.updates.count == 1 ? "" : "s") available").fontWeight(.semibold)
+                Text("\(visibleUpdates.count) update\(visibleUpdates.count == 1 ? "" : "s") available").fontWeight(.semibold)
+                if isFiltered {
+                    Text("of \(store.updates.count) in total").font(.caption).foregroundStyle(.secondary)
+                }
                 Toggle("Only these", isOn: $memory.updatesOnly).toggleStyle(.button).buttonStyle(.glass).controlSize(.small)
             }
             Spacer()
@@ -815,6 +852,14 @@ struct InstalledView: View {
             if !store.updates.isEmpty {
                 if store.working.contains("all") {
                     ProgressView().controlSize(.small)
+                } else if isFiltered {
+                    // A filter is on (profile, source, search): update exactly what the list shows.
+                    Button("Update \(visibleUpdates.count)") {
+                        let items = visibleUpdates.map { (ref: $0.ref, brew: $0.package) }
+                        Task { await store.upgrade(items: items) }
+                    }
+                    .buttonStyle(.glassProminent).controlSize(.small)
+                    .disabled(visibleUpdates.isEmpty)
                 } else {
                     Button("Update All") { Task { await store.upgrade(nil, brew: nil) } }
                         .buttonStyle(.glassProminent).controlSize(.small)
