@@ -291,16 +291,15 @@ struct EditProfileSheet: View {
                         IconChoices(selected: profile.icon, tint: state.color(of: name)) { state.setIcon($0, of: name) }
                     }
                 }
-                if name != "base" {
-                    Section {
-                        Button("Delete this profile…", role: .destructive) { confirmDelete = true }
-                    } footer: {
-                        Text("Removes its settings, packages and dotfiles from the repo on the next save. Nothing is uninstalled from this Mac.")
-                    }
-                }
             }
             .formStyle(.grouped)
             HStack {
+                if name != "base" {
+                    Button("Delete this profile…", role: .destructive) { confirmDelete = true }
+                        .buttonStyle(.glass)
+                        .tint(.red)
+                        .help("Removes its settings, packages and dotfiles from the repo on the next save. Nothing is uninstalled from this Mac.")
+                }
                 Spacer()
                 Button("Done") { dismiss() }.buttonStyle(.glassProminent)
             }
@@ -312,6 +311,8 @@ struct EditProfileSheet: View {
                 state.deleteProfile(name)
                 dismiss()
             }
+        } message: {
+            Text("Removes its settings, packages and dotfiles from the repo on the next save. Nothing is uninstalled from this Mac.")
         }
     }
 
