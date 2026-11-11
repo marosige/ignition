@@ -250,8 +250,9 @@ struct OriginPills: View {
         if origins.contains(where: \.unsaved) {
             HStack(spacing: 3) {
                 Image(systemName: "icloud.and.arrow.up")
-                Text("Unsaved")
+                Text("Unsaved").lineLimit(1)
             }
+            .fixedSize()
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(Color.orange.opacity(0.18), in: .capsule)
@@ -281,6 +282,9 @@ struct OriginPill: View {
                     Text(state.profileNames.count > 1 ? origin.profile.capitalized : "Saved")
                 }
                 Text(state.formatted(def, origin.value))
+                    .lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: 150, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 7).padding(.vertical, 2)
@@ -293,7 +297,7 @@ struct OriginPill: View {
     }
 
     private func helpText(winner: Bool) -> String {
-        var text = "\(origin.profile.capitalized) profile – click to change or remove"
+        var text = "\(origin.profile.capitalized): \(state.formatted(def, origin.value)) – click to change or remove"
         if !origin.active { text += " (not on this Mac)" }
         else if !winner, let top = state.controlOrigin(for: def) { text += " (overridden by \(top.profile.capitalized))" }
         return text
@@ -352,6 +356,9 @@ struct DefaultPill: View {
                 HStack(spacing: 3) {
                     Image(systemName: "apple.logo")
                     Text(state.defaultText(def))
+                        .lineLimit(1).truncationMode(.tail)
+                        .frame(maxWidth: 150, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .font(.caption2.weight(.medium))
                 .padding(.horizontal, 7).padding(.vertical, 2)
@@ -359,7 +366,7 @@ struct DefaultPill: View {
                 .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
-            .help("macOS default – click to reset this Mac or the profiles")
+            .help("macOS default: \(state.defaultText(def)) – click to reset this Mac or the profiles")
             .popover(isPresented: $asking, arrowEdge: .bottom) { confirm }
         }
     }
