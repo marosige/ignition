@@ -385,17 +385,28 @@ struct DirectoriesView: View {
                         }
                     }
                 }
-            } header: { Text("Folder structure") }
-            Section("Add folder") {
-                TextField("Path, e.g. ~/workspace/work", text: $newPath)
-                TextField("What is it for? (optional)", text: $newComment)
-                Button("Add") {
-                    var p = state.editing
-                    p.directories.append(DirectorySpec(path: newPath.trimmingCharacters(in: .whitespaces), comment: newComment.isEmpty ? nil : newComment))
-                    state.editing = p
-                    newPath = ""; newComment = ""
+                if state.editing.directories.isEmpty {
+                    Text("No folders in this profile yet.").foregroundStyle(.secondary)
                 }
-                .disabled(newPath.trimmingCharacters(in: .whitespaces).isEmpty)
+            } header: {
+                Text("Folders to create")
+            } footer: {
+                Text("Apply creates these folders on every Mac that follows this profile, if they do not exist yet. Existing folders are left alone.")
+            }
+            Section("Add a folder") {
+                HStack(spacing: 8) {
+                    TextField("", text: $newPath, prompt: Text("~/workspace/work"))
+                        .font(.body.monospaced())
+                        .onSubmit(addFolder)
+                    Button("Choose…", action: chooseFolder).buttonStyle(.glass)
+                    Button("Add", action: addFolder)
+                        .buttonStyle(.glassProminent)
+                        .disabled(newPath.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                if !newPath.trimmingCharacters(in: .whitespaces).isEmpty {
+                    TextField("", text: $newComment, prompt: Text("Note, what is it for (optional)"))
+                        .onSubmit(addFolder)
+                }
             }
             Section {
                 Button("Create missing folders now") {
@@ -406,5 +417,29 @@ struct DirectoriesView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Folders")
+    }
+
+    private func addFolder() {
+        let path = newPath.trimmingCharacters(in: .whitespaces)
+        guard !path.isEmpty else { return }
+        var p = state.editing
+        if !p.directories.contains(where: { $0.path == path }) {
+            p.directories.append(DirectorySpec(path: path, comment: newComment.isEmpty ? nil : newComment))
+            state.editing = p
+        }
+        newPath = ""; newComment = ""
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            var path = url.path
+            let home = NSHomeDirectory()
+            if path.hasPrefix(home) { path = "~" + path.dropFirst(home.count) }
+            newPath = path
+        }
     }
 }
