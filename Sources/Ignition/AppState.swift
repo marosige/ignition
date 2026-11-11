@@ -62,6 +62,9 @@ final class AppState: ObservableObject {
     @Published var live: [String: PrefValue] = [:]
     @Published var token: String
     @Published var changedFiles: [String] = []
+    /// How many changes this Mac has that GitHub does not (what the change list shows, not files).
+    @Published var changeCount = 0
+    private var changeCountTask: Task<Void, Never>?
     /// What the Apply page found for the plan with this fingerprint (how many things it would do).
     @Published var planCheck: (fingerprint: String, count: Int)?
     @Published var commits: [String] = []
@@ -463,6 +466,19 @@ final class AppState: ObservableObject {
             return a != b
         }
         syncInfo?.changedFiles = changedFiles
+        updateChangeCount()
+    }
+
+    /// Counts the changes the way the change list shows them (a setting, an app, a Dock item…).
+    func updateChangeCount() {
+        changeCountTask?.cancel()
+        guard connected, let sync else { changeCount = 0; return }
+        let folder = AppPaths.normalizeFolder(device.configFolder)
+        changeCountTask = Task {
+            let deltas = await Task.detached { AppState.loadDeltas(sync: sync, side: .mine, folder: folder) }.value
+            guard !Task.isCancelled else { return }
+            changeCount = deltas.flatMap { planChanges($0) }.count
+        }
     }
 
     /// Compares with GitHub (fetches) and refreshes what each setting says about being saved.
@@ -484,7 +500,7 @@ final class AppState: ObservableObject {
             return (info, sync.log(), saved)
         }.value
         syncInfo = result.0
-        changedFiles = result.0.changedFiles
+        refreshChanges()   // takes the changed files from git, minus formatting-only rewrites, and counts the changes
         commits = result.1
         committed = result.2
     }

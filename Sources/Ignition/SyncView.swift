@@ -357,11 +357,9 @@ struct StatusCard: View {
                 Label("\(info.behind) update\(info.behind == 1 ? "" : "s") on GitHub, latest from \(remote.device), \(ago(remote.date))", systemImage: "arrow.down.circle")
                     .foregroundStyle(.orange)
             }
-            let local = info.ahead + (info.changedFiles.isEmpty ? 0 : 1)
-            if local > 0 {
-                Label(info.changedFiles.isEmpty ? "\(info.ahead) saved change\(info.ahead == 1 ? "" : "s") not on GitHub yet"
-                      : "\(info.changedFiles.count) unsaved change\(info.changedFiles.count == 1 ? "" : "s") on this Mac",
-                      systemImage: "arrow.up.circle")
+            let count = state.changeCount
+            if count > 0 {
+                Label("\(count) change\(count == 1 ? "" : "s") not on GitHub yet", systemImage: "arrow.up.circle")
                     .foregroundStyle(.orange)
             }
             if info.kind == .upToDate {

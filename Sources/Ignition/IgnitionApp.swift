@@ -135,7 +135,7 @@ struct SidebarView: View {
                 Label("Overview", systemImage: "flame").tag(Destination.overview)
                 Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
                 Label("GitHub Sync", systemImage: "arrow.triangle.2.circlepath.icloud")
-                    .badge(state.changedFiles.count)
+                    .badge(state.changeCount)
                     .tag(Destination.sync)
                 Label("Apply to this Mac", systemImage: "play.circle")
                     .badge(state.pending.count)
