@@ -660,32 +660,15 @@ struct InstalledView: View {
 
     var body: some View {
         Form {
-            Section {
-                HStack(spacing: 10) {
-                    Picker("", selection: $memory.planFilter) {
-                        ForEach(PlanFilter.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 300)
-                    .disabled(memory.profileFilter != nil)
-                    Picker("Profile", selection: $memory.profileFilter) {
-                        Text("Any profile").tag(String?.none)
-                        ForEach(state.profileNames, id: \.self) { Text($0.capitalized).tag(String?.some($0)) }
-                    }
-                    .fixedSize()
-                    Picker("Source", selection: $memory.sourceFilter) {
-                        ForEach(SourceFilter.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .fixedSize()
-                    Spacer()
-                    Text("\(filtered.count) of \(items.count)").font(.caption).foregroundStyle(.secondary)
-                }
-            }
             Section { updatesBar }
             Section {
                 ForEach(filtered) { row($0) }
             }
         }
         .formStyle(.grouped)
+        // The filters sit above the list instead of inside it: a grouped form turns pickers
+        // into labelled rows and pulled the bar apart.
+        .safeAreaInset(edge: .top, spacing: 0) { filterBar }
         .overlay {
             if items.isEmpty { ContentUnavailableView("Nothing installed yet", systemImage: "mug") }
             else if filtered.isEmpty { ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle") }
@@ -700,6 +683,30 @@ struct InstalledView: View {
             await store.refreshEverything()
             await store.checkUpdates(refresh: false)
         }
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: 10) {
+            Picker("", selection: $memory.planFilter) {
+                ForEach(PlanFilter.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 320)
+            .disabled(memory.profileFilter != nil)
+            Picker("Profile", selection: $memory.profileFilter) {
+                Text("Any profile").tag(String?.none)
+                ForEach(state.profileNames, id: \.self) { Text($0.capitalized).tag(String?.some($0)) }
+            }
+            .fixedSize()
+            Picker("Source", selection: $memory.sourceFilter) {
+                ForEach(SourceFilter.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .fixedSize()
+            Spacer()
+            Text("\(filtered.count) of \(items.count)").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 10)
+        .background(.bar)
     }
 
     /// A small app manager: what can be updated, and one button for all of it.
@@ -979,7 +986,7 @@ struct BrewfileView: View {
             }
             Section("Add a VS Code extension") {
                 HStack {
-                    TextField("publisher.extension-id", text: $newExtension)
+                    TextField("", text: $newExtension, prompt: Text("publisher.extension-id"))
                     Menu("Add to…") {
                         ForEach(state.profileNames, id: \.self) { name in
                             Button {
