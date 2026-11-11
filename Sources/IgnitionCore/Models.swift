@@ -266,6 +266,25 @@ public struct Profile: Codable, Equatable {
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
     }
 
+    /// Same as the generated encoding, except that an empty menu bar list is left out so that
+    /// profiles saved before that setting existed do not change on disk.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(title, forKey: .title)
+        try c.encode(preferences, forKey: .preferences)
+        try c.encodeIfPresent(dock, forKey: .dock)
+        try c.encodeIfPresent(finderSidebar, forKey: .finderSidebar)
+        try c.encode(directories, forKey: .directories)
+        try c.encode(packages, forKey: .packages)
+        try c.encode(startup, forKey: .startup)
+        try c.encode(copyFiles, forKey: .copyFiles)
+        try c.encode(manualNotes, forKey: .manualNotes)
+        if !menuBarApps.isEmpty { try c.encode(menuBarApps, forKey: .menuBarApps) }
+        try c.encodeIfPresent(extends, forKey: .extends)
+        try c.encodeIfPresent(color, forKey: .color)
+        try c.encodeIfPresent(icon, forKey: .icon)
+    }
+
     /// Layers profiles in order; later ones win.
     public static func merged(_ layers: [Profile]) -> Profile {
         var result = Profile(title: layers.map(\.title).joined(separator: " + "))
