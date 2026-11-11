@@ -274,7 +274,7 @@ struct SyncButton: View {
             Task { await state.syncPrimary() }
         } label: {
             Label {
-                Text(kind.buttonTitle(changes: state.changedFiles.count))
+                Text(kind.buttonTitle)
             } icon: {
                 Image(systemName: kind.symbol).foregroundStyle(kind.color)
             }
@@ -318,10 +318,10 @@ extension SyncKind {
         }
     }
 
-    func buttonTitle(changes: Int) -> String {
+    var buttonTitle: String {
         switch self {
         case .upToDate: return "In sync"
-        case .needsPush: return changes > 0 ? "Save to GitHub (\(changes))" : "Save to GitHub"
+        case .needsPush: return "Save to GitHub"
         case .needsPull: return "Pull updates"
         case .diverged: return "Sync with GitHub"
         case .conflict: return "Resolve conflicts"

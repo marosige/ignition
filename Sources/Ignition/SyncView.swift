@@ -321,7 +321,7 @@ struct StatusCard: View {
             if let info, kind != .unconfigured, kind != .notConnected { versions(info) }
             HStack {
                 Button { Task { await state.syncPrimary() } } label: {
-                    Text(kind == .conflict ? "Finish and save" : kind.buttonTitle(changes: state.changedFiles.count))
+                    Text(kind == .conflict ? "Finish and save" : kind.buttonTitle)
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(state.busy || (kind == .conflict && !(state.conflicts.count > 0
