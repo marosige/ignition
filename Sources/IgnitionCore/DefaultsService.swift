@@ -92,8 +92,14 @@ public enum DefaultsService {
             guard r.ok, let range = r.out.range(of: "zoneinfo/") else { return nil }
             return .string(String(r.out[range.upperBound...]))
         case .networkTime:
+            // `systemsetup -get…` needs administrator rights and otherwise prints an error
+            // (which used to be read as "off"), so read the setting from the file it lives in.
+            let plist = Shell.run("defaults", ["read", "/Library/Preferences/com.apple.timed.plist", "TMAutomaticTimeOnlyEnabled"])
+            if plist.ok, let on = Int(plist.out.trimmingCharacters(in: .whitespacesAndNewlines)) { return .bool(on != 0) }
             let r = Shell.run("systemsetup", ["-getusingnetworktime"])
-            return r.ok ? .bool(r.out.lowercased().hasSuffix("on")) : nil
+            let text = r.out.lowercased()
+            guard r.ok, text.contains("network time") else { return nil }
+            return .bool(text.hasSuffix("on"))
         case .showLibrary:
             let r = Shell.run("ls", ["-ldO", expandTilde("~/Library")])
             return .bool(!r.out.contains("hidden"))
