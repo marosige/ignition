@@ -453,7 +453,15 @@ final class AppState: ObservableObject {
     /// Cheap, local only: used after every edit.
     func refreshChanges() {
         guard connected, let sync else { changedFiles = []; return }
-        changedFiles = sync.changedFiles()
+        // A profile file that only differs in formatting (same content once read) is not a
+        // change worth saving, and the change list could not show anything for it anyway.
+        changedFiles = sync.changedFiles().filter { path in
+            guard path.hasSuffix("/profile.json"), path.contains("/profiles/"),
+                  let now = sync.fileData(path, at: .working), let before = sync.fileData(path, at: .head),
+                  let a = try? JSONDecoder().decode(Profile.self, from: now),
+                  let b = try? JSONDecoder().decode(Profile.self, from: before) else { return true }
+            return a != b
+        }
         syncInfo?.changedFiles = changedFiles
     }
 
