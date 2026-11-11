@@ -231,12 +231,22 @@ struct AppStoreDetailView: View {
                     }
                     .buttonStyle(.glassProminent).controlSize(.large)
                 }
-                Button { openInStore() } label: { Label("Open in App Store", systemImage: "bag") }
-                    .buttonStyle(isInstalled || !Mas.isInstalled ? .glassProminent : .glass).controlSize(.large)
+                openInStoreButton
                 if isInstalled {
                     UninstallButton(ref: ref, assumeInstalled: true).controlSize(.large)
                 }
             }
+        }
+    }
+
+    /// The main button when Ignition cannot install itself or the app is already here; otherwise a quiet one.
+    @ViewBuilder
+    private var openInStoreButton: some View {
+        let button = Button { openInStore() } label: { Label("Open in App Store", systemImage: "bag") }
+        if isInstalled || !Mas.isInstalled {
+            button.buttonStyle(.glassProminent).controlSize(.large)
+        } else {
+            button.buttonStyle(.glass).controlSize(.large)
         }
     }
 
