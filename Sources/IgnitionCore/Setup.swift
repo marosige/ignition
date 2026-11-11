@@ -19,7 +19,14 @@ public enum Setup {
                       let urlString = file["_CFURLString"] as? String,
                       let url = URL(string: urlString) else { return nil }
                 let path = url.path.hasSuffix("/") && url.path.count > 1 ? String(url.path.dropLast()) : url.path
-                return DockItem(kind: folders ? .folder : .app, path: path)
+                var item = DockItem(kind: folders ? .folder : .app, path: path)
+                if folders {
+                    // arrangement: 1 name, 2 date added, 3 modified, 4 created, 5 kind; showas: 0 auto, 1 fan, 2 grid, 3 list
+                    item.display = (data["displayas"] as? Int) == 1 ? .folder : .stack
+                    item.view = [0: DockFolderView.auto, 1: .fan, 2: .grid, 3: .list][data["showas"] as? Int ?? 0]
+                    item.sort = [1: DockFolderSort.name, 2: .dateadded, 3: .datemodified, 4: .datecreated, 5: .kind][data["arrangement"] as? Int ?? 2]
+                }
+                return item
             }
         }
         return items("persistent-apps", folders: false) + items("persistent-others", folders: true)
@@ -49,7 +56,8 @@ public enum Setup {
             case .folder:
                 guard let path = item.path else { continue }
                 log("adding folder [\(item.title)]")
-                dockutil(["--add", expandTilde(path), "--view", "fan", "--display", "stack", "--sort", "dateadded"])
+                dockutil(["--add", expandTilde(path), "--view", item.folderView.rawValue,
+                          "--display", item.folderDisplay.rawValue, "--sort", item.folderSort.rawValue])
             }
         }
         Thread.sleep(forTimeInterval: 1)

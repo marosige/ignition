@@ -65,19 +65,54 @@ public enum PrefValue: Codable, Equatable, Hashable {
 
 // MARK: - Dock
 
+/// How a Dock folder opens, mirroring the `dockutil --display / --view / --sort` options.
+public enum DockFolderDisplay: String, Codable, CaseIterable, Identifiable {
+    case stack, folder
+    public var id: String { rawValue }
+    public var label: String { self == .stack ? "Stack" : "Folder" }
+}
+
+public enum DockFolderView: String, Codable, CaseIterable, Identifiable {
+    case auto, fan, grid, list
+    public var id: String { rawValue }
+    public var label: String { rawValue.capitalized }
+}
+
+public enum DockFolderSort: String, Codable, CaseIterable, Identifiable {
+    case name, dateadded, datemodified, datecreated, kind
+    public var id: String { rawValue }
+    public var label: String {
+        switch self {
+        case .name: "Name"
+        case .dateadded: "Date Added"
+        case .datemodified: "Date Modified"
+        case .datecreated: "Date Created"
+        case .kind: "Kind"
+        }
+    }
+}
+
 public struct DockItem: Codable, Equatable, Identifiable, Hashable {
     /// `spacer` is the small one (the original); `largeSpacer` is the full-size gap.
     public enum Kind: String, Codable { case app, spacer, largeSpacer, folder }
     public var id = UUID()
     public var kind: Kind
     public var path: String?
+    /// Folder options (nil = the default: stack, fan, date added).
+    public var display: DockFolderDisplay?
+    public var view: DockFolderView?
+    public var sort: DockFolderSort?
 
-    enum CodingKeys: String, CodingKey { case kind, path }
+    enum CodingKeys: String, CodingKey { case kind, path, display, view, sort }
 
     public init(kind: Kind, path: String? = nil) {
         self.kind = kind
         self.path = path
     }
+
+    public var folderDisplay: DockFolderDisplay { display ?? .stack }
+    public var folderView: DockFolderView { view ?? .fan }
+    public var folderSort: DockFolderSort { sort ?? .dateadded }
 
     public var title: String {
         guard let path else { return kind == .largeSpacer ? "Large spacer" : "Small spacer" }

@@ -99,7 +99,7 @@ struct DockEditorView: View {
                         case .folder:
                             Image(systemName: "folder.fill").foregroundStyle(.blue).frame(width: 28)
                             Text(item.title)
-                            Text("stack").font(.caption).foregroundStyle(.secondary)
+                            folderOptions(item)
                         }
                         Spacer()
                         Button {
@@ -142,6 +142,39 @@ struct DockEditorView: View {
         }
         .sheet(isPresented: $showPicker) {
             AppPickerSheet { app in update { $0.append(DockItem(kind: .app, path: app.path)) } }
+        }
+    }
+
+    /// How the folder opens: stack or folder, the view, and the sort order.
+    private func folderOptions(_ item: DockItem) -> some View {
+        Menu {
+            Picker("Display as", selection: Binding(
+                get: { item.folderDisplay },
+                set: { value in updateItem(item.id) { $0.display = value } })) {
+                ForEach(DockFolderDisplay.allCases) { Text($0.label).tag($0) }
+            }
+            Picker("View content as", selection: Binding(
+                get: { item.folderView },
+                set: { value in updateItem(item.id) { $0.view = value } })) {
+                ForEach(DockFolderView.allCases) { Text($0.label).tag($0) }
+            }
+            Picker("Sort by", selection: Binding(
+                get: { item.folderSort },
+                set: { value in updateItem(item.id) { $0.sort = value } })) {
+                ForEach(DockFolderSort.allCases) { Text($0.label).tag($0) }
+            }
+        } label: {
+            Text("\(item.folderDisplay.label) · \(item.folderView.label) · \(item.folderSort.label)")
+                .font(.caption)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("How this folder opens in the Dock")
+    }
+
+    private func updateItem(_ id: UUID, _ change: @escaping (inout DockItem) -> Void) {
+        update { list in
+            if let index = list.firstIndex(where: { $0.id == id }) { change(&list[index]) }
         }
     }
 
