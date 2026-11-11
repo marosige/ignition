@@ -187,7 +187,8 @@ struct DeviceCard: View {
                             Text(hardware.marketingName ?? hardware.model)
                                 .help(hardware.model)
                             Text(hardware.chip)
-                            Text("\(hardware.memoryGB) GB · \(hardware.osVersion)")
+                            Text("\(hardware.memoryGB) GB RAM" + (hardware.storage.map { " · \($0) SSD" } ?? ""))
+                            Text(hardware.osVersion)
                         }
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

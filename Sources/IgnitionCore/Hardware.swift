@@ -9,6 +9,8 @@ public struct HardwareInfo {
     public let marketingName: String?
     public let chip: String
     public let memoryGB: Int
+    /// Internal SSD size as sold, e.g. "1 TB" (nil when it cannot be read).
+    public let storage: String?
     public let osVersion: String
     public let isLaptop: Bool
 
@@ -71,6 +73,16 @@ public struct HardwareInfo {
         marketingNames[identifier]
     }
 
+    /// Total capacity of the system volume's container, rounded up to the usual sold sizes.
+    private static func storageLabel() -> String? {
+        let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeTotalCapacityKey])
+        guard let bytes = values?.volumeTotalCapacity, bytes > 0 else { return nil }
+        let gb = Double(bytes) / 1_000_000_000
+        let sizes: [Double] = [128, 256, 512, 1000, 2000, 4000, 8000, 16000]
+        guard let size = sizes.first(where: { $0 >= gb * 0.97 }) else { return "\(Int(gb)) GB" }
+        return size >= 1000 ? "\(Int(size / 1000)) TB" : "\(Int(size)) GB"
+    }
+
     private static func read() -> HardwareInfo {
         let v = ProcessInfo.processInfo.operatingSystemVersion
         let os = "macOS \(v.majorVersion).\(v.minorVersion)" + (v.patchVersion > 0 ? ".\(v.patchVersion)" : "")
@@ -84,6 +96,7 @@ public struct HardwareInfo {
             marketingName: marketingName(for: model),
             chip: sysctlString("machdep.cpu.brand_string") ?? "Mac",
             memoryGB: Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824),
+            storage: storageLabel(),
             osVersion: os,
             isLaptop: battery)
     }
