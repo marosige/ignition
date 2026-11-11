@@ -74,7 +74,7 @@ public struct PrefOption: Equatable, Hashable {
 
 /// Settings that are not a plain `defaults` key.
 public enum PrefCustom: String {
-    case timezone, networkTime, showLibrary, inputSource, defaultShell
+    case timezone, networkTime, showLibrary, inputSource, defaultShell, trackpadClick
 }
 
 public enum ProcessToRestart: String { case dock = "Dock", finder = "Finder", systemUI = "SystemUIServer", controlCenter = "ControlCenter" }
@@ -277,8 +277,9 @@ public enum PreferenceCatalog {
         // MARK: Trackpad
         slider("trackpad.speed", .trackpad, "Point & Click", "Tracking speed", domain: global, key: "com.apple.trackpad.scaling", 0...5, step: 0.1, default: .double(1.0))
         let click: [PrefOption] = [.init(.int(0), "Light"), .init(.int(1), "Medium"), .init(.int(2), "Firm")]
-        picker("trackpad.click", .trackpad, "Point & Click", "Click", domain: "com.apple.AppleMultitouchTrackpad", key: "FirstClickThreshold", click, default: .int(1))
-        picker("trackpad.force-click", .trackpad, "Point & Click", "Force Click pressure", domain: "com.apple.AppleMultitouchTrackpad", key: "SecondClickThreshold", click, default: .int(1))
+        // System Settings has one "Click" choice and sets both thresholds (click and Force Click) together.
+        add("trackpad.click", .trackpad, "Point & Click", "Click",
+            domain: "com.apple.AppleMultitouchTrackpad", key: "FirstClickThreshold", .picker(click), default: .int(1), custom: .trackpadClick)
         toggle("trackpad.swipe-navigate", .trackpad, "More Gestures", "Swipe between pages with two fingers", domain: global, key: "AppleEnableSwipeNavigateWithScrolls", default: true)
 
         // MARK: Displays

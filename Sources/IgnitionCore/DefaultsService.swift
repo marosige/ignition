@@ -104,6 +104,9 @@ public enum DefaultsService {
             let text = r.out.lowercased()
             guard r.ok, text.contains("network time") else { return nil }
             return .bool(text.hasSuffix("on"))
+        case .trackpadClick:
+            guard let n = CFPreferencesCopyAppValue("FirstClickThreshold" as CFString, trackpadDomains[0] as CFString) as? NSNumber else { return nil }
+            return .int(n.intValue)
         case .showLibrary:
             let r = Shell.run("ls", ["-ldO", expandTilde("~/Library")])
             return .bool(!r.out.contains("hidden"))
@@ -128,6 +131,15 @@ public enum DefaultsService {
             return Shell.runPrivileged("systemsetup -settimezone \(Shell.quote(value.stringValue ?? "UTC"))")
         case .networkTime:
             return Shell.runPrivileged("systemsetup -setusingnetworktime \(value.boolValue == true ? "on" : "off")")
+        case .trackpadClick:
+            var last = ShellResult(status: 0, out: "", err: "")
+            for domain in trackpadDomains {
+                for key in ["FirstClickThreshold", "SecondClickThreshold"] {
+                    let r = Shell.run("defaults", ["write", domain, key, "-int", String(value.intValue ?? 1)])
+                    if !r.ok { last = r }
+                }
+            }
+            return last
         case .showLibrary:
             return Shell.run("chflags", [value.boolValue == true ? "nohidden" : "hidden", expandTilde("~/Library")])
         case .inputSource:
@@ -141,9 +153,19 @@ public enum DefaultsService {
         }
     }
 
+    /// Both places System Settings writes the trackpad click strength to.
+    private static let trackpadDomains = ["com.apple.AppleMultitouchTrackpad", "com.apple.driver.AppleBluetoothMultitouch.trackpad"]
+
     private static func resetCustom(_ custom: PrefCustom) -> ShellResult {
         switch custom {
         case .timezone, .networkTime: return ShellResult(status: 0, out: "", err: "")
+        case .trackpadClick:
+            for domain in trackpadDomains {
+                for key in ["FirstClickThreshold", "SecondClickThreshold"] {
+                    _ = Shell.run("defaults", ["delete", domain, key])
+                }
+            }
+            return ShellResult(status: 0, out: "", err: "")
         case .showLibrary: return Shell.run("chflags", ["hidden", expandTilde("~/Library")])
         case .inputSource: return Shell.run("defaults", ["delete", "com.apple.HIToolbox", "AppleEnabledInputSources"])
         case .defaultShell: return setDefaultShell("zsh")
