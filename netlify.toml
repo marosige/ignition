@@ -1,5 +1,6 @@
 # The landing page lives in site/. Building from that folder keeps Netlify away from the
 # Swift package at the repo root (it would otherwise try to install Swift for it).
-# No build command: the folder is published as it is.
+# No build command: the folder is published as it is. `publish` is relative to `base`.
 [build]
   base = "site"
+  publish = "."
