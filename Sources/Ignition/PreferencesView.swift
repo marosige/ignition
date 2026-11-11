@@ -107,12 +107,7 @@ struct PreferenceRow: View {
                     }
                     OriginPills(def: def, origins: origins)
                     if owner == nil, def.osDefault != nil, live != def.osDefault {
-                        Text("Not in a profile")
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.18), in: .capsule)
-                            .foregroundStyle(.orange)
-                            .help("This Mac has a value that differs from the default, but no profile has it. Use Add to save it.")
+                        SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: true, asWarning: true)
                     }
                     SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: owner == nil)
                 }
@@ -214,6 +209,8 @@ struct SaveToProfileMenu: View {
     let def: PreferenceDef
     let value: PrefValue
     let labelled: Bool
+    /// Draws the orange "Not in a profile" pill instead of the dashed "+" pill; same menu.
+    var asWarning = false
 
     var body: some View {
         let have = state.origins(for: def).map(\.profile)
@@ -229,20 +226,29 @@ struct SaveToProfileMenu: View {
                 }
             }
         } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "plus").font(.system(size: 9, weight: .bold))
-                if labelled { Text("Add").font(.caption2.weight(.semibold)) }
+            if asWarning {
+                Text("Not in a profile")
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(Color.orange.opacity(0.18), in: .capsule)
+                    .foregroundStyle(.orange)
+            } else {
+                HStack(spacing: 3) {
+                    Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+                    if labelled { Text("Add").font(.caption2.weight(.semibold)) }
+                }
+                .padding(.horizontal, labelled ? 9 : 8).padding(.vertical, 3)
+                .background(Color.secondary.opacity(0.15), in: .capsule)
+                .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, labelled ? 9 : 8).padding(.vertical, 3)
-            .background(Color.secondary.opacity(0.15), in: .capsule)
-            .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-            .foregroundStyle(.secondary)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(labelled ? "Add \(state.formatted(def, value)) (this Mac now) to a profile"
+        .help(asWarning ? "This Mac has a value that differs from the default, but no profile has it. Click to add it to a profile."
+              : labelled ? "Add \(state.formatted(def, value)) (this Mac now) to a profile"
                        : "Save \(state.formatted(def, value)) (this Mac now) into a profile, or update it")
     }
 }
