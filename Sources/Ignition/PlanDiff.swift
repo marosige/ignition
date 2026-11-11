@@ -143,6 +143,12 @@ extension AppState {
                 let title = ManualSettings.all.first { $0.id == key }?.title ?? key
                 add(.changed, "hand.point.up.left", title, detail: "note") { $0.manualNotes[key] = old.manualNotes[key] }
             }
+            for app in Set(old.menuBarApps.keys).union(new.menuBarApps.keys).sorted() where old.menuBarApps[app] != new.menuBarApps[app] {
+                let o = old.menuBarApps[app], n = new.menuBarApps[app]
+                let kind: PlanChange.Kind = o == nil ? .added : (n == nil ? .removed : .changed)
+                let detail = n.map { "menu bar: \($0.label.lowercased())" } ?? "menu bar: no longer listed"
+                add(kind, "menubar.rectangle", app, detail: detail) { $0.menuBarApps[app] = o }
+            }
             if old.extends != new.extends {
                 add(.changed, "square.stack.3d.up", "Builds on", detail: "\(old.extends?.capitalized ?? "nothing") → \(new.extends?.capitalized ?? "nothing")") { $0.extends = old.extends }
             }

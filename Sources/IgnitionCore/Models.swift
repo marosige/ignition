@@ -206,6 +206,15 @@ public struct Startup: Codable, Equatable {
     }
 }
 
+// MARK: - Menu bar apps
+
+/// Whether an app may show its icon in the menu bar ("Allow in the Menu Bar" in System Settings).
+public enum MenuBarVisibility: String, Codable, CaseIterable, Identifiable {
+    case allowed, hidden
+    public var id: String { rawValue }
+    public var label: String { self == .allowed ? "Allowed" : "Hidden" }
+}
+
 // MARK: - Profile
 
 /// One layer of configuration (base, personal, work, ...). Lives in
@@ -224,6 +233,9 @@ public struct Profile: Codable, Equatable {
     public var copyFiles: [String] = []
     /// What I want for settings macOS does not let scripts change (see `ManualSettings`).
     public var manualNotes: [String: String] = [:]
+    /// App name to whether it should be allowed in the menu bar. macOS does not let scripts
+    /// change this, so Apply shows it as a checklist.
+    public var menuBarApps: [String: MenuBarVisibility] = [:]
     /// Name of the profile this one builds on (it is switched on together with it).
     public var extends: String?
     /// Colour name used for this profile's pills and icon (see ProfileColor in the app).
@@ -234,7 +246,7 @@ public struct Profile: Codable, Equatable {
     public init(title: String = "") { self.title = title }
 
     enum CodingKeys: String, CodingKey {
-        case title, preferences, dock, finderSidebar, directories, packages, startup, copyFiles, manualNotes, extends, color, icon
+        case title, preferences, dock, finderSidebar, directories, packages, startup, copyFiles, manualNotes, menuBarApps, extends, color, icon
     }
 
     public init(from decoder: Decoder) throws {
@@ -248,6 +260,7 @@ public struct Profile: Codable, Equatable {
         startup = try c.decodeIfPresent(Startup.self, forKey: .startup) ?? Startup()
         copyFiles = try c.decodeIfPresent([String].self, forKey: .copyFiles) ?? []
         manualNotes = try c.decodeIfPresent([String: String].self, forKey: .manualNotes) ?? [:]
+        menuBarApps = try c.decodeIfPresent([String: MenuBarVisibility].self, forKey: .menuBarApps) ?? [:]
         extends = try c.decodeIfPresent(String.self, forKey: .extends)
         color = try c.decodeIfPresent(String.self, forKey: .color)
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
@@ -274,6 +287,7 @@ public struct Profile: Codable, Equatable {
             result.startup.closeFinderWindows = result.startup.closeFinderWindows || layer.startup.closeFinderWindows
             result.copyFiles = unique(result.copyFiles + layer.copyFiles)
             result.manualNotes.merge(layer.manualNotes) { _, new in new }
+            result.menuBarApps.merge(layer.menuBarApps) { _, new in new }
         }
         return result
     }

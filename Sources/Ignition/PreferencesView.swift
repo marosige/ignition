@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import IgnitionCore
 
 /// A catalogue of what profiles can set. A setting that is in a profile carries its value
@@ -70,7 +71,11 @@ struct PreferencesView: View {
                 }
             }
             ForEach(ManualSettings.items(in: category)) { item in
-                ManualSettingSection(item: item)
+                if item.id == ManualSettings.menuBarAppsID {
+                    MenuBarAppsSection(item: item)
+                } else {
+                    ManualSettingSection(item: item)
+                }
             }
         }
         .formStyle(.grouped)
@@ -450,5 +455,100 @@ struct ManualSettingSection: View {
             Text("\(item.detail) Saved in \(target.capitalized).")
         }
         .onAppear { text = state.effective.manualNotes[item.id] ?? "" }
+    }
+}
+
+
+/// The "Allow in the Menu Bar" list as two choices per app, saved in the profile.
+struct MenuBarAppsSection: View {
+    @EnvironmentObject var state: AppState
+    let item: ManualSetting
+    @State private var newName = ""
+    @State private var newVisibility = MenuBarVisibility.hidden
+
+    /// Changes go into the most specific profile on this Mac.
+    private var target: String { state.layers.last ?? state.device.editingProfile }
+
+    /// App name to its visibility and the profile that decided it (the last layer wins).
+    private var entries: [(name: String, visibility: MenuBarVisibility, origin: String)] {
+        var result: [String: (MenuBarVisibility, String)] = [:]
+        for layer in state.layers {
+            for (app, visibility) in state.profiles[layer]?.menuBarApps ?? [:] { result[app] = (visibility, layer) }
+        }
+        return result.map { (name: $0.key, visibility: $0.value.0, origin: $0.value.1) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private func set(_ app: String, _ visibility: MenuBarVisibility?) {
+        guard var profile = state.profiles[target] else { return }
+        profile.menuBarApps[app] = visibility
+        state.profiles[target] = profile
+        state.persist(target)
+    }
+
+    private func add() {
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        set(name, newVisibility)
+        newName = ""
+    }
+
+    private func chooseApp() {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.canChooseFiles = true
+        if panel.runModal() == .OK, let url = panel.url {
+            newName = url.deletingPathExtension().lastPathComponent
+        }
+    }
+
+    var body: some View {
+        Section {
+            Label {
+                Text("Not scriptable – Apply lists what to switch in System Settings.")
+            } icon: {
+                Image(systemName: "hand.point.up.left")
+            }
+            .foregroundStyle(.secondary)
+            Button {
+                if let url = URL(string: item.settingsURL) { NSWorkspace.shared.open(url) }
+            } label: {
+                Label("Open System Settings", systemImage: "arrow.up.forward.app")
+            }
+            .buttonStyle(.glass)
+
+            ForEach(entries, id: \.name) { entry in
+                HStack(spacing: 10) {
+                    Text(entry.name)
+                    if entry.origin != target { ProfileChip(name: entry.origin) }
+                    Spacer()
+                    Picker("", selection: Binding(
+                        get: { entry.visibility },
+                        set: { set(entry.name, $0) })) {
+                        ForEach(MenuBarVisibility.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 170)
+                    Button { set(entry.name, nil) } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .disabled(entry.origin != target)
+                        .help(entry.origin == target ? "Remove from the list" : "Set by the \(entry.origin.capitalized) profile")
+                }
+            }
+
+            HStack(spacing: 8) {
+                TextField("App name", text: $newName).onSubmit(add)
+                Button("Choose…", action: chooseApp).buttonStyle(.glass)
+                Picker("", selection: $newVisibility) {
+                    ForEach(MenuBarVisibility.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 170)
+                Button("Add", action: add).buttonStyle(.glassProminent).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        } header: {
+            Text(item.title)
+        } footer: {
+            Text("Saved in \(target.capitalized) and synced with GitHub. Apps you do not list are left as they are.")
+        }
     }
 }

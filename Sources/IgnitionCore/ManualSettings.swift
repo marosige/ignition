@@ -12,12 +12,15 @@ public struct ManualSetting: Identifiable {
 }
 
 public enum ManualSettings {
+    /// The menu bar list has its own editor (apps with allowed / hidden) instead of a free note.
+    public static let menuBarAppsID = "menubar.allowed-apps"
+
     public static let all: [ManualSetting] = [
         ManualSetting(
             id: "menubar.allowed-apps",
             category: .menuBar,
             title: "Menu bar apps: allowed and hidden",
-            detail: "macOS 26 keeps the “Allow in the Menu Bar” list out of reach of scripts. Set it in System Settings, and write down here what you like, so the next Mac is a two-minute job.",
+            detail: "macOS 26 keeps the “Allow in the Menu Bar” list out of reach of scripts. List the apps here, and Apply shows what to switch in System Settings.",
             settingsURL: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension",
             placeholder: "Hidden: MonitorControl, Amphetamine\nAllowed: Magnet, Logi Options+")
     ]
