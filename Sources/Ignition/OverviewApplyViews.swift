@@ -269,7 +269,7 @@ struct ApplyView: View {
         if plan?.isEmpty == true {
             return state.device.lastApplied.map { "Last applied \(ago($0)). Nothing differs from your profiles." } ?? "Nothing differs from your profiles."
         }
-        return "Not applied yet – apply everything, a whole section, or single rows. Revert changes the plan to match this Mac."
+        return "Not applied yet. Apply everything, or one section at a time. Right-click a row for more."
     }
 
     @ViewBuilder
@@ -287,11 +287,12 @@ struct ApplyView: View {
                                 if let detail = action.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
                             }
                             Spacer()
-                            rowButtons(action)
+                            if action.prefID != nil { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary) }
                         }
                         .contentShape(Rectangle())
                         .onTapGesture { if let id = action.prefID { state.reveal(id) } }
-                        .help(action.prefID != nil ? "Open this setting in the plan" : "")
+                        .contextMenu { rowMenu(action) }
+                        .help(action.prefID != nil ? "Open this setting (right-click for more)" : "")
                     }
                 } header: {
                     HStack(spacing: 6) {
@@ -309,26 +310,17 @@ struct ApplyView: View {
         }
     }
 
-    /// Per-row actions, like the commit list in a Git client: apply this one, or revert the plan to what this Mac has.
+    /// Right-click menu of a row: apply just this one, or take over what this Mac has. The same menu everywhere;
+    /// the whole section is applied with "Apply section" in its header.
     @ViewBuilder
-    private func rowButtons(_ action: ApplyAction) -> some View {
-        let applicable = action.prefID != nil || action.directory != nil
-        HStack(spacing: 4) {
-            if action.prefID != nil {
-                Button { revert(action) } label: { Image(systemName: "arrow.uturn.backward") }
-                    .help("Revert: change the plan to what this Mac has now")
-            }
-            if applicable {
-                Button { Task { await applyRow(action) } } label: { Image(systemName: "play.fill") }
-                    .help("Apply only this")
-            }
-            if let id = action.prefID {
-                Button { state.reveal(id) } label: { Image(systemName: "chevron.right") }
-                    .help("Open this setting in the plan")
-            }
+    private func rowMenu(_ action: ApplyAction) -> some View {
+        if action.prefID != nil || action.directory != nil {
+            Button("Apply Only This") { Task { await applyRow(action) } }
         }
-        .buttonStyle(.borderless)
-        .disabled(running)
+        if action.prefID != nil {
+            Button("Keep What This Mac Has (Update the Profile)") { revert(action) }
+            Button("Open in Settings") { if let id = action.prefID { state.reveal(id) } }
+        }
     }
 
     private func revert(_ action: ApplyAction) {
