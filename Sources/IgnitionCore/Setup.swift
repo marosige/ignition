@@ -127,10 +127,13 @@ public enum Setup {
         return r.out.components(separatedBy: ", ").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
-    @discardableResult
-    public static func removeSystemLoginItem(_ name: String) -> Bool {
+    /// Removes a login item through System Events. Returns nil on success, else why it failed.
+    public static func removeSystemLoginItem(_ name: String) -> String? {
         let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        return Shell.run("osascript", ["-e", "tell application \"System Events\" to delete (every login item whose name is \"\(escaped)\")"]).ok
+        let r = Shell.run("osascript", ["-e", "tell application \"System Events\" to delete login item \"\(escaped)\""])
+        if r.ok { return nil }
+        let reason = r.err.trimmingCharacters(in: .whitespacesAndNewlines)
+        return reason.isEmpty ? "macOS did not allow it." : reason
     }
 
     public static func applyStartup(_ startup: Startup, log: Log) -> Bool {

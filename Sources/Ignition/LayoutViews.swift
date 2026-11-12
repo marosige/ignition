@@ -380,8 +380,14 @@ struct LoginAppsView: View {
                             LoginAppPills(name: name)
                             Button {
                                 Task {
-                                    _ = await Task.detached { Setup.removeSystemLoginItem(name) }.value
+                                    let failure = await Task.detached { Setup.removeSystemLoginItem(name) }.value
                                     await loadSystemItems()
+                                    // Still listed: macOS refused (permission for System Events, or an item that
+                                    // belongs to an app's own background setting). Send the user to System Settings.
+                                    if (systemItems ?? []).contains(name) {
+                                        state.errorMessage = "“\(name)” could not be removed here" + (failure.map { ": \($0)" } ?? ".")
+                                            + " Remove it in System Settings > General > Login Items & Extensions."
+                                    }
                                 }
                             } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless)
