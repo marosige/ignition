@@ -382,6 +382,8 @@ struct LoginAppsView: View {
     @State private var systemItems: [String]?
     /// Ignition's own launch agent is installed and matches what this Mac's profiles plan.
     @State private var agentCurrent = false
+    /// An item macOS would not remove (the message says which and why).
+    @State private var removeFailure: String?
 
     /// One list: every app that a profile opens at login or that System Settings opens, A to Z.
     /// Adding to or removing from a profile changes a row's pills, never the layout of the page.
@@ -427,9 +429,7 @@ struct LoginAppsView: View {
                 HStack {
                     Text("Profile apps are opened by one launch agent that Ignition installs, in order, a few seconds after login. System Settings items are opened by macOS itself.")
                     Spacer()
-                    Button("Open Login Items Settings") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") { NSWorkspace.shared.open(url) }
-                    }
+                    Button("Open Login Items Settings") { openLoginItemsSettings() }
                     .buttonStyle(.link)
                 }
                 .listCaption()
@@ -449,6 +449,12 @@ struct LoginAppsView: View {
         .cardList()
         .navigationTitle("Login Apps")
         .task { await loadSystemItems() }
+        .alert("Could not remove it", isPresented: Binding(get: { removeFailure != nil }, set: { if !$0 { removeFailure = nil } })) {
+            Button("Open Login Items Settings") { openLoginItemsSettings() }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(removeFailure ?? "")
+        }
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { showPicker = true } label: { Label("Add", systemImage: "plus") }
@@ -490,7 +496,7 @@ struct LoginAppsView: View {
                                 // Still listed: macOS refused (permission for System Events, or an item that
                                 // belongs to an app's own background setting).
                                 if inSystem(name) {
-                                    state.errorMessage = "“\(name)” could not be removed here" + (failure.map { ": \($0)" } ?? ".")
+                                    removeFailure = "“\(name)” could not be removed here" + (failure.map { ": \($0)" } ?? ".")
                                         + " Remove it in System Settings > General > Login Items & Extensions."
                                 }
                             }
@@ -523,6 +529,10 @@ struct LoginAppsView: View {
             state.profiles[name] = profile
             state.persist(name)
         }
+    }
+
+    private func openLoginItemsSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") { NSWorkspace.shared.open(url) }
     }
 
     private func sourceTag(_ title: String, _ symbol: String, _ color: Color, help: String) -> some View {
