@@ -80,19 +80,26 @@ struct ProfilesCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(state.layers.contains(name) ? "On this Mac" : "Not on this Mac")
                     .font(.callout).foregroundStyle(.secondary)
-                if !direct, let via {
+                if let via {
                     Text("Included through \(via.capitalized)").font(.caption).foregroundStyle(.tertiary)
                 }
             }
             Spacer()
+            // A profile that builds on one that has it gets it from there: shown off and locked.
             Toggle("", isOn: Binding(
-                get: { direct },
+                get: { direct && via == nil },
                 set: { on in
-                    if on { store.add(ref, comment: comment, to: name, state: state) }
-                    else { store.remove(ref, from: name, state: state) }
+                    if on {
+                        store.add(ref, comment: comment, to: name, state: state)
+                        // Profiles built on this one now get it from here, so their own entry is redundant.
+                        for child in state.profileNames where child != name
+                            && state.resolve([child]).contains(name) && have.contains(child) {
+                            store.remove(ref, from: child, state: state)
+                        }
+                    } else { store.remove(ref, from: name, state: state) }
                 }))
                 .labelsHidden().toggleStyle(.switch)
-                .disabled(!direct && via != nil)
+                .disabled(via != nil)
         }
         .padding(.vertical, 12)
     }
