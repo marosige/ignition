@@ -22,9 +22,9 @@ jobs:
         run: |
           TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName')"
           [ -n "$TAG" ] || { echo "No release yet"; exit 1; }
-          gh release download "$TAG" --pattern Ignition.zip
+          gh release download "$TAG" --pattern Ignition.zip --pattern Ignition.dmg
           echo "TAG=$TAG" >> "$GITHUB_ENV"
       - name: Deploy
         run: |
-          ./scripts/deploy-site.sh Ignition.zip "$TAG" "${{ vars.NETLIFY_SITE_URL }}"
+          ./scripts/deploy-site.sh Ignition.zip Ignition.dmg "$TAG" "${{ vars.NETLIFY_SITE_URL }}"
           npx --yes netlify-cli deploy --prod --dir=dist --no-build
