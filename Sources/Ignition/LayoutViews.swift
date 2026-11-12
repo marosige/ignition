@@ -471,31 +471,37 @@ struct LoginAppsView: View {
             Text(name)
             Spacer()
             LoginAppPills(name: name)
-            // Fixed column, so rows line up whether or not the app is also in System Settings.
+            // Fixed column, so rows line up whether or not the app is also in System Settings:
+            // a tag that says it is a login item on this Mac, and a trash button to take it out.
             Group {
                 if inSystem(name) {
-                    Button {
-                        Task {
-                            let failure = await Task.detached { Setup.removeSystemLoginItem(name) }.value
-                            await loadSystemItems()
-                            // Still listed: macOS refused (permission for System Events, or an item that
-                            // belongs to an app's own background setting).
-                            if inSystem(name) {
-                                state.errorMessage = "“\(name)” could not be removed here" + (failure.map { ": \($0)" } ?? ".")
-                                    + " Remove it in System Settings > General > Login Items & Extensions."
+                    HStack(spacing: 6) {
+                        Label("On this Mac", systemImage: "laptopcomputer")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(Color.secondary.opacity(0.15), in: .capsule)
+                            .foregroundStyle(.secondary)
+                            .help("A login item in System Settings on this Mac")
+                        Button {
+                            Task {
+                                let failure = await Task.detached { Setup.removeSystemLoginItem(name) }.value
+                                await loadSystemItems()
+                                // Still listed: macOS refused (permission for System Events, or an item that
+                                // belongs to an app's own background setting).
+                                if inSystem(name) {
+                                    state.errorMessage = "“\(name)” could not be removed here" + (failure.map { ": \($0)" } ?? ".")
+                                        + " Remove it in System Settings > General > Login Items & Extensions."
+                                }
                             }
-                        }
-                    } label: {
-                        Label("System Settings", systemImage: "minus.circle")
-                            .font(.caption)
+                        } label: { Image(systemName: "trash") }
+                        .buttonStyle(.borderless)
+                        .help("Remove from the Login Items in System Settings on this Mac")
                     }
-                    .buttonStyle(.borderless)
-                    .help("Set in System Settings – click to remove it there")
                 } else {
                     Color.clear
                 }
             }
-            .frame(width: 128, alignment: .trailing)
+            .frame(width: 130, alignment: .trailing)
         }
         .cardRow()
     }
