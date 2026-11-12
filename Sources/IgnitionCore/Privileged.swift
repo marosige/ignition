@@ -1,8 +1,37 @@
 import Foundation
 
+/// How Ignition gets administrator rights.
+public enum PrivilegedMode: String {
+    /// The user types the Mac password into Ignition once; it is kept in memory until the app quits.
+    case remember
+    /// macOS asks every time, in its own dialog; Ignition never sees the password.
+    case system
+}
+
 /// Runs commands as root through `sudo -S`. The password comes from `passwordProvider`
 /// (a dialog in the app), is asked once and only lives in memory until the app quits.
 public enum Privileged {
+    /// The user's choice (nil until they have picked one). Stored in the app's preferences.
+    public static var mode: PrivilegedMode? {
+        get { UserDefaults.standard.string(forKey: "privilegedMode").flatMap(PrivilegedMode.init(rawValue:)) }
+        set {
+            UserDefaults.standard.set(newValue?.rawValue, forKey: "privilegedMode")
+            if newValue != .remember { forget() }
+        }
+    }
+
+    /// Asks the user which of the two they want (shown the first time administrator rights are needed).
+    public static var modeProvider: (() -> PrivilegedMode?)?
+
+    /// The mode to use now, asking once if there is no choice yet. Nil when the user cancels.
+    private static func resolvedMode() -> PrivilegedMode? {
+        if let mode { return mode }
+        guard let modeProvider else { return .remember }
+        guard let chosen = modeProvider() else { return nil }
+        mode = chosen
+        return chosen
+    }
+
     /// Asks the user for their password. `retry` is true after a wrong one.
     public static var passwordProvider: ((_ retry: Bool) -> String?)?
 
@@ -22,10 +51,21 @@ public enum Privileged {
     /// Homebrew keeps only a short list of environment variables when it runs, so the password cannot
     /// travel in one of them: the script reads it from a private file (mode 0600) that `clearAskpass()` removes.
     public static func askpassEnvironment() -> [String: String]? {
+        guard let chosen = resolvedMode() else { return nil }
+        let script = AppPaths.support.appendingPathComponent("askpass.sh")
+        if chosen == .system {
+            // macOS' own dialog, every time: osascript asks and sudo gets the answer; Ignition never holds it.
+            let text = "#!/bin/sh\n/usr/bin/osascript -e 'text returned of (display dialog \"Homebrew needs your Mac password to continue.\" default answer \"\" with hidden answer with title \"Ignition\" with icon caution)' 2>/dev/null\n"
+            do {
+                try FileManager.default.createDirectory(at: AppPaths.support, withIntermediateDirectories: true)
+                try text.write(to: script, atomically: true, encoding: .utf8)
+                try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+            } catch { return nil }
+            return ["SUDO_ASKPASS": script.path]
+        }
         guard passwordProvider != nil, run("/usr/bin/true").ok else { return nil }
         lock.lock(); let current = password; lock.unlock()
         guard let current, !current.isEmpty else { return nil }
-        let script = AppPaths.support.appendingPathComponent("askpass.sh")
         do {
             try FileManager.default.createDirectory(at: AppPaths.support, withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: secretFile.path, contents: Data((current + "\n").utf8),
@@ -48,6 +88,9 @@ public enum Privileged {
     }
 
     public static func run(_ script: String) -> ShellResult {
+        guard let chosen = resolvedMode() else { return ShellResult(status: 1, out: "", err: "Cancelled") }
+        // "Ask macOS every time": the system dialog, nothing is kept.
+        if chosen == .system { return Shell.runPrivilegedViaOsascript(script) }
         guard let provider = passwordProvider else { return Shell.runPrivilegedViaOsascript(script) }
         var retry = false
         for _ in 0..<3 {

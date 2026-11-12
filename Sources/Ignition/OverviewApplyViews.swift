@@ -37,6 +37,7 @@ struct OverviewView: View {
                 }
 
                 UpdateRow()
+                AdminPasswordRow()
             }
             .padding(28)
             .frame(maxWidth: 720, alignment: .leading)
@@ -444,6 +445,42 @@ extension AppState {
         PreferenceCatalog.all.filter { def in
             guard let value = live[def.id], let standard = def.osDefault, value != standard else { return false }
             return !isPlanned(def)
+        }
+    }
+}
+
+
+/// Choose how Ignition gets administrator rights: type the password once, or let macOS ask every time.
+struct AdminPasswordRow: View {
+    @State private var mode: PrivilegedMode? = Privileged.mode
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "lock.shield").font(.title3).foregroundStyle(.secondary).frame(width: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Administrator password").font(.headline)
+                Text(caption).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Picker("", selection: Binding(
+                get: { mode },
+                set: { mode = $0; Privileged.mode = $0 })) {
+                Text("Not chosen yet").tag(PrivilegedMode?.none)
+                Text("Enter it once in Ignition").tag(PrivilegedMode?.some(.remember))
+                Text("Ask macOS every time").tag(PrivilegedMode?.some(.system))
+            }
+            .labelsHidden().fixedSize()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
+
+    private var caption: String {
+        switch mode {
+        case .none: return "Needed for some app updates and removals. Ignition asks the first time."
+        case .remember?: return "You type it into Ignition once; it stays in memory until you quit."
+        case .system?: return "macOS shows its own dialog each time; Ignition never sees your password."
         }
     }
 }
