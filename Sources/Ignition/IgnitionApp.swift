@@ -227,8 +227,11 @@ struct DeviceCard: View {
                             Text(hardware.osVersion)
                         }
                         .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(nil)
+                        .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 ChipFlowLayout(spacing: 4) {
                     ForEach(state.layers, id: \.self) { name in
