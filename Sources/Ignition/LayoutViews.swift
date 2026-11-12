@@ -68,9 +68,9 @@ extension View {
     /// A rounded card row for the Dock and Finder lists: roomy, no separator lines.
     func cardRow() -> some View {
         self
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .frame(minHeight: 44)
-            .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            .frame(minHeight: 34)
+            .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
             .listRowSeparator(.hidden)
             .listRowBackground(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -134,13 +134,13 @@ struct DockEditorView: View {
                         Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
                         switch item.kind {
                         case .spacer:
-                            Image(systemName: "rectangle.split.2x1").frame(width: 32)
+                            Image(systemName: "rectangle.split.2x1").frame(width: 26)
                             Text("Small spacer").foregroundStyle(.secondary)
                         case .largeSpacer:
-                            Image(systemName: "rectangle.split.3x1").frame(width: 32)
+                            Image(systemName: "rectangle.split.3x1").frame(width: 26)
                             Text("Large spacer").foregroundStyle(.secondary)
                         case .app:
-                            AppIcon(path: item.path ?? "", size: 32)
+                            AppIcon(path: item.path ?? "", size: 26)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(item.title)
                                 if !FileManager.default.fileExists(atPath: item.path ?? "") {
@@ -148,7 +148,7 @@ struct DockEditorView: View {
                                 }
                             }
                         case .folder:
-                            Image(systemName: "folder.fill").font(.title3).foregroundStyle(.blue).frame(width: 32)
+                            Image(systemName: "folder.fill").foregroundStyle(.blue).frame(width: 26)
                             Text(item.title)
                             folderOptions(item)
                         }
@@ -167,8 +167,11 @@ struct DockEditorView: View {
                 }
                 .onMove { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
                 .onDelete { offsets in update { $0.remove(atOffsets: offsets) } }
+                fixedRow(name: "Divider", note: "apps that are open but not pinned appear after this line") {
+                    Capsule().fill(Color.secondary).frame(width: 2, height: 22).frame(width: 26)
+                }
                 fixedRow(name: "Trash", note: "always last") {
-                    Image(systemName: "trash.fill").font(.title3).foregroundStyle(.secondary).frame(width: 32, height: 32)
+                    Image(systemName: "trash.fill").foregroundStyle(.secondary).frame(width: 26, height: 26)
                 }
             } header: {
                 Text("Pinned items, left to right").padding(.top, 6)
