@@ -876,6 +876,7 @@ struct InstalledView: View {
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    .labelStyle(.titleAndIcon)
             }
         } }
         .task {
@@ -1222,15 +1223,22 @@ struct BrewfileView: View {
         .navigationTitle("Profile Software")
         .task { await store.refreshEverything() }
         .toolbar { PageToolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-            Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-            Button {
-                let panel = NSSavePanel()
-                panel.nameFieldStringValue = "Brewfile"
-                if panel.runModal() == .OK, let url = panel.url {
-                    try? Brew.brewfile(for: state.effective.packages).write(to: url, atomically: true, encoding: .utf8)
-                }
-            } label: { Label("Export Brewfile", systemImage: "square.and.arrow.up") }
+            ToolbarItem(placement: .primaryAction) {
+                Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    .labelStyle(.titleAndIcon)
+                    .help("Check again what is installed on this Mac")
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    let panel = NSSavePanel()
+                    panel.nameFieldStringValue = "Brewfile"
+                    if panel.runModal() == .OK, let url = panel.url {
+                        try? Brew.brewfile(for: state.effective.packages).write(to: url, atomically: true, encoding: .utf8)
+                    }
+                } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                .labelStyle(.titleAndIcon)
+                .help("Save the software of the profiles on this Mac as a Brewfile")
             }
         } }
     }
