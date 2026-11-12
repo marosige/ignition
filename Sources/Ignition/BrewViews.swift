@@ -610,7 +610,7 @@ struct BrewDiscoverView: View {
                                     Spacer()
                                     PackagePills(ref: .mas(m.id, m.name))
                                     if store.masInstalled.contains(m.id) {
-                                        StatusLabel(text: "Installed", symbol: "checkmark.circle.fill", color: .green)
+                                        // Installed: nothing to say, the uninstall button is enough.
                                     } else if store.working.contains(PackageRef.mas(m.id, m.name).key) {
                                         ProgressView().controlSize(.small)
                                     } else {
@@ -716,7 +716,6 @@ struct PackageRow: View {
             }
             Spacer()
             if installed {
-                StatusLabel(text: "Installed", symbol: "checkmark.circle.fill", color: .green)
                 UninstallButton(ref: package.ref, assumeInstalled: true)
             }
         }
@@ -1318,7 +1317,7 @@ struct BrewfileView: View {
             Spacer()
             if onThisMac {
                 if installed {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Installed on this Mac")
+                    // Installed is the normal case: no mark. Only what is missing gets one.
                 } else if let pkg = brewPackage(ref) {
                     Button("Install") { Task { await store.install(pkg, addTo: nil, state: state) } }
                         .buttonStyle(.glass).controlSize(.small)

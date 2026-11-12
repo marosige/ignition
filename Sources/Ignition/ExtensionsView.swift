@@ -128,7 +128,8 @@ struct ExtensionsView: View {
             // The status always sits in its own fixed column, so it lines up from row to row.
             Group {
                 if installed {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Installed")
+                    // Installed is the normal case: no mark. Only what is missing gets a button.
+                    Color.clear
                 } else if installing.contains(key) {
                     ProgressView().controlSize(.small)
                 } else {
