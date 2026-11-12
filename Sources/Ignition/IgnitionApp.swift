@@ -198,10 +198,10 @@ struct SidebarView: View {
                 Label("Installed", systemImage: "checkmark.circle")
                     .badge(state.unplannedCount(store: store))
                     .tag(Destination.brewInstalled)
-                Label("Install Software", systemImage: "arrow.down.app").tag(Destination.brewDiscover)
                 if !store.relevantTools(state: state).isEmpty {
                     Label("Extensions", systemImage: "puzzlepiece.extension").tag(Destination.extensions)
                 }
+                Label("Install Software", systemImage: "arrow.down.app").tag(Destination.brewDiscover)
             }
         }
         .listStyle(.sidebar)
