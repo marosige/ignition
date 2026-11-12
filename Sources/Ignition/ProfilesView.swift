@@ -41,7 +41,7 @@ struct ProfilesView: View {
         }
         .navigationTitle("Profiles")
         .toolbar {
-            ToolbarItem {
+            ToolbarItem(placement: .secondaryAction) {
                 Button { creating = true } label: { Label("New Profile", systemImage: "plus") }
                     .help("New profile")
             }

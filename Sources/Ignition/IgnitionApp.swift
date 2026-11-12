@@ -64,6 +64,9 @@ struct ContentView: View {
                 Button { state.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
                     .disabled(!state.canGoForward)
             }
+            // Apply/Sync: always the rightmost pill, and nothing else shares it. Page buttons use
+            // `.secondaryAction`, which sits to its left.
+            ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItemGroup(placement: .primaryAction) {
                 ApplyButton()
                 SyncButton()

@@ -580,7 +580,7 @@ struct BrewDiscoverView: View {
             }
         }
         .toolbar {
-            ToolbarItem {
+            ToolbarItem(placement: .secondaryAction) {
                 Picker("Source", selection: $memory.kind) { ForEach(KindFilter.allCases) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented)
             }

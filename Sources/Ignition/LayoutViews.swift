@@ -144,7 +144,7 @@ struct DockEditorView: View {
         .formStyle(.grouped)
         .navigationTitle("Dock Layout")
         .toolbar {
-            ToolbarItem {
+            ToolbarItem(placement: .secondaryAction) {
                 Menu {
                     Button("App…") { showPicker = true }
                     Button("Small spacer") { update { $0.append(DockItem(kind: .spacer)) } }
@@ -154,8 +154,8 @@ struct DockEditorView: View {
                 .labelStyle(.titleAndIcon)
                 .menuIndicator(.hidden)
             }
-            ToolbarSpacer(.fixed)
-            ToolbarItemGroup {
+            ToolbarSpacer(.fixed, placement: .secondaryAction)
+            ToolbarItemGroup(placement: .secondaryAction) {
                 Button {
                     if importConfirmed { importDock() } else { confirmImport = true }
                 } label: {
@@ -358,7 +358,7 @@ struct FinderSidebarView: View {
         .formStyle(.grouped)
         .navigationTitle("Finder Sidebar")
         .toolbar {
-            ToolbarItem {
+            ToolbarItem(placement: .secondaryAction) {
                 Button {
                     let panel = NSOpenPanel()
                     panel.canChooseDirectories = true
@@ -438,7 +438,7 @@ struct DirectoriesView: View {
         .formStyle(.grouped)
         .navigationTitle("Folder Structure")
         .toolbar {
-            ToolbarItem {
+            ToolbarItem(placement: .secondaryAction) {
                 Button(action: chooseAndAddFolder) { Label("Add Folder…", systemImage: "plus") }
                     .labelStyle(.titleAndIcon)
             }

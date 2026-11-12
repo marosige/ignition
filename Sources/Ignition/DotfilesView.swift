@@ -60,7 +60,7 @@ struct DotfilesView: View {
         .formStyle(.grouped)
         .navigationTitle("Dotfiles")
         .toolbar {
-            ToolbarItem {
+            ToolbarItem(placement: .secondaryAction) {
                 Button {
                     let panel = NSOpenPanel()
                     panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
