@@ -822,12 +822,14 @@ struct DirectoriesView: View {
         }
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("Browse for an Existing Folder…", systemImage: "folder") { browse() }
-                    Button("Type a Folder Path…", systemImage: "character.cursor.ibeam") { startAdding() }
-                } label: { Label("Add", systemImage: "plus") }
-                .labelStyle(.titleAndIcon)
-                .menuIndicator(.hidden)
+                Button { browse() } label: { Label("Existing", systemImage: "folder") }
+                    .labelStyle(.titleAndIcon)
+                    .help("Pick a folder that already exists on this Mac")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button { startAdding() } label: { Label("New", systemImage: "plus") }
+                    .labelStyle(.titleAndIcon)
+                    .help("Type a path; Apply creates the folder if it does not exist yet")
             }
         } }
     }
