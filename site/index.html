@@ -118,12 +118,12 @@
   </section>
 
   <section id="install">
-    <h2>Install</h2>
-    <p>Latest version: <strong id="install-version">…</strong>. Two ways, pick one.</p>
-    <h3 style="margin:18px 0 6px">1. Terminal (easiest)</h3>
+    <h2>Install <span id="install-version" style="font-weight:400;color:var(--muted)"></span></h2>
+    <p>Two ways, pick one.</p>
+    <h3 style="margin:18px 0 6px">Terminal (easiest)</h3>
     <p class="note" style="margin:0">Paste this into Terminal on your Mac. It downloads the latest version into Applications and opens it.</p>
     <div class="snippet"><pre><code id="install-cmd">bash -c "$(curl -fsSL https://YOUR-SITE/install.sh)"</code></pre><button class="copy" type="button" data-copy="install-cmd">Copy</button></div>
-    <h3 style="margin:24px 0 10px">2. Download the app</h3>
+    <h3 style="margin:24px 0 10px">Download the app</h3>
     <a class="btn" href="/Ignition.dmg" download>Download Ignition.dmg</a>
     <p class="note" style="margin-top:14px">Open the disk image and drag Ignition into Applications, then run this once, because the app is not notarized:</p>
     <div class="snippet"><pre><code id="xattr-cmd">xattr -dr com.apple.quarantine /Applications/Ignition.app</code></pre><button class="copy" type="button" data-copy="xattr-cmd">Copy</button></div>
@@ -141,9 +141,9 @@
     fetch("/version.txt").then(function (r) { return r.ok ? r.text() : Promise.reject(); })
       .then(function (v) {
         document.getElementById("version").textContent = v.trim() + " · ";
-        document.getElementById("install-version").textContent = v.trim();
+        document.getElementById("install-version").textContent = "(" + v.trim() + ")";
       })
-      .catch(function () { document.getElementById("install-version").textContent = "the newest"; });
+      .catch(function () {});
 
     // Install command with this site's own address.
     document.getElementById("install-cmd").textContent = 'bash -c "$(curl -fsSL ' + location.origin + '/install.sh)"';
