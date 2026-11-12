@@ -93,11 +93,15 @@ struct DotfilesView: View {
     }
 
     private func reload() {
-        // The profile chosen at the top and the ones it builds on, not everything active on this Mac.
-        let layers = state.resolve([state.device.editingProfile])
-        let copyFiles = Profile.merged(layers.compactMap { state.profiles[$0] }).copyFiles
-        entries = Dotfiles.scan(profiles: layers, copyFiles: copyFiles)
-        suggestions = Dotfiles.suggestions(tracked: Set(entries.map(\.relativePath)))
+        // Only the files of the profile chosen at the top. A profile that builds on Base gets Base's files
+        // when it is applied, but they belong to Base and are listed there.
+        let name = state.device.editingProfile
+        let own = state.profiles[name]?.copyFiles ?? []
+        entries = Dotfiles.scan(profiles: [name], copyFiles: own)
+        // Already tracked anywhere this Mac uses, so they are not suggested again.
+        let chain = state.resolve([name] + state.layers)
+        let tracked = Dotfiles.scan(profiles: chain, copyFiles: state.viewEffective.copyFiles).map(\.relativePath)
+        suggestions = Dotfiles.suggestions(tracked: Set(tracked))
     }
 
     private func run(_ body: () throws -> Void) {
