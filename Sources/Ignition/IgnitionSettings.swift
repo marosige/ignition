@@ -2,24 +2,24 @@ import SwiftUI
 import AppKit
 import IgnitionCore
 
-/// Ignition's own settings: opens from the app menu (Ignition > Settings…, Cmd+,) or from the Overview.
+/// Ignition's own settings: a page in the main window (Ignition > Settings…, Cmd+,, or the gear on the Overview).
+/// The toolbar's back button returns to where you came from.
 struct IgnitionSettingsView: View {
     @EnvironmentObject var state: AppState
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Settings").font(.largeTitle.bold())
                 UpdateRow()
                 AdminPasswordRow()
                 PermissionsCard()
                 ResetCard()
             }
             .padding(28)
-            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .frame(minWidth: 620, idealWidth: 680, minHeight: 560, idealHeight: 760)
+        .navigationTitle("Settings")
     }
 }
 

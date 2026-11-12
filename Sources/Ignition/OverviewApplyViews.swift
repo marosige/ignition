@@ -73,7 +73,7 @@ struct OverviewView: View {
                           title: "\(updates) app update\(updates == 1 ? "" : "s") available", detail: "Homebrew and App Store apps.", goTo: .brewInstalled)
             }
             if case .available(let version) = updater.status {
-                Button { NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) } label: {
+                Button { state.navigate(to: .settings) } label: {
                     HStack(spacing: 14) {
                         Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundStyle(.orange).frame(width: 30)
                         VStack(alignment: .leading, spacing: 2) {

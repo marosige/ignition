@@ -24,13 +24,11 @@ struct IgnitionApp: App {
         .defaultSize(width: 1080, height: 720)
         .commands {
             CommandGroup(replacing: .newItem) {}
-        }
-
-        // Ignition > Settings… (Cmd+,)
-        Settings {
-            IgnitionSettingsView()
-                .environmentObject(state)
-                .environmentObject(store)
+            // Ignition > Settings… (Cmd+,) opens the settings page in the main window.
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { state.navigate(to: .settings) }
+                    .keyboardShortcut(",", modifiers: .command)
+            }
         }
     }
 }
@@ -39,7 +37,7 @@ enum Destination: Hashable {
     case overview, profiles, sync, apply
     case pref(PrefCategory)
     case dock, loginApps, finderSidebar, directories, dotfiles
-    case brewDiscover, brewInstalled, extensions
+    case brewDiscover, brewInstalled, extensions, settings
 }
 
 struct ContentView: View {
@@ -163,7 +161,7 @@ struct DetailRouter: View {
         case .overview:
             OverviewView().toolbar { PageToolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    SettingsLink { Label("Settings", systemImage: "gearshape") }
+                    Button { state.navigate(to: .settings) } label: { Label("Settings", systemImage: "gearshape") }
                         .help("Ignition settings: updates, permissions, administrator password, reset")
                 }
             } }
@@ -179,6 +177,7 @@ struct DetailRouter: View {
         case .brewDiscover: BrewDiscoverView()
         case .brewInstalled: InstalledView()
         case .extensions: ExtensionsView()
+        case .settings: IgnitionSettingsView().toolbar { BarePageToolbar() }
         }
     }
 }
