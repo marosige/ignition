@@ -57,7 +57,7 @@ struct ExtensionsView: View {
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                    .labelStyle(.titleAndIcon)
+                    .help("Check again what is installed on this Mac")
             }
         } }
     }
