@@ -1024,6 +1024,17 @@ struct InstalledView: View {
         }
     }
 
+    private func statusPill(_ text: String, symbol: String? = nil, color: Color) -> some View {
+        HStack(spacing: 3) {
+            if let symbol { Image(systemName: symbol) }
+            Text(text)
+        }
+        .font(.caption2.weight(.semibold))
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(color.opacity(0.16), in: .capsule)
+        .foregroundStyle(color)
+    }
+
     private func row(_ item: SoftwareItem) -> some View {
         HStack(spacing: 12) {
             SourceBadge(source: item.source, names: [item.package?.token, item.name])
@@ -1031,19 +1042,22 @@ struct InstalledView: View {
                 if let package = item.package { state.path.append(.brew(package)) }
                 else if case .mas(let id, let name) = item.ref { state.path.append(.appStore(MasEntry(id: id, name: name))) }
             } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.name).font(.headline)
+                VStack(alignment: .leading, spacing: 2) {
                     let key = item.ref.key
-                    if store.updatingNow.contains(key) || store.working.contains(key) {
-                        Text("Updating…").font(.caption).fontWeight(.semibold).foregroundStyle(.orange)
-                    } else if let info = store.updates[key] {
-                        Text((store.working.contains("all") ? "Waiting · " : "") + "\(shortVersion(info.from)) → \(shortVersion(info.to))")
-                            .font(.caption).foregroundStyle(store.working.contains("all") ? Color.secondary : Color.orange)
-                    } else if let to = store.updatedTo[key] {
-                        StatusLabel(text: "Updated to \(to)", symbol: "checkmark.circle.fill", color: .green)
-                    } else {
-                        Text(item.desc).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    HStack(spacing: 8) {
+                        Text(item.name).font(.headline)
+                        // What is happening to it sits next to the name in a pill; the description stays below.
+                        if store.updatingNow.contains(key) || store.working.contains(key) {
+                            statusPill("Updating…", color: .orange)
+                        } else if let info = store.updates[key] {
+                            let waiting = store.working.contains("all")
+                            statusPill((waiting ? "Waiting · " : "") + "\(shortVersion(info.from)) → \(shortVersion(info.to))",
+                                       color: waiting ? .secondary : .orange)
+                        } else if let to = store.updatedTo[key] {
+                            statusPill("Updated to \(shortVersion(to))", symbol: "checkmark.circle.fill", color: .green)
+                        }
                     }
+                    Text(item.desc).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
                 .contentShape(Rectangle())
                 .task { if case .mas(let id, _) = item.ref { await store.loadMasDescription(id) } }
