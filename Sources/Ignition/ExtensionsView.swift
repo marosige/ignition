@@ -50,11 +50,6 @@ struct ExtensionsView: View {
                 }
             }
             ForEach(tools) { tool in section(tool) }
-            if !tools.isEmpty {
-                Section {} footer: {
-                    Text("Xcode has no extension manager that Ignition can drive, so it is not listed.")
-                }
-            }
         }
         .formStyle(.grouped)
         .navigationTitle("Extensions")
