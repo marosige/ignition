@@ -204,7 +204,7 @@ struct DockEditorView: View {
 
     var body: some View {
         List {
-            ProfileTargetPicker().profilePickerRow()
+            ProfileTargetPicker(count: { name in (state.profiles[name]?.dock ?? []).filter { $0.kind == .app || $0.kind == .folder }.count }).profilePickerRow()
             Section {
                 fixedRow(name: "Finder", note: "always first") {
                     AppIcon(path: "/System/Library/CoreServices/Finder.app", size: 26)
@@ -589,7 +589,7 @@ struct FinderSidebarView: View {
 
     var body: some View {
         List {
-            ProfileTargetPicker().profilePickerRow()
+            ProfileTargetPicker(count: { name in state.profiles[name]?.finderSidebar?.count ?? 0 }).profilePickerRow()
             Section {
                 ForEach(items) { item in
                     HStack(spacing: 12) {
@@ -717,7 +717,7 @@ struct DirectoriesView: View {
 
     var body: some View {
         List {
-            ProfileTargetPicker().profilePickerRow()
+            ProfileTargetPicker(count: { name in state.profiles[name]?.directories.count ?? 0 }).profilePickerRow()
             Section {
                 if adding { editRow(id: nil) }
                 ForEach(sorted) { dir in

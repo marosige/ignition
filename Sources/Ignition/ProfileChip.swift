@@ -29,6 +29,8 @@ struct ProfileChip: View {
 /// software choose their profile per item, so only these layout pages need it.
 struct ProfileTargetPicker: View {
     @EnvironmentObject var state: AppState
+    /// How many things of this page's kind a profile has (Dock items, folders, dotfiles…), shown on its button.
+    var count: ((String) -> Int)?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -45,6 +47,14 @@ struct ProfileTargetPicker: View {
                         HStack(spacing: 6) {
                             if let icon = state.icon(of: name) { Image(systemName: icon) }
                             Text(name.capitalized)
+                            if let count {
+                                let n = count(name)
+                                Text("\(n)")
+                                    .font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .background(color.opacity(n > 0 ? 0.25 : 0.08), in: .capsule)
+                                    .opacity(n > 0 ? 1 : 0.55)
+                            }
                         }
                         .font(.callout.weight(.semibold))
                         .padding(.horizontal, 14).frame(height: 30)

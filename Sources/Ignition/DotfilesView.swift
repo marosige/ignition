@@ -10,7 +10,7 @@ struct DotfilesView: View {
 
     var body: some View {
         List {
-            ProfileTargetPicker().profilePickerRow()
+            ProfileTargetPicker(count: { Dotfiles.scan(profiles: [$0], copyFiles: []).count }).profilePickerRow()
             Section {
                 if entries.isEmpty {
                     EmptyRow(symbol: "doc.text", title: "No dotfiles tracked in this profile yet",
