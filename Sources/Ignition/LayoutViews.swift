@@ -120,6 +120,57 @@ struct DockEditorView: View {
     @AppStorage("confirmedDockImport") private var importConfirmed = false
 
     private var items: [DockItem] { state.editing.dock ?? [] }
+    /// Apps and spacers live on the left of the Dock's divider, folders on the right.
+    private var apps: [DockItem] { items.filter { $0.kind != .folder } }
+    private var folders: [DockItem] { items.filter { $0.kind == .folder } }
+
+    /// "Show suggested and recent apps in Dock": what this Mac's plan says, else what it has now.
+    private var recentsOn: Bool {
+        if case .bool(let on)? = state.effective.preferences["dock.show-recents"] { return on }
+        if let def = PreferenceCatalog.byID["dock.show-recents"], case .bool(let on)? = state.liveValue(def) { return on }
+        return true
+    }
+
+    private var dividerMark: some View {
+        Capsule().fill(Color.secondary).frame(width: 2, height: 22).frame(width: 26)
+    }
+
+    private func itemRow(_ item: DockItem, group: [DockItem]) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+            switch item.kind {
+            case .spacer:
+                Image(systemName: "rectangle.split.2x1").frame(width: 26)
+                Text("Small spacer").foregroundStyle(.secondary)
+            case .largeSpacer:
+                Image(systemName: "rectangle.split.3x1").frame(width: 26)
+                Text("Large spacer").foregroundStyle(.secondary)
+            case .app:
+                AppIcon(path: item.path ?? "", size: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title)
+                    if !FileManager.default.fileExists(atPath: item.path ?? "") {
+                        Text("Not installed on this Mac").font(.caption).foregroundStyle(.orange)
+                    }
+                }
+            case .folder:
+                Image(systemName: "folder.fill").foregroundStyle(.blue).frame(width: 26)
+                Text(item.title)
+                folderOptions(item)
+            }
+            Spacer()
+            Button {
+                update { $0.removeAll { $0.id == item.id } }
+            } label: { Image(systemName: "minus.circle") }
+            .buttonStyle(.borderless)
+            .help("Remove from the Dock layout")
+        }
+        .cardRow()
+        .contextMenu {
+            Button("Move Up") { move(item, in: group, by: -1) }.disabled(group.first?.id == item.id)
+            Button("Move Down") { move(item, in: group, by: 1) }.disabled(group.last?.id == item.id)
+        }
+    }
 
     var body: some View {
         List {
@@ -127,54 +178,43 @@ struct DockEditorView: View {
                 .listRowSeparator(.hidden).listRowBackground(Color.clear)
             Section {
                 fixedRow(name: "Finder", note: "always first") {
-                    AppIcon(path: "/System/Library/CoreServices/Finder.app")
+                    AppIcon(path: "/System/Library/CoreServices/Finder.app", size: 26)
                 }
-                ForEach(items) { item in
-                    HStack(spacing: 12) {
-                        Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
-                        switch item.kind {
-                        case .spacer:
-                            Image(systemName: "rectangle.split.2x1").frame(width: 26)
-                            Text("Small spacer").foregroundStyle(.secondary)
-                        case .largeSpacer:
-                            Image(systemName: "rectangle.split.3x1").frame(width: 26)
-                            Text("Large spacer").foregroundStyle(.secondary)
-                        case .app:
-                            AppIcon(path: item.path ?? "", size: 26)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(item.title)
-                                if !FileManager.default.fileExists(atPath: item.path ?? "") {
-                                    Text("Not installed on this Mac").font(.caption).foregroundStyle(.orange)
-                                }
-                            }
-                        case .folder:
-                            Image(systemName: "folder.fill").foregroundStyle(.blue).frame(width: 26)
-                            Text(item.title)
-                            folderOptions(item)
-                        }
-                        Spacer()
-                        Button {
-                            update { $0.removeAll { $0.id == item.id } }
-                        } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless)
-                        .help("Remove from the Dock layout")
+                ForEach(apps) { item in itemRow(item, group: apps) }
+                    .onMove { from, to in
+                        var moved = apps
+                        moved.move(fromOffsets: from, toOffset: to)
+                        update { $0 = moved + folders }
                     }
-                    .cardRow()
-                    .contextMenu {
-                        Button("Move Up") { move(item, by: -1) }.disabled(items.first?.id == item.id)
-                        Button("Move Down") { move(item, by: 1) }.disabled(items.last?.id == item.id)
+                    .onDelete { offsets in
+                        let ids = offsets.map { apps[$0].id }
+                        update { $0.removeAll { ids.contains($0.id) } }
                     }
+                fixedRow(name: "Open apps", note: "apps that are running but not pinned appear here") {
+                    Image(systemName: "app.dashed").foregroundStyle(.secondary).frame(width: 26, height: 26)
                 }
-                .onMove { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
-                .onDelete { offsets in update { $0.remove(atOffsets: offsets) } }
-                fixedRow(name: "Divider", note: "apps that are open but not pinned appear after this line") {
-                    Capsule().fill(Color.secondary).frame(width: 2, height: 22).frame(width: 26)
+                fixedRow(name: "Divider", note: "pinned apps on the left, folders on the right") { dividerMark }
+                if recentsOn {
+                    fixedRow(name: "Recent apps", note: "macOS adds up to 3 suggested apps here (switch it off in the Dock settings)") {
+                        Image(systemName: "clock").foregroundStyle(.secondary).frame(width: 26, height: 26)
+                    }
+                    fixedRow(name: "Divider", note: "") { dividerMark }
                 }
+                ForEach(folders) { item in itemRow(item, group: folders) }
+                    .onMove { from, to in
+                        var moved = folders
+                        moved.move(fromOffsets: from, toOffset: to)
+                        update { $0 = apps + moved }
+                    }
+                    .onDelete { offsets in
+                        let ids = offsets.map { folders[$0].id }
+                        update { $0.removeAll { ids.contains($0.id) } }
+                    }
                 fixedRow(name: "Trash", note: "always last") {
                     Image(systemName: "trash.fill").foregroundStyle(.secondary).frame(width: 26, height: 26)
                 }
             } header: {
-                Text("Pinned items, left to right").padding(.top, 6)
+                Text("Dock, left to right").padding(.top, 6)
             } footer: {
                 Text("Drag to reorder. Layout is stored in the “\(state.device.editingProfile.capitalized)” profile; a profile without a Dock layout leaves the Dock of lower layers untouched.")
                     .padding(.top, 6)
@@ -277,17 +317,19 @@ struct DockEditorView: View {
         .cardRow()
     }
 
-    private func move(_ item: DockItem, by delta: Int) {
-        update { list in
-            guard let i = list.firstIndex(where: { $0.id == item.id }), list.indices.contains(i + delta) else { return }
-            list.swapAt(i, i + delta)
-        }
+    private func move(_ item: DockItem, in group: [DockItem], by delta: Int) {
+        guard let i = group.firstIndex(where: { $0.id == item.id }), group.indices.contains(i + delta) else { return }
+        var moved = group
+        moved.swapAt(i, i + delta)
+        update { $0 = item.kind == .folder ? apps + moved : moved + folders }
     }
 
     private func update(_ change: (inout [DockItem]) -> Void) {
         var p = state.editing
         var list = p.dock ?? []
         change(&list)
+        // Folders always sit after the divider, after every app and spacer.
+        list = list.filter { $0.kind != .folder } + list.filter { $0.kind == .folder }
         p.dock = list
         state.editing = p
     }
