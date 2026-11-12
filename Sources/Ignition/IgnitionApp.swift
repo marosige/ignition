@@ -194,7 +194,6 @@ struct SidebarView: View {
                 Label("Dotfiles", systemImage: "doc.text").tag(Destination.dotfiles)
             }
             Section("Software") {
-                Label("Profile Software", systemImage: "list.bullet.rectangle").tag(Destination.brewfile)
                 Label("Installed", systemImage: "checkmark.circle")
                     .badge(state.unplannedCount(store: store))
                     .tag(Destination.brewInstalled)
@@ -202,6 +201,7 @@ struct SidebarView: View {
                 if !store.relevantTools(state: state).isEmpty {
                     Label("Extensions", systemImage: "puzzlepiece.extension").tag(Destination.extensions)
                 }
+                Label("Profile Software", systemImage: "list.bullet.rectangle").tag(Destination.brewfile)
             }
         }
         .listStyle(.sidebar)
