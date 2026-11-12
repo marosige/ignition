@@ -41,3 +41,92 @@ struct DetailRow<Value: View>: View {
         .padding(.vertical, 9)
     }
 }
+
+/// Which profiles list this software, one roomy row per profile with a switch.
+/// Switching on adds it to that profile, off removes it; Apply installs what a Mac's profiles list.
+struct ProfilesCard: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var store: BrewStore
+    let ref: PackageRef
+    var comment: String?
+
+    var body: some View {
+        DetailCard("Profiles") {
+            if ref.isIgnitionTool {
+                Text("Ignition installs this itself, so no profile is needed.")
+                    .foregroundStyle(.secondary).padding(.vertical, 12)
+            } else {
+                let have = store.profiles(containing: ref, state: state)
+                ForEach(Array(state.profileNames.enumerated()), id: \.element) { index, name in
+                    if index > 0 { Divider() }
+                    row(name, have: have)
+                }
+                Divider()
+                Text("Apply installs the software that the profiles on a Mac list. Turn a profile on to add it there, off to remove it. Removing it never uninstalls it from this Mac.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .padding(.vertical, 12)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ name: String, have: [String]) -> some View {
+        let direct = have.contains(name)
+        let via = state.resolve([name]).first { $0 != name && have.contains($0) }
+        HStack(spacing: 12) {
+            ProfileChip(name: name, dimmed: !state.layers.contains(name), showName: true)
+                .scaleEffect(1.15, anchor: .leading)
+                .frame(minWidth: 110, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(state.layers.contains(name) ? "On this Mac" : "Not on this Mac")
+                    .font(.callout).foregroundStyle(.secondary)
+                if !direct, let via {
+                    Text("Included through \(via.capitalized)").font(.caption).foregroundStyle(.tertiary)
+                }
+            }
+            Spacer()
+            Toggle("", isOn: Binding(
+                get: { direct },
+                set: { on in
+                    if on { store.add(ref, comment: comment, to: name, state: state) }
+                    else { store.remove(ref, from: name, state: state) }
+                }))
+                .labelsHidden().toggleStyle(.switch)
+                .disabled(!direct && via != nil)
+        }
+        .padding(.vertical, 12)
+    }
+}
+
+/// Big header button: add this software to a profile without installing it.
+struct AddToProfileButton: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var store: BrewStore
+    let ref: PackageRef
+    var comment: String?
+
+    var body: some View {
+        if !ref.isIgnitionTool {
+            let have = store.profiles(containing: ref, state: state)
+            // Profiles that build on one that already has it get it from there.
+            let missing = state.profileNames.filter { name in
+                !have.contains(name) && !state.resolve([name]).contains(where: have.contains)
+            }
+            Menu {
+                ForEach(missing, id: \.self) { name in
+                    Button {
+                        store.add(ref, comment: comment, to: name, state: state)
+                    } label: {
+                        Label(state.layers.contains(name) ? name.capitalized : "\(name.capitalized) (not on this Mac)",
+                              systemImage: state.icon(of: name) ?? "square.stack.3d.up")
+                    }
+                }
+            } label: {
+                Label("Add to Profile", systemImage: "plus")
+            }
+            .menuStyle(.button).buttonStyle(.glass).controlSize(.large)
+            .disabled(missing.isEmpty)
+            .help(missing.isEmpty ? "Every profile already has it" : "Add to a profile without installing it")
+        }
+    }
+}

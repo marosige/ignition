@@ -136,14 +136,7 @@ struct AppStoreDetailView: View {
                     }
                 }
 
-                DetailCard("Profiles") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        PackagePills(ref: ref, showNames: true)
-                        Text("Profiles that list it get it installed by Apply. Click a pill to remove it, + to add it to another profile.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 6)
-                }
+                ProfilesCard(ref: ref)
 
                 if !output.isEmpty {
                     DetailCard("Output") {
@@ -199,8 +192,11 @@ struct AppStoreDetailView: View {
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text(info?.trackName ?? entry.name).font(.system(size: 32, weight: .bold))
-                Text(["Mac App Store", info?.version].compactMap { $0 }.joined(separator: " · "))
-                    .font(.title3).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    AppStoreLogo(size: 18)
+                    Text(["Mac App Store", info?.version].compactMap { $0 }.joined(separator: " · "))
+                }
+                .font(.title3).foregroundStyle(.secondary)
             }
             Spacer(minLength: 16)
             actions
@@ -230,6 +226,7 @@ struct AppStoreDetailView: View {
                     }
                     .buttonStyle(.glassProminent).controlSize(.large)
                 }
+                AddToProfileButton(ref: ref)
                 openInStoreButton
                 if isInstalled {
                     UninstallButton(ref: ref, assumeInstalled: true).controlSize(.large)

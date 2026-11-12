@@ -997,6 +997,7 @@ struct PackageDetailView: View {
                               systemImage: isInstalled ? "checkmark.circle.fill" : "circle.dashed")
                             .foregroundStyle(isInstalled ? Color.green : Color.secondary)
                     }
+                    DetailRow("Source") { Text("Homebrew") }
                     DetailRow("Kind") { Text(package.kind == .cask ? "App (cask)" : "Command line tool (formula)") }
                     DetailRow("Token") { Text(package.token).textSelection(.enabled).font(.body.monospaced()) }
                     if !package.version.isEmpty { DetailRow("Version") { Text(package.version) } }
@@ -1007,16 +1008,7 @@ struct PackageDetailView: View {
                     }
                 }
 
-                DetailCard("Profiles") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        PackagePills(ref: package.ref, comment: package.desc, showNames: true)
-                        Text(package.ref.isIgnitionTool
-                             ? "Ignition installs this itself – no profile needed."
-                             : "Profiles that list it get it installed by Apply. Click a pill to remove it, + to add it to another profile.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 6)
-                }
+                ProfilesCard(ref: package.ref, comment: package.desc)
 
                 if let lines = store.logs[package.id], !lines.isEmpty {
                     DetailCard("Output") {
@@ -1090,9 +1082,12 @@ struct PackageDetailView: View {
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text(package.name).font(.system(size: 32, weight: .bold))
-                Text([package.kind == .cask ? "App" : "Command line tool", package.version.isEmpty ? nil : package.version]
-                    .compactMap { $0 }.joined(separator: " · "))
-                    .font(.title3).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    HomebrewMark(size: 18)
+                    Text(["Homebrew", package.kind == .cask ? "App" : "Command line tool", package.version.isEmpty ? nil : package.version]
+                        .compactMap { $0 }.joined(separator: " · "))
+                }
+                .font(.title3).foregroundStyle(.secondary)
             }
             Spacer(minLength: 16)
             actions
@@ -1123,16 +1118,20 @@ struct PackageDetailView: View {
                     .buttonStyle(.glass).controlSize(.large)
                     .help("Show in Finder")
                 }
+                AddToProfileButton(ref: package.ref, comment: package.desc)
                 if !package.ref.isIgnitionTool {
                     Button("Uninstall", role: .destructive) { confirmDelete = true }.buttonStyle(.glass).controlSize(.large)
                 }
             }
         } else {
-            Button("Get") {
-                if activeHave.isEmpty { confirmGet = true }
-                else { Task { await store.install(package, addTo: nil, state: state) } }
+            HStack(spacing: 10) {
+                Button("Get") {
+                    if activeHave.isEmpty { confirmGet = true }
+                    else { Task { await store.install(package, addTo: nil, state: state) } }
+                }
+                .buttonStyle(.glassProminent).controlSize(.large)
+                AddToProfileButton(ref: package.ref, comment: package.desc)
             }
-            .buttonStyle(.glassProminent).controlSize(.large)
         }
     }
 }
