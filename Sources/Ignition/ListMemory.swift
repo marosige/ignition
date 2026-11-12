@@ -25,6 +25,7 @@ final class InstalledMemory: ObservableObject {
 @MainActor
 final class SettingsMemory: ObservableObject {
     @Published var filters: [PrefCategory: PreferencesView.Filter] = [:]
+    @Published var profileFilters: [PrefCategory: String?] = [:]
 }
 
 /// Scroll positions by list name.

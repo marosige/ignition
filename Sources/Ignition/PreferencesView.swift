@@ -24,7 +24,13 @@ struct PreferencesView: View {
     private var defs: [PreferenceDef] { PreferenceCatalog.defs(in: category) }
     private var plannedCount: Int { defs.filter { state.isPlanned($0) }.count }
 
+    private var profileFilter: String? {
+        get { memory.profileFilters[category] ?? nil }
+        nonmutating set { memory.profileFilters[category] = newValue }
+    }
+
     private func visible(_ def: PreferenceDef) -> Bool {
+        if let profile = profileFilter { return state.origins(for: def).contains { $0.profile == profile } }
         switch filter {
         case .all: return true
         case .planned: return state.isPlanned(def)
@@ -55,18 +61,8 @@ struct PreferencesView: View {
     private var form: some View {
         Form {
             Section {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(plannedCount) of \(defs.count) in a profile").font(.headline)
-                        Text("The controls change this Mac right away, like System Settings. “Add” saves the value to a profile; click a profile pill to edit the saved value.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Picker("", selection: Binding(get: { filter }, set: { filter = $0 })) {
-                        ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 300)
-                }
+                Text("The controls change this Mac right away, like System Settings. “Add” saves the value to a profile; click a profile pill to edit the saved value.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(PreferenceCatalog.sections(in: category)) { section in
                 let rows = section.defs.filter(visible)
@@ -79,8 +75,49 @@ struct PreferencesView: View {
             if category == MenuBarSettings.category { MenuBarAppsSection() }
         }
         .formStyle(.grouped)
+        // The filters sit above the list, like on the Installed page.
+        .safeAreaInset(edge: .top, spacing: 0) { filterBar }
         .navigationTitle(category.title)
         .onAppear { state.refreshLive() }
+    }
+
+    private var shownCount: Int { defs.filter(visible).count }
+
+    private var filterBar: some View {
+        HStack(spacing: 10) {
+            Picker("Plan", selection: Binding(
+                get: { filter },
+                set: { filter = $0; profileFilter = nil })) {
+                ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+
+            Menu {
+                Button { profileFilter = nil } label: {
+                    if profileFilter == nil { Label("Any profile", systemImage: "checkmark") } else { Text("Any profile") }
+                }
+                Divider()
+                ForEach(state.profileNames, id: \.self) { name in
+                    Button { profileFilter = name } label: {
+                        if profileFilter == name { Label(name.capitalized, systemImage: "checkmark") } else { Text(name.capitalized) }
+                    }
+                }
+            } label: {
+                Label(profileFilter?.capitalized ?? "Profile", systemImage: "square.stack.3d.up")
+                    .foregroundStyle(profileFilter != nil ? Color.accentColor : Color.primary)
+            }
+            .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
+
+            if filter != .all || profileFilter != nil {
+                Button("Clear") { filter = .all; profileFilter = nil }.buttonStyle(.link)
+            }
+            Spacer()
+            Text("\(shownCount) of \(defs.count) · \(plannedCount) in a profile")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 10)
+        .background(.bar)
     }
 }
 
