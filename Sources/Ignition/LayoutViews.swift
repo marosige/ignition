@@ -67,12 +67,8 @@ struct AppPickerSheet: View {
 struct DockEditorView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
-    @State private var result: String?
-    @State private var applying = false
     @State private var confirmImport = false
-    @State private var confirmApply = false
     @AppStorage("confirmedDockImport") private var importConfirmed = false
-    @AppStorage("confirmedDockApply") private var applyConfirmed = false
 
     private var items: [DockItem] { state.editing.dock ?? [] }
 
@@ -124,7 +120,6 @@ struct DockEditorView: View {
             } footer: {
                 Text("Drag to reorder. Layout is stored in the “\(state.device.editingProfile.capitalized)” profile; a profile without a Dock layout leaves the Dock of lower layers untouched.")
             }
-            if let result { Section { Text(result).font(.callout) } }
         }
         .formStyle(.grouped)
         .navigationTitle("Dock Layout")
@@ -148,13 +143,6 @@ struct DockEditorView: View {
                 }
                 .labelStyle(.titleAndIcon)
                 .help("Replace this layout with the Dock as it is on this Mac right now")
-                Button {
-                    if applyConfirmed { applyDock() } else { confirmApply = true }
-                } label: { Label("Apply to Dock", systemImage: "play.fill") }
-                .labelStyle(.titleAndIcon)
-                .buttonStyle(.glassProminent)
-                .help("Rearrange this Mac's Dock to match this layout")
-                .disabled(applying)
             }
         }
         .confirmationDialog("Replace this layout with your current Dock?", isPresented: $confirmImport, titleVisibility: .visible) {
@@ -163,30 +151,14 @@ struct DockEditorView: View {
         } message: {
             Text("This reads the Dock as it is on this Mac and overwrites the layout listed here. Your Dock itself is not changed.")
         }
-        .confirmationDialog("Rearrange your Dock to match this layout?", isPresented: $confirmApply, titleVisibility: .visible) {
-            Button("Apply to Dock") { applyConfirmed = true; applyDock() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This changes the real Dock on this Mac to match the list here. It does not change the list. You are only asked this once.")
-        }
         .sheet(isPresented: $showPicker) {
             AppPickerSheet { app in update { $0.append(DockItem(kind: .app, path: app.path)) } }
         }
     }
 
-    /// How the folder opens: stack or folder, the view, and the sort order.
     private func importDock() { update { $0 = Setup.currentDock() } }
 
-    private func applyDock() {
-        let dock = state.effective.dock ?? []
-        applying = true
-        Task {
-            let ok = await Task.detached { Setup.applyDock(dock, log: { _ in }) }.value
-            result = ok ? "Dock updated." : "Some Dock items could not be applied (is dockutil installed?)."
-            applying = false
-        }
-    }
-
+    /// How the folder opens: stack or folder, the view, and the sort order.
     private func folderOptions(_ item: DockItem) -> some View {
         Menu {
             Picker("Display as", selection: Binding(
@@ -256,8 +228,6 @@ struct DockEditorView: View {
 struct LoginAppsView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
-    @State private var result: String?
-    @State private var applying = false
 
     var body: some View {
         Form {
@@ -282,19 +252,7 @@ struct LoginAppsView: View {
                     get: { state.editing.startup.closeFinderWindows },
                     set: { v in update { $0.startup.closeFinderWindows = v } }))
             }
-            Section {
-                Button("Apply now") {
-                    let startup = state.effective.startup
-                    applying = true
-                    Task {
-                        let ok = await Task.detached { Setup.applyStartup(startup, log: { _ in }) }.value
-                        result = ok ? "Login apps updated." : "Could not load the launch agent."
-                        applying = false
-                    }
-                }
-                .disabled(applying)
-                if let result { Text(result).foregroundStyle(.secondary) }
-            } footer: {
+            Section {} footer: {
                 Text("Ignition installs one launch agent that opens these apps in order a few seconds after login.")
             }
         }
@@ -348,8 +306,6 @@ struct LoginAppsView: View {
 
 struct FinderSidebarView: View {
     @EnvironmentObject var state: AppState
-    @State private var result: String?
-    @State private var applying = false
 
     private var items: [SidebarItem] { state.editing.finderSidebar ?? [] }
 
@@ -378,7 +334,6 @@ struct FinderSidebarView: View {
             } footer: {
                 Text("Favorites shown in the Finder sidebar. Requires the mysides tool, which Ignition installs with your packages.")
             }
-            if let result { Section { Text(result) } }
         }
         .formStyle(.grouped)
         .navigationTitle("Finder Sidebar")
@@ -393,22 +348,6 @@ struct FinderSidebarView: View {
                     }
                 } label: { Label("Add Folder", systemImage: "plus") }
                 .labelStyle(.titleAndIcon)
-            }
-            ToolbarSpacer(.fixed)
-            ToolbarItem {
-                Button {
-                    let sidebar = state.effective.finderSidebar ?? []
-                    applying = true
-                    Task {
-                        let ok = await Task.detached { Setup.applySidebar(sidebar, log: { _ in }) }.value
-                        result = ok ? "Sidebar updated." : "Could not update the sidebar (is mysides installed?)."
-                        applying = false
-                    }
-                } label: { Label("Apply to Sidebar", systemImage: "play.fill") }
-                .labelStyle(.titleAndIcon)
-                .buttonStyle(.glassProminent)
-                .help("Rearrange the Finder sidebar to match this list")
-                .disabled(applying)
             }
         }
     }
@@ -482,16 +421,6 @@ struct DirectoriesView: View {
             ToolbarItem {
                 Button(action: chooseAndAddFolder) { Label("Add Folder…", systemImage: "plus") }
                     .labelStyle(.titleAndIcon)
-            }
-            ToolbarSpacer(.fixed)
-            ToolbarItem {
-                Button {
-                    _ = Setup.createDirectories(state.effective.directories, log: { _ in })
-                    state.objectWillChange.send()
-                } label: { Label("Create Folders", systemImage: "play.fill") }
-                .labelStyle(.titleAndIcon)
-                .buttonStyle(.glassProminent)
-                .help("Create the folders above that do not exist on this Mac yet")
             }
         }
     }

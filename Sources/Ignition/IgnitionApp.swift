@@ -64,8 +64,7 @@ struct ContentView: View {
                 Button { state.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
                     .disabled(!state.canGoForward)
             }
-            ToolbarSpacer(.fixed, placement: .automatic)
-            ToolbarItemGroup(placement: .automatic) {
+            ToolbarItemGroup(placement: .primaryAction) {
                 ApplyButton()
                 SyncButton()
             }
