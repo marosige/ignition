@@ -507,15 +507,16 @@ struct LoginAppsView: View {
                 } else if plannedHere(name) {
                     // Opened by Ignition's own launch agent: that is how a profile's login apps work.
                     if agentCurrent {
-                        sourceTag("Ignition", "flame.fill", .orange, help: "Opened at login by Ignition's launch agent")
+                        sourceTag("Opened by Ignition", "flame.fill", .orange,
+                                  help: "Ignition opens this app at login with its own launch agent (installed by Apply). It is not a login item in System Settings and Ignition does not depend on it.")
                     } else {
-                        sourceTag("Not applied", "exclamationmark.circle", .orange, help: "Apply sets it up on this Mac")
+                        sourceTag("Not applied yet", "exclamationmark.circle", .orange, help: "Apply sets it up on this Mac")
                     }
                 } else {
                     Color.clear
                 }
             }
-            .frame(width: 150, alignment: .trailing)
+            .frame(width: 168, alignment: .trailing)
         }
         .cardRow()
     }
