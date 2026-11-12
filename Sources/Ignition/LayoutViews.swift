@@ -129,13 +129,18 @@ struct DockEditorView: View {
         .formStyle(.grouped)
         .navigationTitle("Dock Layout")
         .toolbar {
-            ToolbarItemGroup {
+            ToolbarItem {
                 Menu {
                     Button("App…") { showPicker = true }
                     Button("Small spacer") { update { $0.append(DockItem(kind: .spacer)) } }
                     Button("Large spacer") { update { $0.append(DockItem(kind: .largeSpacer)) } }
                     Button("Folder…") { pickFolder() }
                 } label: { Label("Add", systemImage: "plus") }
+                .labelStyle(.titleAndIcon)
+                .menuIndicator(.hidden)
+            }
+            ToolbarSpacer(.fixed)
+            ToolbarItemGroup {
                 Button {
                     if importConfirmed { importDock() } else { confirmImport = true }
                 } label: {
@@ -378,7 +383,7 @@ struct FinderSidebarView: View {
         .formStyle(.grouped)
         .navigationTitle("Finder Sidebar")
         .toolbar {
-            ToolbarItemGroup {
+            ToolbarItem {
                 Button {
                     let panel = NSOpenPanel()
                     panel.canChooseDirectories = true
@@ -387,6 +392,10 @@ struct FinderSidebarView: View {
                         update { $0.append(SidebarItem(name: url.lastPathComponent, path: collapseTilde(url.path))) }
                     }
                 } label: { Label("Add Folder", systemImage: "plus") }
+                .labelStyle(.titleAndIcon)
+            }
+            ToolbarSpacer(.fixed)
+            ToolbarItem {
                 Button {
                     let sidebar = state.effective.finderSidebar ?? []
                     applying = true
@@ -395,8 +404,10 @@ struct FinderSidebarView: View {
                         result = ok ? "Sidebar updated." : "Could not update the sidebar (is mysides installed?)."
                         applying = false
                     }
-                } label: { Label("Apply", systemImage: "play.fill") }
+                } label: { Label("Apply to Sidebar", systemImage: "play.fill") }
+                .labelStyle(.titleAndIcon)
                 .buttonStyle(.glassProminent)
+                .help("Rearrange the Finder sidebar to match this list")
                 .disabled(applying)
             }
         }
@@ -464,15 +475,25 @@ struct DirectoriesView: View {
                         .onSubmit(addFolder)
                 }
             }
-            Section {
-                Button("Create missing folders now") {
-                    _ = Setup.createDirectories(state.effective.directories, log: { _ in })
-                    state.objectWillChange.send()
-                }
-            }
         }
         .formStyle(.grouped)
         .navigationTitle("Folders")
+        .toolbar {
+            ToolbarItem {
+                Button(action: chooseAndAddFolder) { Label("Add Folder…", systemImage: "plus") }
+                    .labelStyle(.titleAndIcon)
+            }
+            ToolbarSpacer(.fixed)
+            ToolbarItem {
+                Button {
+                    _ = Setup.createDirectories(state.effective.directories, log: { _ in })
+                    state.objectWillChange.send()
+                } label: { Label("Create Folders", systemImage: "play.fill") }
+                .labelStyle(.titleAndIcon)
+                .buttonStyle(.glassProminent)
+                .help("Create the folders above that do not exist on this Mac yet")
+            }
+        }
     }
 
     private func addFolder() {
@@ -484,6 +505,12 @@ struct DirectoriesView: View {
             state.editing = p
         }
         newPath = ""; newComment = ""
+    }
+
+    private func chooseAndAddFolder() {
+        newPath = ""
+        chooseFolder()
+        addFolder()
     }
 
     private func chooseFolder() {

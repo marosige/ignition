@@ -60,7 +60,7 @@ struct DotfilesView: View {
         .formStyle(.grouped)
         .navigationTitle("Dotfiles")
         .toolbar {
-            ToolbarItemGroup {
+            ToolbarItem {
                 Button {
                     let panel = NSOpenPanel()
                     panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
@@ -69,12 +69,18 @@ struct DotfilesView: View {
                     panel.showsHiddenFiles = true
                     if panel.runModal() == .OK, let url = panel.url { track(url) }
                 } label: { Label("Track File or Folder…", systemImage: "plus") }
+                .labelStyle(.titleAndIcon)
+            }
+            ToolbarSpacer(.fixed)
+            ToolbarItem {
                 Button {
                     run {
                         _ = Setup.linkDotfiles(profiles: state.layers, copyFiles: state.effective.copyFiles, log: { _ in })
                     }
                 } label: { Label("Link All", systemImage: "link") }
+                .labelStyle(.titleAndIcon)
                 .buttonStyle(.glassProminent)
+                .help("Link every tracked file into your home folder")
             }
         }
         .onAppear(perform: reload)
