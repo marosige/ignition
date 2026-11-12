@@ -99,9 +99,8 @@ struct DotfilesView: View {
         let own = state.profiles[name]?.copyFiles ?? []
         entries = Dotfiles.scan(profiles: [name], copyFiles: own)
             .sorted { $0.relativePath.localizedCaseInsensitiveCompare($1.relativePath) == .orderedAscending }
-        // Already tracked anywhere this Mac uses, so they are not suggested again.
-        let chain = state.resolve([name] + state.layers)
-        let tracked = Dotfiles.scan(profiles: chain, copyFiles: state.viewEffective.copyFiles).map(\.relativePath)
+        // Already tracked in any profile (whichever one is chosen up top), so it is not suggested again.
+        let tracked = Dotfiles.scan(profiles: state.profileNames, copyFiles: []).map(\.relativePath)
         suggestions = Dotfiles.suggestions(tracked: Set(tracked))
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
