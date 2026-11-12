@@ -507,10 +507,10 @@ struct LoginAppsView: View {
                 } else if plannedHere(name) {
                     // Opened by Ignition's own launch agent: that is how a profile's login apps work.
                     if agentCurrent {
-                        sourceTag("Opened by Ignition", "flame.fill", .orange,
+                        sourceTag("Opened by Ignition", "flame.fill", .secondary, fill: true,
                                   help: "Ignition opens this app at login with its own launch agent (installed by Apply). It is not a login item in System Settings and Ignition does not depend on it.")
                     } else {
-                        sourceTag("Not applied yet", "exclamationmark.circle", .orange, help: "Apply sets it up on this Mac")
+                        sourceTag("Not applied yet", "exclamationmark.circle", .orange, fill: true, help: "Apply sets it up on this Mac")
                     }
                 } else {
                     Color.clear
@@ -536,9 +536,11 @@ struct LoginAppsView: View {
         if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") { NSWorkspace.shared.open(url) }
     }
 
-    private func sourceTag(_ title: String, _ symbol: String, _ color: Color, help: String) -> some View {
+    /// `fill`: as wide as the whole column (the System Settings tag plus its trash button).
+    private func sourceTag(_ title: String, _ symbol: String, _ color: Color, fill: Bool = false, help: String) -> some View {
         Label(title, systemImage: symbol)
             .font(.caption2.weight(.semibold))
+            .frame(maxWidth: fill ? .infinity : nil)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(color.opacity(0.15), in: .capsule)
             .foregroundStyle(color)
