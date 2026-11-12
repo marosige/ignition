@@ -42,6 +42,8 @@
   .btn:hover { filter: brightness(1.06); }
   .meta { color: var(--muted); font-size: .9rem; margin-top: 12px; }
   section { padding: 36px 0; }
+  html { scroll-behavior: smooth; }
+  #install { scroll-margin-top: 16px; }
   h2 { font-size: 1.5rem; margin: 0 0 18px; letter-spacing: -.01em; }
   .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
@@ -88,7 +90,7 @@
     <img src="icon.png" alt="Ignition app icon">
     <h1>Ignite a reproducible Mac.</h1>
     <p class="lead">Ignition turns any Mac into <em>your</em> Mac: the same settings, apps, Dock and dotfiles every time, and keeps it that way.</p>
-    <a id="download" class="btn" href="/Ignition.zip">Download for macOS</a>
+    <a id="download" class="btn" href="#install">Download for macOS</a>
     <p class="meta"><span id="version"></span>Requires macOS 26 or later</p>
   </header>
 
@@ -115,11 +117,15 @@
     </div>
   </section>
 
-  <section>
+  <section id="install">
     <h2>Install</h2>
-    <p>Easiest: paste this into Terminal on your Mac. It downloads the latest version into Applications and opens it.</p>
+    <p>Two ways, pick one.</p>
+    <h3 style="margin:18px 0 6px">1. Terminal (easiest)</h3>
+    <p class="note" style="margin:0">Paste this into Terminal on your Mac. It downloads the latest version into Applications and opens it.</p>
     <div class="snippet"><pre><code id="install-cmd">bash -c "$(curl -fsSL https://YOUR-SITE/install.sh)"</code></pre><button class="copy" type="button" data-copy="install-cmd">Copy</button></div>
-    <p class="note" style="margin-top:14px">Prefer the zip? Use the download button above, unzip it, move <code>Ignition.app</code> to Applications, then run this once, because the app is not notarized:</p>
+    <h3 style="margin:24px 0 10px">2. Download the app</h3>
+    <a class="btn" href="/Ignition.zip" download>Download Ignition.zip</a>
+    <p class="note" style="margin-top:14px">Unzip it, move <code>Ignition.app</code> to Applications, then run this once, because the app is not notarized:</p>
     <div class="snippet"><pre><code id="xattr-cmd">xattr -dr com.apple.quarantine /Applications/Ignition.app</code></pre><button class="copy" type="button" data-copy="xattr-cmd">Copy</button></div>
   </section>
 
