@@ -582,7 +582,12 @@ struct FinderSidebarView: View {
 
 struct DirectoriesView: View {
     @EnvironmentObject var state: AppState
-    @State private var newPath = ""
+    /// A new folder row is open for typing a path.
+    @State private var adding = false
+    /// The existing folder whose path is being edited.
+    @State private var editingID: UUID?
+    @State private var draft = ""
+    @FocusState private var fieldFocused: Bool
 
     /// Alphabetical, so the list is easy to scan.
     private var sorted: [DirectorySpec] {
@@ -593,34 +598,11 @@ struct DirectoriesView: View {
         Form {
             Section { ProfileTargetPicker() }
             Section {
-                HStack(spacing: 8) {
-                    Image(systemName: "plus.circle.fill").foregroundStyle(.secondary)
-                    TextField("", text: $newPath, prompt: Text("Add a folder, e.g. ~/workspace/work – it does not have to exist yet"))
-                        .font(.body.monospaced())
-                        .onSubmit(addFolder)
-                    Button("Choose…", action: chooseFolder).buttonStyle(.glass)
-                }
-            }
-            Section {
+                if adding { editRow(id: nil) }
                 ForEach(sorted) { dir in
-                    HStack(spacing: 10) {
-                        let exists = FileManager.default.fileExists(atPath: expandTilde(dir.path))
-                        Image(systemName: exists ? "checkmark.circle.fill" : "plus.circle.dashed")
-                            .foregroundStyle(exists ? Color.green : Color.orange)
-                            .help(exists ? "Exists on this Mac" : "Apply creates it")
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(dir.path).font(.body.monospaced())
-                            if let c = dir.comment, !c.isEmpty { Text(c).font(.caption).foregroundStyle(.secondary) }
-                        }
-                        Spacer()
-                        Button(role: .destructive) {
-                            var p = state.editing
-                            p.directories.removeAll { $0.id == dir.id }
-                            state.editing = p
-                        } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
-                    }
+                    if editingID == dir.id { editRow(id: dir.id) } else { row(dir) }
                 }
-                if state.editing.directories.isEmpty {
+                if state.editing.directories.isEmpty && !adding {
                     Text("No folders in this profile yet.").foregroundStyle(.secondary)
                 }
             } footer: {
@@ -629,27 +611,110 @@ struct DirectoriesView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Folder Structure")
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button("Browse for an Existing Folder…", systemImage: "folder") { browse() }
+                    Button("Type a Folder Path…", systemImage: "character.cursor.ibeam") { startAdding() }
+                } label: { Label("Add Folder", systemImage: "plus") }
+                .labelStyle(.titleAndIcon)
+                .menuIndicator(.hidden)
+            }
+        } }
     }
 
-    private func addFolder() {
-        let path = newPath.trimmingCharacters(in: .whitespaces)
-        guard !path.isEmpty else { return }
-        var p = state.editing
-        if !p.directories.contains(where: { $0.path == path }) {
-            p.directories.append(DirectorySpec(path: path, comment: nil))
-            state.editing = p
+    // MARK: Rows
+
+    private func row(_ dir: DirectorySpec) -> some View {
+        HStack(spacing: 10) {
+            let exists = FileManager.default.fileExists(atPath: expandTilde(dir.path))
+            Image(systemName: exists ? "checkmark.circle.fill" : "plus.circle.dashed")
+                .foregroundStyle(exists ? Color.green : Color.orange)
+                .help(exists ? "Exists on this Mac" : "Apply creates it")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(dir.path).font(.body.monospaced())
+                if let c = dir.comment, !c.isEmpty { Text(c).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer()
+            Button {
+                adding = false
+                editingID = dir.id
+                draft = dir.path
+                focusField()
+            } label: { Image(systemName: "pencil") }
+            .buttonStyle(.borderless)
+            .help("Edit the path")
+            Button(role: .destructive) {
+                var p = state.editing
+                p.directories.removeAll { $0.id == dir.id }
+                state.editing = p
+            } label: { Image(systemName: "minus.circle") }
+            .buttonStyle(.borderless)
+            .help("Remove")
         }
-        newPath = ""
     }
 
-    private func chooseFolder() {
+    /// The row while a path is typed: a text field with the cursor in it; Return or the check mark saves.
+    private func editRow(id: UUID?) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "folder.badge.plus").foregroundStyle(.secondary)
+            TextField("", text: $draft, prompt: Text("~/workspace/work"))
+                .font(.body.monospaced())
+                .textFieldStyle(.plain)
+                .focused($fieldFocused)
+                .onSubmit { commit(id) }
+                .onExitCommand { cancel() }
+            Button { commit(id) } label: { Image(systemName: "checkmark.circle.fill") }
+                .buttonStyle(.borderless).foregroundStyle(.green)
+                .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                .help("Save")
+            Button { cancel() } label: { Image(systemName: "xmark.circle") }
+                .buttonStyle(.borderless)
+                .help("Cancel")
+        }
+    }
+
+    // MARK: Actions
+
+    private func startAdding() {
+        editingID = nil
+        draft = ""
+        adding = true
+        focusField()
+    }
+
+    private func focusField() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { fieldFocused = true }
+    }
+
+    private func cancel() {
+        adding = false; editingID = nil; draft = ""
+    }
+
+    private func commit(_ id: UUID?) {
+        let path = draft.trimmingCharacters(in: .whitespaces)
+        guard !path.isEmpty else { cancel(); return }
+        var p = state.editing
+        if let id, let index = p.directories.firstIndex(where: { $0.id == id }) {
+            p.directories[index].path = path
+        } else if !p.directories.contains(where: { $0.path == path }) {
+            p.directories.append(DirectorySpec(path: path, comment: nil))
+        }
+        state.editing = p
+        cancel()
+    }
+
+    private func browse() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        if panel.runModal() == .OK, let url = panel.url {
-            newPath = collapseTilde(url.path)
-            addFolder()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let path = collapseTilde(url.path)
+        var p = state.editing
+        if !p.directories.contains(where: { $0.path == path }) {
+            p.directories.append(DirectorySpec(path: path, comment: nil))
+            state.editing = p
         }
     }
 }
