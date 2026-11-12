@@ -882,6 +882,14 @@ struct InstalledView: View {
         /// this Mac (a candidate to move into Base, say). Shown as "Unmanaged".
         case uncovered = "Unmanaged"
         var id: String { rawValue }
+        var shortTitle: String {
+            switch self {
+            case .all: return "All"
+            case .planned: return "In profile"
+            case .open: return "No profile"
+            case .uncovered: return "Unmanaged"
+            }
+        }
     }
     /// On this Mac or only in a profile.
     enum StateFilter: String, CaseIterable, Identifiable {
@@ -1009,13 +1017,26 @@ struct InstalledView: View {
 
     /// The main choice is the plan: everything, what a profile lists, or what none does. The profile and the
     /// source (Homebrew, App Store…) are narrower filters next to it.
+    /// Full bar when it fits; a compact one (shorter names, icon-only menus) in a narrow window, so the page never
+    /// grows wider than the window.
     private var filterBar: some View {
+        ViewThatFits(in: .horizontal) {
+            filterBarContent(compact: false)
+            filterBarContent(compact: true)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.bar)
+    }
+
+    private func filterBarContent(compact: Bool) -> some View {
         HStack(spacing: 10) {
             // Picking a profile means "in a profile", so the switch shows that.
             Picker("Plan", selection: Binding(
                 get: { memory.profileFilter != nil ? .planned : memory.planFilter },
                 set: { memory.planFilter = $0; memory.profileFilter = nil })) {
-                ForEach(PlanFilter.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(PlanFilter.allCases) { Text(compact ? $0.shortTitle : $0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
 
@@ -1027,6 +1048,7 @@ struct InstalledView: View {
                 }
             } label: {
                 Label(memory.profileFilter?.capitalized ?? "Profile", systemImage: "square.stack.3d.up")
+                    .labelStyle(CompactLabelStyle(compact: compact && memory.profileFilter == nil))
                     .foregroundStyle(memory.profileFilter != nil ? Color.accentColor : Color.primary)
             }
             .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
@@ -1037,6 +1059,7 @@ struct InstalledView: View {
                 }
             } label: {
                 Label(memory.sourceFilter == .all ? "Source" : memory.sourceFilter.title, systemImage: "shippingbox")
+                    .labelStyle(CompactLabelStyle(compact: compact && memory.sourceFilter == .all))
                     .foregroundStyle(memory.sourceFilter != .all ? Color.accentColor : Color.primary)
             }
             .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
@@ -1047,6 +1070,7 @@ struct InstalledView: View {
                 }
             } label: {
                 Label(memory.stateFilter == .all ? "On this Mac" : memory.stateFilter.rawValue, systemImage: "laptopcomputer")
+                    .labelStyle(CompactLabelStyle(compact: compact && memory.stateFilter == .all))
                     .foregroundStyle(memory.stateFilter != .all ? Color.accentColor : Color.primary)
             }
             .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
@@ -1062,9 +1086,6 @@ struct InstalledView: View {
             Text("\(filtered.count) of \(items.count)").font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).fixedSize()
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
-        .background(.bar)
     }
 
     private func choice(_ title: String, checked: Bool, action: @escaping () -> Void) -> some View {
@@ -1396,5 +1417,14 @@ struct PackageDetailView: View {
                 AddToProfileButton(ref: package.ref, comment: package.desc)
             }
         }
+    }
+}
+
+
+/// Label with its text, or only the icon when the bar has to be compact.
+struct CompactLabelStyle: LabelStyle {
+    var compact: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        if compact { configuration.icon } else { Label(configuration) }
     }
 }
