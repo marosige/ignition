@@ -166,6 +166,16 @@ extension AppState {
             for d in old.directories where !new.directories.contains(where: { $0.path == d.path }) {
                 add(.removed, "folder.badge.plus", d.path, detail: "folder") { $0.directories.append(d) }
             }
+            // Same folder, new description.
+            for d in new.directories {
+                guard let before = old.directories.first(where: { $0.path == d.path }),
+                      (before.comment ?? "") != (d.comment ?? "") else { continue }
+                let was = (before.comment ?? "").isEmpty ? "no description" : "“\(before.comment ?? "")”"
+                let now = (d.comment ?? "").isEmpty ? "no description" : "“\(d.comment ?? "")”"
+                add(.changed, "folder.badge.plus", d.path, detail: "description: \(was) → \(now)") {
+                    if let i = $0.directories.firstIndex(where: { $0.path == d.path }) { $0.directories[i].comment = before.comment }
+                }
+            }
             if (old.finderSidebar ?? []) != (new.finderSidebar ?? []) {
                 add(.changed, "sidebar.left", "Finder sidebar", detail: "\((new.finderSidebar ?? []).count) items") { $0.finderSidebar = old.finderSidebar }
             }
