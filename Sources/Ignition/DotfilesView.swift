@@ -93,7 +93,12 @@ struct DotfilesView: View {
                 .help("Track a file or folder from your home folder")
             }
         } }
-        .onAppear(perform: reload)
+        .onAppear {
+            // Open on the profile this Mac follows that has tracked files: its main profile, else the one it builds on.
+            if let current = state.layers.last(where: { !Dotfiles.scan(profiles: [$0], copyFiles: []).isEmpty }),
+               current != state.device.editingProfile { state.device.editingProfile = current }
+            reload()
+        }
         .onChange(of: state.device.editingProfile) { _, _ in reload() }
     }
 

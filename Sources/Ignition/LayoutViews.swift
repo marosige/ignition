@@ -809,6 +809,11 @@ struct DirectoriesView: View {
         }
         .cardList()
         .navigationTitle("Folder Structure")
+        // Open on the profile this Mac follows that actually has folders: its main profile, else the one it builds on.
+        .onAppear {
+            if let current = state.layers.last(where: { !(state.profiles[$0]?.directories ?? []).isEmpty }),
+               current != state.device.editingProfile { state.device.editingProfile = current }
+        }
         .confirmationDialog(
             "Rename inside the other paths too?",
             isPresented: Binding(get: { pendingRename != nil }, set: { if !$0 { pendingRename = nil } }),
