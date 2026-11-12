@@ -194,12 +194,21 @@
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       timer = setInterval(function () { if (!paused) show(current + 1); }, 5000);
     }
+    // Keep the caption as tall as the longest one, so the page does not jump between slides.
+    function fitCaption() {
+      caption.style.minHeight = "";
+      var tallest = 0, keep = current;
+      slides.forEach(function (_, i) { show(i); tallest = Math.max(tallest, caption.offsetHeight); });
+      caption.style.minHeight = tallest + "px";
+      show(keep);
+    }
+    window.addEventListener("resize", fitCaption);
     document.getElementById("prev").onclick = function () { show(current - 1, true); };
     document.getElementById("next").onclick = function () { show(current + 1, true); };
     var box = document.getElementById("carousel");
     box.addEventListener("mouseenter", function () { paused = true; });
     box.addEventListener("mouseleave", function () { paused = false; });
-    show(0); restart();
+    show(0); fitCaption(); restart();
   })();
 </script>
 </body>
