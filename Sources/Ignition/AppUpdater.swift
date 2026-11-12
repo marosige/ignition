@@ -17,9 +17,12 @@ final class AppUpdater: ObservableObject {
     var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
     }
+    /// Where updates come from: the address written into Info.plist at build time, else the public site.
+    private static let defaultSite = "https://ignition.marosi.me"
     private var siteURL: URL? {
-        (Bundle.main.object(forInfoDictionaryKey: "IgnitionSiteURL") as? String)
-            .flatMap { $0.isEmpty ? nil : URL(string: $0) }
+        let configured = (Bundle.main.object(forInfoDictionaryKey: "IgnitionSiteURL") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return URL(string: configured.isEmpty ? Self.defaultSite : configured)
     }
     var canUpdate: Bool { siteURL != nil }
 
