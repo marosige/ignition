@@ -125,15 +125,14 @@ struct ExtensionsView: View {
             Text(name)
             Spacer()
             PackagePills(ref: r)
-            // The status always sits in its own fixed column, so it lines up from row to row.
+            // One fixed column at the end: uninstall for what is installed, install for what is missing.
             Group {
-                if installed {
-                    // Installed is the normal case: no mark. Only what is missing gets a button.
-                    Color.clear
-                } else if installing.contains(key) {
+                if installing.contains(key) {
                     ProgressView().controlSize(.small)
+                } else if installed {
+                    if tool.canListInstalled { UninstallButton(ref: r, assumeInstalled: true) } else { Color.clear }
                 } else {
-                    Button("Install") {
+                    Button {
                         installing.insert(key)
                         Task {
                             let result = await Task.detached { tool.install(name) }.value
@@ -142,15 +141,11 @@ struct ExtensionsView: View {
                             await store.refreshEverything()
                             installing.remove(key)
                         }
-                    }
-                    .buttonStyle(.glass).controlSize(.small)
+                    } label: { Image(systemName: "arrow.down.to.line") }
+                    .buttonStyle(.borderless)
+                    .help("Install in \(tool.title)")
                     .disabled(!toolPresent)
                 }
-            }
-            .frame(width: 64, alignment: .center)
-            Group {
-                if installed, tool.canListInstalled { UninstallButton(ref: r, assumeInstalled: true) }
-                else { Color.clear }
             }
             .frame(width: 24)
         }
