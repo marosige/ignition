@@ -816,7 +816,7 @@ struct InstalledView: View {
         var id: String { rawValue }
     }
     enum SourceFilter: String, CaseIterable, Identifiable {
-        case all = "Everything", apps = "Apps", tools = "Command line", appStore = "App Store", extensions = "VS Code"
+        case all = "Everything", apps = "Apps", tools = "Command line", appStore = "App Store"
         var id: String { rawValue }
         var title: String { self == .all ? "All" : rawValue }
     }
@@ -829,10 +829,7 @@ struct InstalledView: View {
             SoftwareItem(ref: .mas($0.id, $0.name), name: $0.name,
                          desc: store.masDescriptions[$0.id] ?? "Mac App Store", source: .appStore, package: nil)
         }
-        let code = store.vscodeNames(state: state).filter { store.vscodeInstalled.contains($0.lowercased()) || store.vscodeInstalled.contains($0) }.map {
-            SoftwareItem(ref: .vscode($0), name: $0, desc: "VS Code extension", source: .vscode, package: nil)
-        }
-        return (brew + mas + code).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return (brew + mas).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// Stable order: rows never jump when you add something to a profile.
@@ -845,7 +842,6 @@ struct InstalledView: View {
             case .apps: if item.source != .cask { return false }
             case .tools: if item.source != .formula { return false }
             case .appStore: if item.source != .appStore { return false }
-            case .extensions: if item.source != .vscode { return false }
             }
             let have = store.profiles(containing: item.ref, state: state)
             if let profileFilter = memory.profileFilter { return have.contains(profileFilter) }
