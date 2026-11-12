@@ -76,6 +76,33 @@ public enum Privileged {
         return ["SUDO_ASKPASS": script.path]
     }
 
+    /// Like `askpassEnvironment()`, for tools that call a plain `sudo` themselves (mas does). `sudo` only reads a
+    /// password through the askpass helper when it is started with `-A`, so a tiny `sudo` that adds `-A` is put
+    /// first on the PATH for that tool.
+    public static func askpassEnvironmentWithSudoShim() -> [String: String]? {
+        guard var env = askpassEnvironment() else { return nil }
+        let dir = AppPaths.support.appendingPathComponent("bin", isDirectory: true)
+        let shim = dir.appendingPathComponent("sudo")
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try "#!/bin/sh\nexec /usr/bin/sudo -A \"$@\"\n".write(to: shim, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shim.path)
+        } catch { return nil }
+        env["PATH"] = dir.path + ":" + (Shell.environment["PATH"] ?? "/usr/bin:/bin")
+        return env
+    }
+
+    /// Runs `body` with the askpass environment plus the `sudo` shim; does not run it when no password is available.
+    public static func withRequiredSudoShim<T>(cancelled: @autoclosure () -> T, _ body: ([String: String]) -> T) -> T {
+        cancelledByUser = false
+        guard let env = askpassEnvironmentWithSudoShim() else {
+            cancelledByUser = true
+            return cancelled()
+        }
+        defer { clearAskpass() }
+        return body(env)
+    }
+
     public static func clearAskpass() {
         try? FileManager.default.removeItem(at: secretFile)
     }
