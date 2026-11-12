@@ -38,6 +38,7 @@ struct OverviewView: View {
 
                 UpdateRow()
                 AdminPasswordRow()
+                PermissionsCard()
             }
             .padding(28)
             .frame(maxWidth: 720, alignment: .leading)
