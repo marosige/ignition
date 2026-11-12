@@ -13,9 +13,14 @@ public enum Privileged {
         lock.lock(); password = nil; lock.unlock()
     }
 
+    private static var secretFile: URL { AppPaths.support.appendingPathComponent(".askpass-secret") }
+
     /// Environment for tools that call `sudo` themselves without a terminal (Homebrew removing or
     /// installing apps with system files): `SUDO_ASKPASS` points at a tiny script that hands over the
     /// password the app already asked for. Nil when no valid password could be obtained.
+    ///
+    /// Homebrew keeps only a short list of environment variables when it runs, so the password cannot
+    /// travel in one of them: the script reads it from a private file (mode 0600) that `clearAskpass()` removes.
     public static func askpassEnvironment() -> [String: String]? {
         guard passwordProvider != nil, run("/usr/bin/true").ok else { return nil }
         lock.lock(); let current = password; lock.unlock()
@@ -23,11 +28,23 @@ public enum Privileged {
         let script = AppPaths.support.appendingPathComponent("askpass.sh")
         do {
             try FileManager.default.createDirectory(at: AppPaths.support, withIntermediateDirectories: true)
-            // The script holds no secret: the password travels in the environment of the tool.
-            try "#!/bin/sh\nprintf '%s\\n' \"$IGNITION_SUDO_PW\"\n".write(to: script, atomically: true, encoding: .utf8)
+            FileManager.default.createFile(atPath: secretFile.path, contents: Data((current + "\n").utf8),
+                                           attributes: [.posixPermissions: 0o600])
+            try "#!/bin/sh\ncat '\(secretFile.path)'\n".write(to: script, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
         } catch { return nil }
-        return ["SUDO_ASKPASS": script.path, "IGNITION_SUDO_PW": current]
+        return ["SUDO_ASKPASS": script.path]
+    }
+
+    public static func clearAskpass() {
+        try? FileManager.default.removeItem(at: secretFile)
+    }
+
+    /// Runs `body` with the askpass environment (empty when not needed or no password), then removes the secret.
+    public static func withAskpass<T>(_ needed: Bool = true, _ body: ([String: String]) -> T) -> T {
+        let env = needed ? (askpassEnvironment() ?? [:]) : [:]
+        defer { if !env.isEmpty { clearAskpass() } }
+        return body(env)
     }
 
     public static func run(_ script: String) -> ShellResult {

@@ -182,37 +182,40 @@ public enum Brew {
     /// Upgrades one package, or everything when `package` is nil.
     @discardableResult
     public static func upgrade(_ package: BrewPackage?, log: @escaping (String) -> Void) -> ShellResult {
-        guard let package else { return Shell.run("brew", ["upgrade"], env: Privileged.askpassEnvironment() ?? [:], onLine: log) }
-        let first = Shell.run("brew", ["upgrade"] + (package.kind == .cask ? ["--cask"] : []) + [package.token],
-                              env: sudoEnvironment(for: package), onLine: log)
-        // An app that was installed by hand (or by an installer) blocks `brew upgrade`:
-        // "It seems there is already an App at …". Installing over it with --force takes it over.
-        let text = first.combined.lowercased()
-        if !first.ok, package.kind == .cask,
-           text.contains("already an app") || text.contains("already exists") || text.contains("is already installed") {
-            log("Retrying: replacing the existing app with --force…")
-            return Shell.run("brew", ["install", "--cask", "--force", package.token],
-                             env: sudoEnvironment(for: package), onLine: log)
+        guard let package else {
+            return Privileged.withAskpass { Shell.run("brew", ["upgrade"], env: $0, onLine: log) }
         }
-        return first
+        return Privileged.withAskpass(package.kind == .cask) { env in
+            let first = Shell.run("brew", ["upgrade"] + (package.kind == .cask ? ["--cask"] : []) + [package.token],
+                                  env: env, onLine: log)
+            // An app that was installed by hand (or by an installer) blocks `brew upgrade`:
+            // "It seems there is already an App at …". Installing over it with --force takes it over.
+            let text = first.combined.lowercased()
+            if !first.ok, package.kind == .cask,
+               text.contains("already an app") || text.contains("already exists") || text.contains("is already installed") {
+                log("Retrying: replacing the existing app with --force…")
+                return Shell.run("brew", ["install", "--cask", "--force", package.token], env: env, onLine: log)
+            }
+            return first
+        }
     }
 
     // MARK: Actions
 
     @discardableResult
     public static func install(_ p: BrewPackage, log: @escaping (String) -> Void) -> ShellResult {
-        Shell.run("brew", ["install"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], env: sudoEnvironment(for: p), onLine: log)
+        Privileged.withAskpass(p.kind == .cask) { env in
+            Shell.run("brew", ["install"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], env: env, onLine: log)
+        }
     }
 
     @discardableResult
     public static func uninstall(_ p: BrewPackage, log: @escaping (String) -> Void) -> ShellResult {
-        Shell.run("brew", ["uninstall"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], env: sudoEnvironment(for: p), onLine: log)
-    }
-
-    /// Apps (casks) often touch system files, so Homebrew runs `sudo` for them. There is no terminal
-    /// here, so give it the password the app asked for.
-    private static func sudoEnvironment(for package: BrewPackage) -> [String: String] {
-        package.kind == .cask ? (Privileged.askpassEnvironment() ?? [:]) : [:]
+        // Apps (casks) often touch system files, so Homebrew runs `sudo` for them. There is no terminal
+        // here, so give it the password the app asked for.
+        Privileged.withAskpass(p.kind == .cask) { env in
+            Shell.run("brew", ["uninstall"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], env: env, onLine: log)
+        }
     }
 
     // MARK: Brewfile

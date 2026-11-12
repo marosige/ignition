@@ -216,8 +216,9 @@ public enum Setup {
             return false
         }
         log("brew bundle…")
-        let sudo = merged.casks.isEmpty ? [:] : (Privileged.askpassEnvironment() ?? [:])
-        let r = Shell.run("brew", ["bundle", "--file=\(AppPaths.generatedBrewfile.path)"], env: sudo, onLine: log)
+        let r = Privileged.withAskpass(!merged.casks.isEmpty) { sudo in
+            Shell.run("brew", ["bundle", "--file=\(AppPaths.generatedBrewfile.path)"], env: sudo, onLine: log)
+        }
         var ok = r.ok
         // Extensions of the other tools (VS Code's go through the Brewfile above).
         for tool in ExtensionTool.all where tool.id != "vscode" {
