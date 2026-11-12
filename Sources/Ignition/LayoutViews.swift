@@ -330,33 +330,12 @@ struct LoginAppsView: View {
             } header: { Text("Open at login") }
             Section {
                 if let items = systemItems {
-                    let planned = Set(state.effective.startup.apps.map { $0.lowercased() })
                     ForEach(items, id: \.self) { name in
-                        let inProfile = planned.contains(name.lowercased())
                         HStack(spacing: 12) {
                             if let path = AppIconIndex.path(for: [name]) { AppIcon(path: path) }
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(name)
-                                Text(inProfile ? "Also in a profile" : "Not in a profile")
-                                    .font(.caption).foregroundStyle(inProfile ? Color.green : Color.orange)
-                            }
+                            Text(name)
                             Spacer()
-                            if !inProfile {
-                                Menu {
-                                    ForEach(state.profileNames, id: \.self) { target in
-                                        Button {
-                                            addToProfile(name, target)
-                                        } label: {
-                                            Label(state.layers.contains(target) ? target.capitalized : "\(target.capitalized) (not on this Mac)",
-                                                  systemImage: state.icon(of: target) ?? "square.stack.3d.up")
-                                        }
-                                    }
-                                } label: {
-                                    Label("Add", systemImage: "plus")
-                                }
-                                .menuStyle(.button).buttonStyle(.glass).controlSize(.small)
-                                .fixedSize()
-                            }
+                            LoginAppPills(name: name)
                             Button {
                                 Task {
                                     _ = await Task.detached { Setup.removeSystemLoginItem(name) }.value
@@ -402,13 +381,6 @@ struct LoginAppsView: View {
         }
     }
 
-    private func addToProfile(_ name: String, _ target: String) {
-        guard var destination = state.profiles[target] else { return }
-        if !destination.startup.apps.contains(name) { destination.startup.apps.append(name) }
-        state.profiles[target] = destination
-        state.persist(target)
-    }
-
     private func loadSystemItems() async {
         systemItems = await Task.detached { Setup.systemLoginItems() }.value
     }
@@ -449,6 +421,60 @@ struct LoginAppsView: View {
         state.profiles[target] = destination
         state.persist(target)
         update { $0.startup.apps.removeAll { $0 == name } }
+    }
+}
+
+/// Which profiles open this app at login, as pills like the settings pages: click a pill to remove it,
+/// + to add the app to another profile.
+struct LoginAppPills: View {
+    @EnvironmentObject var state: AppState
+    let name: String
+
+    private func has(_ profile: String) -> Bool {
+        (state.profiles[profile]?.startup.apps ?? []).contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    private func change(_ profile: String, add: Bool) {
+        guard var p = state.profiles[profile] else { return }
+        p.startup.apps.removeAll { $0.caseInsensitiveCompare(name) == .orderedSame }
+        if add { p.startup.apps.append(name) }
+        state.profiles[profile] = p
+        state.persist(profile)
+    }
+
+    var body: some View {
+        let have = state.profileNames.filter(has)
+        let missing = state.profileNames.filter { !have.contains($0) }
+        HStack(spacing: 5) {
+            ForEach(have, id: \.self) { profile in
+                Menu {
+                    Button("Remove from \(profile.capitalized)", role: .destructive) { change(profile, add: false) }
+                } label: {
+                    ProfileChip(name: profile, dimmed: !state.layers.contains(profile), showName: true)
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .help("Opens at login in \(profile.capitalized) – click to remove")
+            }
+            Menu {
+                ForEach(missing, id: \.self) { profile in
+                    Button { change(profile, add: true) } label: {
+                        Label(state.layers.contains(profile) ? profile.capitalized : "\(profile.capitalized) (not on this Mac)",
+                              systemImage: state.icon(of: profile) ?? "square.stack.3d.up")
+                    }
+                }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 9, weight: .bold))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.secondary.opacity(0.15), in: .capsule)
+                    .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .disabled(missing.isEmpty)
+            .opacity(missing.isEmpty ? 0.4 : 1)
+            .help(missing.isEmpty ? "Every profile already has it" : "Add to a profile")
+        }
     }
 }
 
