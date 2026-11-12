@@ -25,6 +25,13 @@ struct IgnitionApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {}
         }
+
+        // Ignition > Settings… (Cmd+,)
+        Settings {
+            IgnitionSettingsView()
+                .environmentObject(state)
+                .environmentObject(store)
+        }
     }
 }
 
@@ -153,7 +160,13 @@ struct DetailRouter: View {
 
     var body: some View {
         switch destination {
-        case .overview: OverviewView().toolbar { BarePageToolbar() }
+        case .overview:
+            OverviewView().toolbar { PageToolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    SettingsLink { Label("Settings", systemImage: "gearshape") }
+                        .help("Ignition settings: updates, permissions, administrator password, reset")
+                }
+            } }
         case .profiles: ProfilesView()
         case .sync: SyncView()
         case .apply: ApplyView()

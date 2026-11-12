@@ -7,6 +7,7 @@ import IgnitionCore
 struct OverviewView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var store: BrewStore
+    @ObservedObject private var updater = AppUpdater.shared
 
     var body: some View {
         ScrollView {
@@ -36,14 +37,12 @@ struct OverviewView: View {
                     statusList
                 }
 
-                UpdateRow()
-                AdminPasswordRow()
-                PermissionsCard()
             }
             .padding(28)
             .frame(maxWidth: 720, alignment: .leading)
         }
         .navigationTitle("Overview")
+        .task { await updater.check() }
     }
 
     /// What needs attention on this Mac, most important first. Each row opens the place to deal with it.
@@ -72,6 +71,24 @@ struct OverviewView: View {
             if updates > 0 {
                 statusRow(symbol: "arrow.down.circle.fill", color: .orange,
                           title: "\(updates) app update\(updates == 1 ? "" : "s") available", detail: "Homebrew and App Store apps.", goTo: .brewInstalled)
+            }
+            if case .available(let version) = updater.status {
+                Button { NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundStyle(.orange).frame(width: 30)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Ignition \(version) is available").font(.headline)
+                            Text("Open Settings to update.").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                    .contentShape(.rect(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
             }
             if let first = unplannedSettings.first {
                 statusRow(symbol: "slider.horizontal.3", color: .secondary,
