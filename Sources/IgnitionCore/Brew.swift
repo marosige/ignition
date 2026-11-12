@@ -183,8 +183,18 @@ public enum Brew {
     @discardableResult
     public static func upgrade(_ package: BrewPackage?, log: @escaping (String) -> Void) -> ShellResult {
         guard let package else { return Shell.run("brew", ["upgrade"], env: Privileged.askpassEnvironment() ?? [:], onLine: log) }
-        return Shell.run("brew", ["upgrade"] + (package.kind == .cask ? ["--cask"] : []) + [package.token],
-                         env: sudoEnvironment(for: package), onLine: log)
+        let first = Shell.run("brew", ["upgrade"] + (package.kind == .cask ? ["--cask"] : []) + [package.token],
+                              env: sudoEnvironment(for: package), onLine: log)
+        // An app that was installed by hand (or by an installer) blocks `brew upgrade`:
+        // "It seems there is already an App at …". Installing over it with --force takes it over.
+        let text = first.combined.lowercased()
+        if !first.ok, package.kind == .cask,
+           text.contains("already an app") || text.contains("already exists") || text.contains("is already installed") {
+            log("Retrying: replacing the existing app with --force…")
+            return Shell.run("brew", ["install", "--cask", "--force", package.token],
+                             env: sudoEnvironment(for: package), onLine: log)
+        }
+        return first
     }
 
     // MARK: Actions

@@ -84,6 +84,11 @@ extension PackageRef {
     }
 }
 
+/// Homebrew cask versions can carry build ids after a comma ("6.1,1791918634,98465…"): show the version.
+func shortVersion(_ version: String) -> String {
+    version.components(separatedBy: ",").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? version
+}
+
 struct UpdateInfo: Hashable {
     let from: String
     let to: String
@@ -130,6 +135,8 @@ final class BrewStore: ObservableObject {
     }
     private var lastUpgradeKey: String?
     @Published var lastUpdateCheck: Date?
+    /// Why the last update failed (shown in an alert on the Installed page).
+    @Published var updateError: String?
 
     var installedIDs: Set<String> { Set(installed.map(\.id)) }
 
@@ -229,7 +236,11 @@ final class BrewStore: ObservableObject {
         }.value
         working.remove(key)
         updatingNow = []
-        if !ok { logs[key, default: []].append("✗ the update did not finish") }
+        if !ok {
+            logs[key, default: []].append("✗ the update did not finish")
+            let tail = (logs[key] ?? []).suffix(12).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            updateError = "Could not update \(ref?.title ?? "everything")." + (tail.isEmpty ? "" : "\n\n" + String(tail.suffix(700)))
+        }
         await refreshEverything()
         await checkUpdates(refresh: false)
         // Whatever was outdated before and is not any more got its update.
@@ -258,6 +269,8 @@ final class BrewStore: ObservableObject {
                 updates[key] = nil
             } else if !ok {
                 logs["all", default: []].append("✗ \(item.ref.title) did not update")
+                let tail = (logs["all"] ?? []).suffix(12).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                updateError = "Could not update \(item.ref.title)." + (tail.isEmpty ? "" : "\n\n" + String(tail.suffix(700)))
             }
         }
         working.remove("all")
@@ -877,6 +890,11 @@ struct InstalledView: View {
         .navigationTitle("Installed")
         // The green "Updated to …" only lives while you stay here; later the description is back.
         .onDisappear { store.updatedTo = [:] }
+        .alert("Update failed", isPresented: Binding(get: { store.updateError != nil }, set: { if !$0 { store.updateError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(store.updateError ?? "")
+        }
         .rememberScroll("installed")
         .searchable(text: $memory.query, placement: .toolbar)
         .toolbar { PageToolbar {
@@ -1010,7 +1028,7 @@ struct InstalledView: View {
                     if store.updatingNow.contains(key) || store.working.contains(key) {
                         Text("Updating…").font(.caption).fontWeight(.semibold).foregroundStyle(.orange)
                     } else if let info = store.updates[key] {
-                        Text((store.working.contains("all") ? "Waiting · " : "") + "\(info.from) → \(info.to)")
+                        Text((store.working.contains("all") ? "Waiting · " : "") + "\(shortVersion(info.from)) → \(shortVersion(info.to))")
                             .font(.caption).foregroundStyle(store.working.contains("all") ? Color.secondary : Color.orange)
                     } else if let to = store.updatedTo[key] {
                         StatusLabel(text: "Updated to \(to)", symbol: "checkmark.circle.fill", color: .green)
