@@ -608,12 +608,18 @@ struct BrewDiscoverView: View {
         .searchable(text: $memory.query, placement: .toolbar, prompt: "Search apps and tools")
         .searchFocused($toolbarFocused)
         .onSubmit(of: .search) { searchStore() }
-        .toolbar { PageToolbar {
-            ToolbarItem(placement: .primaryAction) {
+        // The source choice sits above the results, not in the toolbar (there it pushed buttons into the overflow).
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
                 Picker("Source", selection: $memory.kind) { ForEach(KindFilter.allCases) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                Spacer()
             }
-        } }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 10)
+            .background(.bar)
+        }
+        .toolbar { BarePageToolbar() }
         .task {
             await store.loadCatalog()
             await store.refreshEverything()
