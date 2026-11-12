@@ -123,26 +123,34 @@ struct ExtensionsView: View {
             Image(systemName: tool.symbol).frame(width: 22).foregroundStyle(.blue)
             Text(name)
             Spacer()
-            if installed {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Installed")
-            } else if installing.contains(key) {
-                ProgressView().controlSize(.small)
-            } else {
-                Button("Install") {
-                    installing.insert(key)
-                    Task {
-                        let result = await Task.detached { tool.install(name) }.value
-                        if result.ok { done.insert(key) }
-                        else { state.errorMessage = "Could not install \(name) in \(tool.title).\n\n" + String(result.combined.suffix(500)) }
-                        await store.refreshEverything()
-                        installing.remove(key)
-                    }
-                }
-                .buttonStyle(.glass).controlSize(.small)
-                .disabled(!toolPresent)
-            }
             PackagePills(ref: r)
-            if installed, tool.canListInstalled { UninstallButton(ref: r, assumeInstalled: true) }
+            // The status always sits in its own fixed column, so it lines up from row to row.
+            Group {
+                if installed {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Installed")
+                } else if installing.contains(key) {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button("Install") {
+                        installing.insert(key)
+                        Task {
+                            let result = await Task.detached { tool.install(name) }.value
+                            if result.ok { done.insert(key) }
+                            else { state.errorMessage = "Could not install \(name) in \(tool.title).\n\n" + String(result.combined.suffix(500)) }
+                            await store.refreshEverything()
+                            installing.remove(key)
+                        }
+                    }
+                    .buttonStyle(.glass).controlSize(.small)
+                    .disabled(!toolPresent)
+                }
+            }
+            .frame(width: 64, alignment: .center)
+            Group {
+                if installed, tool.canListInstalled { UninstallButton(ref: r, assumeInstalled: true) }
+                else { Color.clear }
+            }
+            .frame(width: 24)
         }
         .padding(.vertical, 2)
     }
