@@ -65,7 +65,7 @@ struct ResetCard: View {
 
     private var unsavedWarning: String {
         let n = state.changedFiles.count
-        return n > 0 ? "\\(n) change\\(n == 1 ? "" : "s") that you have not saved to GitHub will be lost. " : ""
+        return n > 0 ? "\(n) change\(n == 1 ? "" : "s") that you have not saved to GitHub will be lost. " : ""
     }
 }
 
@@ -76,7 +76,7 @@ enum AppReset {
     static func perform(uninstall: Bool) {
         let startup = expandTilde("~/Library/LaunchAgents/me.marosi.ignition.startup.plist")
         if FileManager.default.fileExists(atPath: startup) {
-            Shell.run("launchctl", ["bootout", "gui/\\(getuid())", startup])
+            Shell.run("launchctl", ["bootout", "gui/\(getuid())", startup])
         }
         Keychain.save("", account: "github-token")
         Privileged.forget()
@@ -84,17 +84,17 @@ enum AppReset {
         let bundleID = Bundle.main.bundleIdentifier ?? "me.marosi.ignition"
         let appPath = Bundle.main.bundlePath
         let pid = ProcessInfo.processInfo.processIdentifier
-        var script = "while kill -0 \\(pid) 2>/dev/null; do sleep 0.3; done\\n"
-        script += "rm -rf \\(Shell.quote(AppPaths.support.path))\\n"
-        script += "rm -rf \\(Shell.quote(expandTilde("~/.ignition"))) \\(Shell.quote(startup))\\n"
-        script += "/usr/bin/defaults delete \\(bundleID) 2>/dev/null\\n"
-        script += "rm -f \\(Shell.quote(expandTilde("~/Library/Preferences/\\(bundleID).plist")))\\n"
+        var script = "while kill -0 \(pid) 2>/dev/null; do sleep 0.3; done\n"
+        script += "rm -rf \(Shell.quote(AppPaths.support.path))\n"
+        script += "rm -rf \(Shell.quote(expandTilde("~/.ignition"))) \(Shell.quote(startup))\n"
+        script += "/usr/bin/defaults delete \(bundleID) 2>/dev/null\n"
+        script += "rm -f \(Shell.quote(expandTilde("~/Library/Preferences/\(bundleID).plist")))\n"
         if uninstall {
             let trash = expandTilde("~/.Trash")
-            script += "dest=\\(Shell.quote(trash))/Ignition.app\\n[ -e \\"$dest\\" ] && dest=\\(Shell.quote(trash))/Ignition-$(date +%s).app\\n"
-            script += "mv \\(Shell.quote(appPath)) \\"$dest\\"\\n"
+            script += "dest=\(Shell.quote(trash))/Ignition.app\n[ -e \"$dest\" ] && dest=\(Shell.quote(trash))/Ignition-$(date +%s).app\n"
+            script += "mv \(Shell.quote(appPath)) \"$dest\"\n"
         } else {
-            script += "open \\(Shell.quote(appPath))\\n"
+            script += "open \(Shell.quote(appPath))\n"
         }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")

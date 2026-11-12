@@ -113,7 +113,8 @@ struct PermissionsCard: View {
         Task.detached {
             var result: [String: AppPermission.Status] = [:]
             for permission in AppPermission.all { result[permission.id] = permission.check() }
-            await MainActor.run { statuses = result }
+            let snapshot = result
+            await MainActor.run { statuses = snapshot }
         }
     }
 }
