@@ -65,6 +65,20 @@
     background: var(--bg, transparent); color: inherit; cursor: pointer;
   }
   .copy:hover { filter: brightness(1.08); }
+  .carousel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .stage { position: relative; aspect-ratio: 16 / 10; background: var(--code); }
+  .slide { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; display: flex; align-items: center; justify-content: center; }
+  .slide.on { opacity: 1; }
+  .slide img { width: 100%; height: 100%; object-fit: contain; }
+  .slide .ph { color: var(--muted); font-size: 1.1rem; font-weight: 600; }
+  .controls { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px 0 4px; }
+  .nav { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+  .dots { display: flex; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; border: 0; padding: 0; background: var(--line); cursor: pointer; }
+  .dot.on { background: var(--accent); }
+  .caption { padding: 8px 22px 20px; text-align: center; }
+  .caption h3 { margin: 0 0 4px; font-size: 1.1rem; }
+  .caption p { margin: 0 auto; color: var(--muted); max-width: 38em; font-size: .97rem; }
 </style>
 </head>
 <body>
@@ -75,33 +89,30 @@
     <h1>Ignite a reproducible Mac.</h1>
     <p class="lead">Ignition turns any Mac into <em>your</em> Mac: the same settings, apps, Dock and dotfiles every time, and keeps it that way.</p>
     <a id="download" class="btn" href="/Ignition.zip">Download for macOS</a>
-    <p class="meta"><span id="version">Latest version</span> · Requires macOS 26 or later</p>
+    <p class="meta"><span id="version"></span>Requires macOS 26 or later</p>
   </header>
 
   <section>
     <h2>What is it?</h2>
-    <p>A small native Mac app. You set up your Mac once in a window that looks like System Settings, save it to a private GitHub repo, and on any other Mac you connect that repo and press <strong>Apply</strong>. New laptop, reinstall, a second machine for work: done in minutes instead of an afternoon of clicking.</p>
-  </section>
-
-  <section>
-    <h2>What can it do?</h2>
-    <div class="grid">
-      <div class="card"><h3>System settings</h3><p>Dock, Finder, keyboard, trackpad, clock and more, with a reset to the macOS default for every one.</p></div>
-      <div class="card"><h3>Dock layout</h3><p>Pick the apps, spacers and folders visually and apply them in one go.</p></div>
-      <div class="card"><h3>Apps &amp; tools</h3><p>Browse and install Homebrew apps and Mac App Store apps, and keep the list in your profile.</p></div>
-      <div class="card"><h3>Dotfiles</h3><p>Your shell and config files live in the repo and are linked back, with backups of anything replaced.</p></div>
-      <div class="card"><h3>Profiles</h3><p>A shared base plus personal and work layers, switched on per Mac.</p></div>
-      <div class="card"><h3>GitHub sync</h3><p>Save, pull and review changes with a clear diff. Your data stays in your own private repo.</p></div>
+    <p>A small native Mac app. You set up your Mac once and it saves everything to your own private GitHub repo. On any other Mac, connect the repo and press <strong>Apply</strong>.</p>
+    <div class="grid" style="margin-top:18px">
+      <div class="card"><h3>A backup in the cloud</h3><p>Your settings, Dock, app list and dotfiles are saved in your private repo, ready whenever you need them back.</p></div>
+      <div class="card"><h3>A clean move to a new Mac</h3><p>Skip the transfer tool and its leftovers. Start fresh and get your setup back in minutes.</p></div>
+      <div class="card"><h3>Several Macs, one feel</h3><p>Keep a shared <strong>Base</strong> profile for everything, then layer a <strong>Personal</strong> or <strong>Work</strong> profile on top. Each Mac switches on the profiles it needs.</p></div>
     </div>
   </section>
 
   <section>
-    <h2>How it works</h2>
-    <ol class="steps">
-      <li><strong>Set it up once.</strong> Choose your settings, Dock, apps and dotfiles.</li>
-      <li><strong>Save to GitHub.</strong> Everything goes into a private repo of yours.</li>
-      <li><strong>Apply anywhere.</strong> On another Mac, connect the repo, pick your profiles and press Apply.</li>
-    </ol>
+    <h2>What can it do?</h2>
+    <div class="carousel" id="carousel" aria-roledescription="carousel">
+      <div class="stage" id="stage"></div>
+      <div class="controls">
+        <button type="button" class="nav" id="prev" aria-label="Previous">‹</button>
+        <div class="dots" id="dots"></div>
+        <button type="button" class="nav" id="next" aria-label="Next">›</button>
+      </div>
+      <div class="caption" id="caption" aria-live="polite"></div>
+    </div>
   </section>
 
   <section>
@@ -120,11 +131,13 @@
 
 <script>
   (function () {
-    var cmd = document.getElementById("install-cmd");
-    cmd.textContent = 'bash -c "$(curl -fsSL ' + location.origin + '/install.sh)"';
+    // Version number next to the download button.
     fetch("/version.txt").then(function (r) { return r.ok ? r.text() : Promise.reject(); })
-      .then(function (v) { document.getElementById("version").textContent = v.trim(); })
+      .then(function (v) { document.getElementById("version").textContent = v.trim() + " · "; })
       .catch(function () {});
+
+    // Install command with this site's own address.
+    document.getElementById("install-cmd").textContent = 'bash -c "$(curl -fsSL ' + location.origin + '/install.sh)"';
     document.querySelectorAll(".copy").forEach(function (button) {
       button.addEventListener("click", function () {
         var text = document.getElementById(button.dataset.copy).textContent;
@@ -134,6 +147,53 @@
         });
       });
     });
+
+    // Screenshot carousel: put images in screens/ with the file names below.
+    var slides = [
+      { file: "settings", title: "System settings", text: "Dock, Finder, keyboard, trackpad, clock and more, each with a reset to the macOS default." },
+      { file: "dock", title: "Dock layout", text: "Pick apps, spacers and folders visually, drag to reorder, apply in one go." },
+      { file: "apps", title: "Apps & tools", text: "Browse and install Homebrew and Mac App Store apps, and keep the list in your profile." },
+      { file: "dotfiles", title: "Dotfiles", text: "Your shell and config files live in the repo and are linked back, with a backup of anything replaced." },
+      { file: "profiles", title: "Profiles", text: "A shared base plus personal and work layers, switched on per Mac." },
+      { file: "apply", title: "Apply", text: "See exactly what differs on this Mac, then apply everything, a section or a single row." },
+      { file: "sync", title: "GitHub sync", text: "Save, pull and review changes with a clear diff. Your data stays in your own private repo." }
+    ];
+    var stage = document.getElementById("stage"), dots = document.getElementById("dots"), caption = document.getElementById("caption");
+    var current = 0, timer = null, paused = false;
+    slides.forEach(function (slide, i) {
+      var el = document.createElement("div");
+      el.className = "slide";
+      var img = new Image();
+      img.alt = slide.title;
+      img.src = "screens/" + slide.file + ".png";
+      img.onerror = function () { el.innerHTML = '<span class="ph">' + slide.title + '</span>'; };
+      el.appendChild(img);
+      stage.appendChild(el);
+      var dot = document.createElement("button");
+      dot.type = "button"; dot.className = "dot"; dot.setAttribute("aria-label", slide.title);
+      dot.onclick = function () { show(i, true); };
+      dots.appendChild(dot);
+    });
+    function show(i, user) {
+      current = (i + slides.length) % slides.length;
+      stage.querySelectorAll(".slide").forEach(function (el, n) { el.classList.toggle("on", n === current); });
+      dots.querySelectorAll(".dot").forEach(function (el, n) { el.classList.toggle("on", n === current); });
+      caption.innerHTML = "<h3></h3><p></p>";
+      caption.firstChild.textContent = slides[current].title;
+      caption.lastChild.textContent = slides[current].text;
+      if (user) restart();
+    }
+    function restart() {
+      clearInterval(timer);
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      timer = setInterval(function () { if (!paused) show(current + 1); }, 5000);
+    }
+    document.getElementById("prev").onclick = function () { show(current - 1, true); };
+    document.getElementById("next").onclick = function () { show(current + 1, true); };
+    var box = document.getElementById("carousel");
+    box.addEventListener("mouseenter", function () { paused = true; });
+    box.addEventListener("mouseleave", function () { paused = false; });
+    show(0); restart();
   })();
 </script>
 </body>
