@@ -94,6 +94,8 @@ final class BrewStore: ObservableObject {
     @Published var masInstalled: Set<Int> = []
     @Published var masEntries: [MasEntry] = []
     @Published var vscodeInstalled: Set<String> = []
+    /// The `code` command (or the app) exists on this Mac.
+    @Published var vscodeAvailable = false
     @Published var loading = false
     @Published var loadError: String?
     @Published var logs: [String: [String]] = [:]
@@ -143,7 +145,8 @@ final class BrewStore: ObservableObject {
         }.value
         masEntries = result.0
         masInstalled = Set(result.0.map(\.id))
-        vscodeInstalled = result.1
+        vscodeInstalled = result.1.filter { !$0.isEmpty }
+        vscodeAvailable = Shell.which("code") || FileManager.default.fileExists(atPath: "/Applications/Visual Studio Code.app")
     }
 
     func isInstalled(_ ref: PackageRef) -> Bool {
@@ -663,13 +666,14 @@ struct PackageRow: View {
 
 /// How a package got here, shown as an icon.
 enum SoftwareSource {
-    case cask, formula, appStore
+    case cask, formula, appStore, vscode
 
     var symbol: String {
         switch self {
         case .cask: return "app.fill"
         case .formula: return "terminal.fill"
         case .appStore: return "bag.fill"
+        case .vscode: return "chevron.left.forwardslash.chevron.right"
         }
     }
     var label: String {
@@ -677,6 +681,7 @@ enum SoftwareSource {
         case .cask: return "Homebrew app (cask)"
         case .formula: return "Homebrew command line tool"
         case .appStore: return "Mac App Store"
+        case .vscode: return "VS Code extension"
         }
     }
     var tint: Color {
@@ -684,6 +689,7 @@ enum SoftwareSource {
         case .cask: return .accentColor
         case .formula: return .secondary
         case .appStore: return .blue
+        case .vscode: return .blue
         }
     }
 }
@@ -716,8 +722,9 @@ struct SourceBadge: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             base
-            mark
-                .offset(x: size * 0.14, y: size * 0.14)
+            if source != .vscode {
+                mark.offset(x: size * 0.14, y: size * 0.14)
+            }
         }
         .frame(width: size, height: size)
         .padding(.trailing, size * 0.1)
@@ -736,6 +743,8 @@ struct SourceBadge: View {
         case .appStore:
             if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
             else { AppStoreLogo(size: size) }
+        case .vscode:
+            glassSymbol(source.symbol, tint: .blue, background: Color.blue.opacity(0.22))
         }
     }
 
@@ -781,7 +790,7 @@ struct InstalledView: View {
         var id: String { rawValue }
     }
     enum SourceFilter: String, CaseIterable, Identifiable {
-        case all = "Everything", apps = "Apps", tools = "Command line", appStore = "App Store"
+        case all = "Everything", apps = "Apps", tools = "Command line", appStore = "App Store", extensions = "VS Code"
         var id: String { rawValue }
         var title: String { self == .all ? "All" : rawValue }
     }
@@ -794,7 +803,10 @@ struct InstalledView: View {
             SoftwareItem(ref: .mas($0.id, $0.name), name: $0.name,
                          desc: store.masDescriptions[$0.id] ?? "Mac App Store", source: .appStore, package: nil)
         }
-        return (brew + mas).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let code = store.vscodeNames(state: state).filter { store.vscodeInstalled.contains($0.lowercased()) || store.vscodeInstalled.contains($0) }.map {
+            SoftwareItem(ref: .vscode($0), name: $0, desc: "VS Code extension", source: .vscode, package: nil)
+        }
+        return (brew + mas + code).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// Stable order: rows never jump when you add something to a profile.
@@ -807,6 +819,7 @@ struct InstalledView: View {
             case .apps: if item.source != .cask { return false }
             case .tools: if item.source != .formula { return false }
             case .appStore: if item.source != .appStore { return false }
+            case .extensions: if item.source != .vscode { return false }
             }
             let have = store.profiles(containing: item.ref, state: state)
             if let profileFilter = memory.profileFilter { return have.contains(profileFilter) }
@@ -1189,23 +1202,6 @@ struct BrewfileView: View {
             ForEach(layers + others, id: \.self) { name in
                 section(name, onThisMac: state.layers.contains(name))
             }
-            Section("Add a VS Code extension") {
-                HStack {
-                    TextField("", text: $newExtension, prompt: Text("publisher.extension-id"))
-                    Menu("Add to…") {
-                        ForEach(state.profileNames, id: \.self) { name in
-                            Button {
-                                store.add(.vscode(newExtension.trimmingCharacters(in: .whitespaces)), to: name, state: state)
-                                newExtension = ""
-                            } label: {
-                                Label(name.capitalized, systemImage: state.icon(of: name) ?? "square.stack.3d.up")
-                            }
-                        }
-                    }
-                    .menuStyle(.button).buttonStyle(.glass).fixedSize()
-                    .disabled(newExtension.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
         }
         .formStyle(.grouped)
         .navigationTitle("Profile Software")
@@ -1231,8 +1227,7 @@ struct BrewfileView: View {
                 pk.casks.map { PlanItem(ref: .cask($0.name), comment: $0.comment) }
                 + pk.brews.map { PlanItem(ref: .formula($0.name), comment: $0.comment) }
                 + pk.mas.map { PlanItem(ref: .mas($0.id, $0.name), comment: nil) }
-                + pk.vscode.map { PlanItem(ref: .vscode($0.name), comment: $0.comment) }
-            Section {
+            if !items.isEmpty { Section {
                 ForEach(items) { item in
                     row(item.ref, comment: item.comment, profile: name, onThisMac: onThisMac)
                 }
@@ -1242,7 +1237,7 @@ struct BrewfileView: View {
                     if state.icon(of: name) != nil { Text(name.capitalized) }
                     if !onThisMac { Text("not on this Mac").font(.caption).foregroundStyle(.secondary) }
                 }
-            }
+            } }
         }
     }
 
