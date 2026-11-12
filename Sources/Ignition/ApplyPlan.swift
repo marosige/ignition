@@ -49,6 +49,7 @@ struct ApplyAction: Identifiable {
     var detail: String?
     var symbol: String? = nil
     var prefID: String? = nil
+    var directory: DirectorySpec? = nil
 }
 
 extension AppState {
@@ -89,7 +90,7 @@ extension AppState {
 
         if steps.contains(.folders) {
             for d in profile.directories where !fm.fileExists(atPath: expandTilde(d.path)) {
-                out.append(ApplyAction(step: .folders, title: "Create \(d.path)", detail: d.comment))
+                out.append(ApplyAction(step: .folders, title: "Create \(d.path)", detail: d.comment, directory: d))
             }
         }
 

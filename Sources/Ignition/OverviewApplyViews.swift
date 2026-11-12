@@ -171,7 +171,7 @@ struct ApplyView: View {
                 Spacer()
                 Button { Task { await run() } } label: {
                     if running { ProgressView().controlSize(.small) }
-                    else { Label(firstRun ? "Set up this Mac" : "Apply", systemImage: "play.fill") }
+                    else { Label(firstRun ? "Set up this Mac" : "Apply all", systemImage: "play.fill") }
                 }
                 .buttonStyle(.glassProminent).controlSize(.large)
                 .disabled(running || (plan?.isEmpty ?? true) || !state.hasConfig)
@@ -190,7 +190,7 @@ struct ApplyView: View {
         if plan?.isEmpty == true {
             return state.device.lastApplied.map { "Last applied \(ago($0)). Nothing differs from your profiles." } ?? "Nothing differs from your profiles."
         }
-        return "Apply will do exactly this. Anything not listed is already the way your profiles say."
+        return "Not applied yet – apply everything, a whole section, or single rows. Revert changes the plan to match this Mac."
     }
 
     @ViewBuilder
@@ -208,7 +208,7 @@ struct ApplyView: View {
                                 if let detail = action.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
                             }
                             Spacer()
-                            if action.prefID != nil { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary) }
+                            rowButtons(action)
                         }
                         .contentShape(Rectangle())
                         .onTapGesture { if let id = action.prefID { state.reveal(id) } }
@@ -220,10 +220,61 @@ struct ApplyView: View {
                         if let ok = results[step] {
                             Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(ok ? .green : .red)
                         }
+                        Spacer()
+                        Button("Apply section") { Task { await run(only: step) } }
+                            .buttonStyle(.borderless).textCase(nil)
+                            .disabled(running || !state.hasConfig)
                     }
                 }
             }
         }
+    }
+
+    /// Per-row actions, like the commit list in a Git client: apply this one, or revert the plan to what this Mac has.
+    @ViewBuilder
+    private func rowButtons(_ action: ApplyAction) -> some View {
+        let applicable = action.prefID != nil || action.directory != nil
+        HStack(spacing: 4) {
+            if action.prefID != nil {
+                Button { revert(action) } label: { Image(systemName: "arrow.uturn.backward") }
+                    .help("Revert: change the plan to what this Mac has now")
+            }
+            if applicable {
+                Button { Task { await applyRow(action) } } label: { Image(systemName: "play.fill") }
+                    .help("Apply only this")
+            }
+            if let id = action.prefID {
+                Button { state.reveal(id) } label: { Image(systemName: "chevron.right") }
+                    .help("Open this setting in the plan")
+            }
+        }
+        .buttonStyle(.borderless)
+        .disabled(running)
+    }
+
+    private func revert(_ action: ApplyAction) {
+        guard let id = action.prefID, let def = PreferenceCatalog.byID[id],
+              let origin = state.controlOrigin(for: def) else { return }
+        if let live = state.liveValue(def) { state.set(def, to: live, in: origin.profile) }
+        else { state.remove(def, from: origin.profile) }
+        Task { await refreshPlan() }
+    }
+
+    @MainActor
+    private func applyRow(_ action: ApplyAction) async {
+        let profile = state.effective
+        running = true
+        let ok: Bool = await Task.detached(priority: .userInitiated) {
+            if let id = action.prefID, let value = profile.preferences[id] {
+                return Setup.applyPreferences([id: value], log: { _ in })
+            }
+            if let dir = action.directory { return Setup.createDirectories([dir], log: { _ in }) }
+            return false
+        }.value
+        if !ok { state.errorMessage = "“\(action.title)” could not be applied." }
+        await state.reloadLive()
+        running = false
+        plan = await state.computeApplyPlan()
     }
 
     @ViewBuilder
@@ -287,8 +338,8 @@ struct ApplyView: View {
     }
 
     @MainActor
-    private func run() async {
-        guard let planned = plan, !planned.isEmpty else { return }
+    private func run(only: ApplyStep? = nil) async {
+        guard let planned = plan?.filter({ only == nil || $0.step == only }), !planned.isEmpty else { return }
         running = true
         output = []
         results = [:]
@@ -314,7 +365,7 @@ struct ApplyView: View {
             output.append(ok ? "✓ \(step.title) done\n" : "✗ \(step.title) had problems\n")
         }
         await state.reloadLive()
-        if results.values.contains(true) { state.markApplied() }
+        if only == nil, results.values.contains(true) { state.markApplied() }
         running = false
         plan = await state.computeApplyPlan()
     }
