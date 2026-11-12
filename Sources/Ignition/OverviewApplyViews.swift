@@ -6,6 +6,7 @@ import IgnitionCore
 
 struct OverviewView: View {
     @EnvironmentObject var state: AppState
+    @EnvironmentObject var store: BrewStore
 
     var body: some View {
         ScrollView {
@@ -21,8 +22,6 @@ struct OverviewView: View {
                     }
                 }
 
-                UpdateRow()
-
                 if !state.connected {
                     card("1  Connect your private config repo", "Paste the repository and a fine-grained access token (Contents: read & write). Your whole setup lives in a folder of that repo (default `ignition/`).", "icloud.and.arrow.down", goTo: .sync)
                 } else if !state.hasConfig {
@@ -34,16 +33,10 @@ struct OverviewView: View {
                         }
                     }
                 } else {
-                    card("This Mac is “\(state.device.deviceName)”",
-                         "Active profiles: " + state.layers.map(\.capitalized).joined(separator: " → ") + ". Change settings anywhere in the sidebar, then use Save to GitHub; on your other Macs pull and Apply.",
-                         "laptopcomputer", goTo: .sync)
-                    if state.device.lastApplied == nil {
-                        card("Set up this Mac", "Nothing has been applied to this Mac yet. Apply installs your packages, links your dotfiles and sets everything in the plan.", "play.circle", goTo: .apply)
-                    } else if !state.pending.isEmpty {
-                        card("\(state.pending.count) setting\(state.pending.count == 1 ? "" : "s") to apply", "This Mac differs from the plan. Review and apply the changes.", "exclamationmark.circle", goTo: .apply)
-                    }
-                    summary
+                    statusList
                 }
+
+                UpdateRow()
             }
             .padding(28)
             .frame(maxWidth: 720, alignment: .leading)
@@ -51,27 +44,52 @@ struct OverviewView: View {
         .navigationTitle("Overview")
     }
 
-    private var summary: some View {
-        let e = state.effective
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-            stat("\(e.preferences.count)", "saved settings", "slider.horizontal.3")
-            stat("\((e.dock ?? []).filter { $0.kind == .app }.count)", "apps in Dock", "dock.rectangle")
-            stat("\(e.packages.casks.count + e.packages.brews.count + e.packages.mas.count)", "packages", "shippingbox")
-            stat("\(Dotfiles.scan(profiles: state.layers, copyFiles: e.copyFiles).count)", "dotfiles", "doc.text")
-            stat("\(e.directories.count)", "folders", "folder")
-            stat("\(e.startup.apps.count)", "login apps", "power")
+    /// What needs attention on this Mac, most important first. Each row opens the place to deal with it.
+    private var statusList: some View {
+        let sync = state.syncKind
+        let applyCount = state.planCheck?.count ?? state.pending.count
+        let needsApply = state.needsApply
+        let updates = store.updates.count
+        let unplanned = state.unplannedCount(store: store)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("\(state.device.deviceName) · " + state.layers.map(\.capitalized).joined(separator: " → "))
+                .font(.subheadline).foregroundStyle(.secondary)
+            statusRow(symbol: needsApply ? "play.circle.fill" : "checkmark.circle.fill",
+                      color: needsApply ? .orange : .green,
+                      title: state.device.lastApplied == nil ? "Set up this Mac"
+                          : (needsApply ? (applyCount > 0 ? "\(applyCount) change\(applyCount == 1 ? "" : "s") to apply" : "Changes to apply") : "This Mac matches your profiles"),
+                      detail: needsApply ? "Review and apply what differs on this Mac." : (state.device.lastApplied.map { "Last applied \(ago($0))" } ?? ""),
+                      goTo: .apply)
+            statusRow(symbol: sync.symbol, color: sync.color, title: sync.summary,
+                      detail: "", goTo: .sync)
+            if updates > 0 {
+                statusRow(symbol: "arrow.down.circle.fill", color: .orange,
+                          title: "\(updates) app update\(updates == 1 ? "" : "s") available", detail: "Homebrew and App Store apps.", goTo: .brewInstalled)
+            }
+            if unplanned > 0 {
+                statusRow(symbol: "square.stack.3d.up", color: .secondary,
+                          title: "\(unplanned) installed here, not in any profile", detail: "Add them to a profile to get them on your other Macs.", goTo: .brewInstalled)
+            }
         }
     }
 
-    private func stat(_ value: String, _ label: String, _ icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: icon).foregroundStyle(.secondary)
-            Text(value).font(.title.bold())
-            Text(label).font(.caption).foregroundStyle(.secondary)
+    private func statusRow(symbol: String, color: Color, title: String, detail: String, goTo: Destination) -> some View {
+        Button { state.navigate(to: goTo) } label: {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).font(.title2).foregroundStyle(color).frame(width: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline)
+                    if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+            .contentShape(.rect(cornerRadius: 16))
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .buttonStyle(.plain)
     }
 
     private func card(_ title: String, _ text: String, _ icon: String, goTo: Destination? = nil) -> some View {
