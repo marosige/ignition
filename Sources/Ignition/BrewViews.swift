@@ -376,8 +376,9 @@ final class BrewStore: ObservableObject {
     /// Uninstalls anything Ignition manages from this Mac; `removeFrom` profiles forget it too.
     func uninstall(_ ref: PackageRef, removeFrom: [String], state: AppState) async {
         // An app from the web: look up where it is now (on the main actor), then move it to the Trash.
-        var manualPath: String?
-        if case .manual(let name) = ref { manualPath = AppIconIndex.path(for: [name]) }
+        let manualPath: String? = {
+            if case .manual(let name) = ref { return AppIconIndex.path(for: [name]) } else { return nil }
+        }()
         let result = await Task.detached { () -> ShellResult in
             switch ref {
             case .cask(let t): return Brew.uninstall(BrewPackage(kind: .cask, token: t)) { _ in }
