@@ -85,8 +85,9 @@ struct PreferencesView: View {
 
     private var filterBar: some View {
         HStack(spacing: 10) {
+            // Picking a profile means "in a profile", so the switch shows that.
             Picker("Plan", selection: Binding(
-                get: { filter },
+                get: { profileFilter != nil ? .planned : filter },
                 set: { filter = $0; profileFilter = nil })) {
                 ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -98,7 +99,7 @@ struct PreferencesView: View {
                 }
                 Divider()
                 ForEach(state.profileNames, id: \.self) { name in
-                    Button { profileFilter = name } label: {
+                    Button { profileFilter = name; filter = .planned } label: {
                         if profileFilter == name { Label(name.capitalized, systemImage: "checkmark") } else { Text(name.capitalized) }
                     }
                 }

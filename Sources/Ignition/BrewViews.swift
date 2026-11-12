@@ -899,8 +899,9 @@ struct InstalledView: View {
     /// source (Homebrew, App Store…) are narrower filters next to it.
     private var filterBar: some View {
         HStack(spacing: 10) {
+            // Picking a profile means "in a profile", so the switch shows that.
             Picker("Plan", selection: Binding(
-                get: { memory.planFilter },
+                get: { memory.profileFilter != nil ? .planned : memory.planFilter },
                 set: { memory.planFilter = $0; memory.profileFilter = nil })) {
                 ForEach(PlanFilter.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -910,7 +911,7 @@ struct InstalledView: View {
                 choice("Any profile", checked: memory.profileFilter == nil) { memory.profileFilter = nil }
                 Divider()
                 ForEach(state.profileNames, id: \.self) { name in
-                    choice(name.capitalized, checked: memory.profileFilter == name) { memory.profileFilter = name }
+                    choice(name.capitalized, checked: memory.profileFilter == name) { memory.profileFilter = name; memory.planFilter = .planned }
                 }
             } label: {
                 Label(memory.profileFilter?.capitalized ?? "Profile", systemImage: "square.stack.3d.up")
