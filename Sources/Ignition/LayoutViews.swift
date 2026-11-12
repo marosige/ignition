@@ -342,10 +342,20 @@ struct LoginAppsView: View {
                             }
                             Spacer()
                             if !inProfile {
-                                Button("Add to \(state.device.editingProfile.capitalized)") {
-                                    update { if !$0.startup.apps.contains(name) { $0.startup.apps.append(name) } }
+                                Menu {
+                                    ForEach(state.profileNames, id: \.self) { target in
+                                        Button {
+                                            addToProfile(name, target)
+                                        } label: {
+                                            Label(state.layers.contains(target) ? target.capitalized : "\(target.capitalized) (not on this Mac)",
+                                                  systemImage: state.icon(of: target) ?? "square.stack.3d.up")
+                                        }
+                                    }
+                                } label: {
+                                    Label("Add", systemImage: "plus")
                                 }
-                                .buttonStyle(.glass).controlSize(.small)
+                                .menuStyle(.button).buttonStyle(.glass).controlSize(.small)
+                                .fixedSize()
                             }
                             Button {
                                 Task {
@@ -390,6 +400,13 @@ struct LoginAppsView: View {
         .sheet(isPresented: $showPicker) {
             AppPickerSheet { app in update { if !$0.startup.apps.contains(app.name) { $0.startup.apps.append(app.name) } } }
         }
+    }
+
+    private func addToProfile(_ name: String, _ target: String) {
+        guard var destination = state.profiles[target] else { return }
+        if !destination.startup.apps.contains(name) { destination.startup.apps.append(name) }
+        state.profiles[target] = destination
+        state.persist(target)
     }
 
     private func loadSystemItems() async {
