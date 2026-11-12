@@ -289,12 +289,17 @@ public enum Mas {
 
     @discardableResult
     public static func upgrade(_ id: Int?, log: @escaping (String) -> Void) -> ShellResult {
-        Shell.run("mas", ["upgrade"] + (id.map { [String($0)] } ?? []), onLine: log)
+        // mas asks for administrator rights through sudo and has no terminal here: give it the askpass helper.
+        Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
+            Shell.run("mas", ["upgrade"] + (id.map { [String($0)] } ?? []), env: env, onLine: log)
+        }
     }
 
     @discardableResult
     public static func install(_ id: Int, log: @escaping (String) -> Void) -> ShellResult {
-        Shell.run("mas", ["install", String(id)], onLine: log)
+        Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
+            Shell.run("mas", ["install", String(id)], env: env, onLine: log)
+        }
     }
 
     /// `mas uninstall` needs administrator rights.
