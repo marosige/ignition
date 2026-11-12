@@ -106,7 +106,7 @@ extension AppState {
             entries("app", "app.fill", \.casks)
             entries("command line tool", "terminal.fill", \.brews)
             entries("VS Code extension", "chevron.left.forwardslash.chevron.right", \.vscode)
-            entries("app from the web", "globe", \.manual)
+            entries("app from other sources", "globe", \.manual)
             for tool in ExtensionTool.all where tool.id != "vscode" {
                 let o = old.packages.extensions[tool.id] ?? [], n = new.packages.extensions[tool.id] ?? []
                 let toolID = tool.id

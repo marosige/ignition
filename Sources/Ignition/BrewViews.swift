@@ -769,7 +769,7 @@ enum SoftwareSource {
         case .formula: return "Homebrew command line tool"
         case .appStore: return "Mac App Store"
         case .vscode: return "VS Code extension"
-        case .other: return "Installed from the web"
+        case .other: return "Installed from other sources"
         }
     }
     var tint: Color {
@@ -898,7 +898,7 @@ struct InstalledView: View {
         }
         let other = store.otherApps.map { app in
             SoftwareItem(ref: .manual(app.name), name: app.name,
-                         desc: store.otherMatches[app.name].map { "Installed from the web · Homebrew has it as “\($0.token)”" } ?? "Installed from the web",
+                         desc: store.otherMatches[app.name].map { "Installed from other sources · Homebrew has it as “\($0.token)”" } ?? "Installed from other sources",
                          source: .other, package: nil)
         }
         return (brew + mas + other).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
