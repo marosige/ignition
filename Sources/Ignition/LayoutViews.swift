@@ -62,25 +62,6 @@ struct AppPickerSheet: View {
     }
 }
 
-// MARK: - Drag to reorder
-
-/// `onMove` does nothing inside a macOS `Form`, so rows reorder through drag & drop instead:
-/// dropping a row onto another puts it at that row's position.
-extension View {
-    func reorderable<Item: Identifiable>(_ item: Item, in list: [Item],
-                                         move: @escaping (IndexSet, Int) -> Void) -> some View where Item.ID == UUID {
-        self
-            .draggable(item.id.uuidString)
-            .dropDestination(for: String.self) { dropped, _ in
-                guard let raw = dropped.first, let id = UUID(uuidString: raw),
-                      let from = list.firstIndex(where: { $0.id == id }),
-                      let to = list.firstIndex(where: { $0.id == item.id }), from != to else { return false }
-                move(IndexSet(integer: from), to > from ? to + 1 : to)
-                return true
-            }
-    }
-}
-
 // MARK: - Dock
 
 struct DockEditorView: View {
@@ -92,7 +73,7 @@ struct DockEditorView: View {
     private var items: [DockItem] { state.editing.dock ?? [] }
 
     var body: some View {
-        Form {
+        List {
             Section { ProfileTargetPicker() }
             Section {
                 fixedRow(name: "Finder", note: "always first") {
@@ -128,9 +109,8 @@ struct DockEditorView: View {
                         .buttonStyle(.borderless)
                         .help("Remove from the Dock layout")
                     }
-                    .contentShape(Rectangle())
-                    .reorderable(item, in: items) { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
                 }
+                .onMove { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
                 .onDelete { offsets in update { $0.remove(atOffsets: offsets) } }
                 fixedRow(name: "Trash", note: "always last") {
                     Image(systemName: "trash.fill").font(.title3).foregroundStyle(.secondary).frame(width: 28, height: 28)
@@ -141,7 +121,7 @@ struct DockEditorView: View {
                 Text("Drag to reorder. Layout is stored in the “\(state.device.editingProfile.capitalized)” profile; a profile without a Dock layout leaves the Dock of lower layers untouched.")
             }
         }
-        .formStyle(.grouped)
+        .listStyle(.inset)
         .navigationTitle("Dock Layout")
         .toolbar {
             ToolbarItem(placement: .secondaryAction) {
@@ -329,7 +309,7 @@ struct FinderSidebarView: View {
     private var items: [SidebarItem] { state.editing.finderSidebar ?? [] }
 
     var body: some View {
-        Form {
+        List {
             Section { ProfileTargetPicker() }
             Section {
                 ForEach(items) { item in
@@ -344,9 +324,8 @@ struct FinderSidebarView: View {
                         .buttonStyle(.borderless)
                         .help("Remove from the sidebar")
                     }
-                    .contentShape(Rectangle())
-                    .reorderable(item, in: items) { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
                 }
+                .onMove { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
                 .onDelete { offsets in update { $0.remove(atOffsets: offsets) } }
                 if items.isEmpty {
                     Text("No favorites in this profile yet.").foregroundStyle(.secondary)
@@ -355,7 +334,7 @@ struct FinderSidebarView: View {
                 Text("Favorites shown in the Finder sidebar. Requires the mysides tool, which Ignition installs with your packages.")
             }
         }
-        .formStyle(.grouped)
+        .listStyle(.inset)
         .navigationTitle("Finder Sidebar")
         .toolbar {
             ToolbarItem(placement: .secondaryAction) {
