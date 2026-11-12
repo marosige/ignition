@@ -9,12 +9,12 @@ struct DotfilesView: View {
     @State private var message: String?
 
     var body: some View {
-        Form {
-            Section { ProfileTargetPicker() }
+        List {
+            ProfileTargetPicker().profilePickerRow()
             Section {
                 if entries.isEmpty {
-                    Text("No dotfiles tracked yet. Add one from the suggestions below or pick any file in your home folder.")
-                        .foregroundStyle(.secondary)
+                    EmptyRow(symbol: "doc.text", title: "No dotfiles tracked in this profile yet",
+                             hint: "Pick one from the suggestions below, or track any file in your home folder.")
                 }
                 ForEach(entries) { entry in
                     HStack(spacing: 10) {
@@ -46,16 +46,18 @@ struct DotfilesView: View {
                         } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless).help("Stop tracking")
                     }
+                    .cardRow()
                 }
             } header: {
-                Text("Tracked files")
+                Text("Tracked files").listTitle()
             } footer: {
                 Text("Files live in the config repo and are symlinked into your home folder, so editing ~/.zshrc edits the repo. Some apps ignore symlinks (keyboard layouts, for example) – set those to Copy. Don’t track secrets – the repo is only as private as your GitHub account.")
+                    .listCaption()
             }
             if !suggestions.isEmpty {
-                Section("Found on this Mac") {
+                Section {
                     ForEach(suggestions, id: \.self) { rel in
-                        HStack {
+                        HStack(spacing: 10) {
                             Text("~/" + rel).font(.body.monospaced())
                             Spacer()
                             Button { NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory() + "/" + rel)) } label: {
@@ -68,12 +70,15 @@ struct DotfilesView: View {
                             .buttonStyle(.borderless).help("Show in Finder")
                             Button("Track") { track(URL(fileURLWithPath: NSHomeDirectory() + "/" + rel)) }.buttonStyle(.glass)
                         }
+                        .cardRow()
                     }
+                } header: {
+                    Text("Found on this Mac").listTitle()
                 }
             }
-            if let message { Section { Text(message).foregroundStyle(.secondary) } }
+            if let message { Section { Text(message).foregroundStyle(.secondary).cardRow() } }
         }
-        .formStyle(.grouped)
+        .cardList()
         .navigationTitle("Dotfiles")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
