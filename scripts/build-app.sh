@@ -36,7 +36,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>Ignition</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${IGNITION_VERSION:-1.0.0}</string>
+  <key>CFBundleShortVersionString</key><string>${IGNITION_VERSION:-dev}</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>IgnitionSiteURL</key><string>${IGNITION_SITE_URL:-https://ignition.marosi.me}</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>

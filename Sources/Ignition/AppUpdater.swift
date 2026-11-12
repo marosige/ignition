@@ -24,7 +24,9 @@ final class AppUpdater: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return URL(string: configured.isEmpty ? Self.defaultSite : configured)
     }
-    var canUpdate: Bool { siteURL != nil }
+    /// Built from source (no release version): it is newer than any release, so updates are off.
+    var isDevelopmentBuild: Bool { currentVersion == "dev" }
+    var canUpdate: Bool { siteURL != nil && !isDevelopmentBuild }
 
     /// "v1.2.3" and "1.2.3" compare as numbers, so 1.10 is newer than 1.9.
     private func isNewer(_ remote: String, than local: String) -> Bool {
@@ -38,6 +40,7 @@ final class AppUpdater: ObservableObject {
     }
 
     func check() async {
+        if isDevelopmentBuild { status = .idle; return }
         guard let site = siteURL else { status = .failed("This build does not know where to look for updates."); return }
         if status == .downloading || status == .installing { return }
         status = .checking
@@ -144,7 +147,9 @@ struct UpdateRow: View {
     }
     private var message: String {
         switch updater.status {
-        case .idle: return updater.canUpdate ? "Not checked yet" : "Updates are not set up in this build"
+        case .idle:
+            if updater.isDevelopmentBuild { return "Development build, built from source. Updates are off." }
+            return updater.canUpdate ? "Not checked yet" : "Updates are not set up in this build"
         case .checking: return "Checking for updates…"
         case .upToDate: return "You have the latest version"
         case .available(let v): return "Version \(v) is available"
