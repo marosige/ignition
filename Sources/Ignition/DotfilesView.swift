@@ -83,10 +83,14 @@ struct DotfilesView: View {
             }
         } }
         .onAppear(perform: reload)
+        .onChange(of: state.device.editingProfile) { _, _ in reload() }
     }
 
     private func reload() {
-        entries = Dotfiles.scan(profiles: state.viewLayers, copyFiles: state.viewEffective.copyFiles)
+        // The profile chosen at the top and the ones it builds on, not everything active on this Mac.
+        let layers = state.resolve([state.device.editingProfile])
+        let copyFiles = Profile.merged(layers.compactMap { state.profiles[$0] }).copyFiles
+        entries = Dotfiles.scan(profiles: layers, copyFiles: copyFiles)
         suggestions = Dotfiles.suggestions(tracked: Set(entries.map(\.relativePath)))
     }
 
