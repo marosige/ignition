@@ -1205,7 +1205,7 @@ struct PlanItem: Identifiable {
     var id: PackageRef { ref }
 }
 
-/// What each profile wants, and how this Mac compares. Replaces comparing Brewfiles by hand.
+/// What each profile wants, and how this Mac compares.
 struct BrewfileView: View {
     @EnvironmentObject var store: BrewStore
     @EnvironmentObject var state: AppState
@@ -1227,18 +1227,6 @@ struct BrewfileView: View {
                 Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .labelStyle(.titleAndIcon)
                     .help("Check again what is installed on this Mac")
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    let panel = NSSavePanel()
-                    panel.nameFieldStringValue = "Brewfile"
-                    if panel.runModal() == .OK, let url = panel.url {
-                        try? Brew.brewfile(for: state.effective.packages).write(to: url, atomically: true, encoding: .utf8)
-                    }
-                } label: { Label("Export", systemImage: "square.and.arrow.up") }
-                .labelStyle(.titleAndIcon)
-                .help("Save the software of the profiles on this Mac as a Brewfile")
             }
         } }
     }
