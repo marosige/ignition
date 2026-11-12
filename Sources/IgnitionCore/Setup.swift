@@ -107,6 +107,32 @@ public enum Setup {
         }.filter { !$0.isEmpty }
     }
 
+    /// Finder sidebar favorites with their folders (nil when mysides is not installed).
+    public static func currentSidebar() -> [SidebarItem]? {
+        guard Shell.which("mysides") else { return nil }
+        return Shell.run("mysides", ["list"]).out.components(separatedBy: "\n").compactMap { line in
+            let parts = line.components(separatedBy: " -> ")
+            guard parts.count == 2, let url = URL(string: parts[1].trimmingCharacters(in: .whitespaces)), url.isFileURL else { return nil }
+            let name = parts[0].trimmingCharacters(in: .whitespaces)
+            return name.isEmpty ? nil : SidebarItem(name: name, path: collapseTilde(url.path))
+        }
+    }
+
+    // MARK: System login items (System Settings > General > Login Items)
+
+    /// Apps macOS opens at login, as set in System Settings (may ask for permission to control System Events).
+    public static func systemLoginItems() -> [String] {
+        let r = Shell.run("osascript", ["-e", "tell application \"System Events\" to get the name of every login item"])
+        guard r.ok else { return [] }
+        return r.out.components(separatedBy: ", ").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    @discardableResult
+    public static func removeSystemLoginItem(_ name: String) -> Bool {
+        let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        return Shell.run("osascript", ["-e", "tell application \"System Events\" to delete (every login item whose name is \"\(escaped)\")"]).ok
+    }
+
     public static func applyStartup(_ startup: Startup, log: Log) -> Bool {
         let fm = FileManager.default
         let dir = URL(fileURLWithPath: expandTilde("~/.ignition"), isDirectory: true)

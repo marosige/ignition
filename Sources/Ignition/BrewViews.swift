@@ -503,6 +503,7 @@ struct BrewDiscoverView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var memory: DiscoverMemory
     @FocusState private var centerFocused: Bool
+    @State private var centerText = ""
     @FocusState private var toolbarFocused: Bool
 
     enum KindFilter: String, CaseIterable, Identifiable {
@@ -578,23 +579,6 @@ struct BrewDiscoverView: View {
         .searchable(text: $memory.query, placement: .toolbar, prompt: "Search apps and tools")
         .searchFocused($toolbarFocused)
         .onSubmit(of: .search) { searchStore() }
-        .onChange(of: memory.query) { old, new in
-            // Typing in the middle of the start screen: carry on in the toolbar search field,
-            // with the cursor after what was typed.
-            guard old.isEmpty, !new.isEmpty, centerFocused else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                toolbarFocused = true
-                // The field selects everything when it gets focus, and does so a moment later than
-                // we can tell. Put the cursor at the end a few times so the next key adds, not replaces.
-                for delay in [0.05, 0.15, 0.3] {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView,
-                              editor.selectedRange().length > 0 else { return }
-                        editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
-                    }
-                }
-            }
-        }
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
                 Picker("Source", selection: $memory.kind) { ForEach(KindFilter.allCases) { Text($0.rawValue).tag($0) } }
@@ -616,11 +600,17 @@ struct BrewDiscoverView: View {
             Text("Search Homebrew and the App Store").font(.title2.weight(.semibold))
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("", text: $memory.query, prompt: Text("Search apps and tools"))
+                // The big field only searches when you press return, so typing never jumps elsewhere.
+                TextField("", text: $centerText, prompt: Text("Search apps and tools"))
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($centerFocused)
-                    .onSubmit { searchStore() }
+                    .onSubmit {
+                        let text = centerText.trimmingCharacters(in: .whitespaces)
+                        guard !text.isEmpty else { return }
+                        memory.query = text
+                        searchStore()
+                    }
             }
             .padding(.horizontal, 16).padding(.vertical, 11)
             .frame(maxWidth: 440)
@@ -630,7 +620,7 @@ struct BrewDiscoverView: View {
         }
         .padding(.horizontal, 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { centerFocused = true }
+        .onAppear { centerText = ""; centerFocused = true }
     }
 
     private func searchStore() {
@@ -793,6 +783,7 @@ struct InstalledView: View {
     enum SourceFilter: String, CaseIterable, Identifiable {
         case all = "Everything", apps = "Apps", tools = "Command line", appStore = "App Store"
         var id: String { rawValue }
+        var title: String { self == .all ? "All" : rawValue }
     }
 
     private var items: [SoftwareItem] {
@@ -858,28 +849,69 @@ struct InstalledView: View {
         }
     }
 
+    private var filtersActive: Bool {
+        memory.sourceFilter != .all || memory.planFilter != .all || memory.profileFilter != nil || memory.updatesOnly
+    }
+
+    /// One short label for the profile choice: it merges "in / not in a profile" and a specific profile.
+    private var profileChoiceTitle: String {
+        if let name = memory.profileFilter { return name.capitalized }
+        switch memory.planFilter {
+        case .all: return "Any profile"
+        case .planned: return "In a profile"
+        case .open: return "Not in a profile"
+        }
+    }
+
     private var filterBar: some View {
         HStack(spacing: 10) {
-            Picker("", selection: $memory.planFilter) {
-                ForEach(PlanFilter.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 320)
-            .disabled(memory.profileFilter != nil)
-            Picker("Profile", selection: $memory.profileFilter) {
-                Text("Any profile").tag(String?.none)
-                ForEach(state.profileNames, id: \.self) { Text($0.capitalized).tag(String?.some($0)) }
-            }
-            .fixedSize()
             Picker("Source", selection: $memory.sourceFilter) {
-                ForEach(SourceFilter.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(SourceFilter.allCases) { Text($0.title).tag($0) }
             }
-            .fixedSize()
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+
+            Menu {
+                choice("Any profile", checked: memory.planFilter == .all && memory.profileFilter == nil) {
+                    memory.planFilter = .all; memory.profileFilter = nil
+                }
+                choice("In a profile", checked: memory.planFilter == .planned && memory.profileFilter == nil) {
+                    memory.planFilter = .planned; memory.profileFilter = nil
+                }
+                choice("Not in a profile", checked: memory.planFilter == .open && memory.profileFilter == nil) {
+                    memory.planFilter = .open; memory.profileFilter = nil
+                }
+                Divider()
+                ForEach(state.profileNames, id: \.self) { name in
+                    choice(name.capitalized, checked: memory.profileFilter == name) {
+                        memory.planFilter = .all; memory.profileFilter = name
+                    }
+                }
+            } label: {
+                let active = memory.planFilter != .all || memory.profileFilter != nil
+                Label(profileChoiceTitle, systemImage: "square.stack.3d.up")
+                    .foregroundStyle(active ? Color.accentColor : Color.primary)
+            }
+            .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
+
+            if filtersActive {
+                Button("Clear") {
+                    memory.sourceFilter = .all; memory.planFilter = .all
+                    memory.profileFilter = nil; memory.updatesOnly = false
+                }
+                .buttonStyle(.link)
+            }
             Spacer()
             Text("\(filtered.count) of \(items.count)").font(.caption).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 10)
         .background(.bar)
+    }
+
+    private func choice(_ title: String, checked: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if checked { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
     }
 
     /// A small app manager: what can be updated, and one button for all of it.

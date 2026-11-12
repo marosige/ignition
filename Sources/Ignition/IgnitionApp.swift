@@ -183,10 +183,12 @@ struct SidebarView: View {
                         .tag(Destination.pref(c))
                 }
             }
-            Section("Layout") {
+            Section("Desktop") {
                 Label("Dock Layout", systemImage: "dock.rectangle").tag(Destination.dock)
+                Label("Finder Favorites", systemImage: "sidebar.left").tag(Destination.finderSidebar)
                 Label("Login Apps", systemImage: "power").tag(Destination.loginApps)
-                Label("Finder Sidebar", systemImage: "sidebar.left").tag(Destination.finderSidebar)
+            }
+            Section("Files") {
                 Label("Folder Structure", systemImage: "folder.badge.plus").tag(Destination.directories)
                 Label("Dotfiles", systemImage: "doc.text").tag(Destination.dotfiles)
             }

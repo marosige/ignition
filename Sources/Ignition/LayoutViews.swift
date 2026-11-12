@@ -62,6 +62,55 @@ struct AppPickerSheet: View {
     }
 }
 
+// MARK: - Shared list look
+
+extension View {
+    /// A rounded card row for the Dock and Finder lists: roomy, no separator lines.
+    func cardRow() -> some View {
+        self
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
+            .listRowSeparator(.hidden)
+            .listRowBackground(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.primary.opacity(0.06))
+                    .padding(.vertical, 1)
+            )
+    }
+
+    /// The list container: no system separators, side padding like the Form screens.
+    func cardList() -> some View {
+        self
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .safeAreaPadding(.horizontal, 24)
+            .safeAreaPadding(.vertical, 10)
+    }
+}
+
+/// Copies one layout part from another profile that has it.
+struct CopyFromProfileMenu: View {
+    @EnvironmentObject var state: AppState
+    /// Profiles that have something to copy, with a short description.
+    let sources: [(name: String, summary: String)]
+    let onCopy: (String) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(sources, id: \.name) { source in
+                Button { onCopy(source.name) } label: {
+                    Label("\(source.name.capitalized) · \(source.summary)", systemImage: state.icon(of: source.name) ?? "square.stack.3d.up")
+                }
+            }
+        } label: { Label("Copy from Profile", systemImage: "doc.on.doc") }
+        .labelStyle(.titleAndIcon)
+        .menuIndicator(.hidden)
+        .disabled(sources.isEmpty)
+        .help(sources.isEmpty ? "No other profile has this yet" : "Replace this with what another profile has")
+    }
+}
+
 // MARK: - Dock
 
 struct DockEditorView: View {
@@ -74,7 +123,8 @@ struct DockEditorView: View {
 
     var body: some View {
         List {
-            Section { ProfileTargetPicker() }
+            ProfileTargetPicker()
+                .listRowSeparator(.hidden).listRowBackground(Color.clear)
             Section {
                 fixedRow(name: "Finder", note: "always first") {
                     AppIcon(path: "/System/Library/CoreServices/Finder.app")
@@ -84,21 +134,21 @@ struct DockEditorView: View {
                         Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
                         switch item.kind {
                         case .spacer:
-                            Image(systemName: "rectangle.split.2x1").frame(width: 28)
+                            Image(systemName: "rectangle.split.2x1").frame(width: 32)
                             Text("Small spacer").foregroundStyle(.secondary)
                         case .largeSpacer:
-                            Image(systemName: "rectangle.split.3x1").frame(width: 28)
+                            Image(systemName: "rectangle.split.3x1").frame(width: 32)
                             Text("Large spacer").foregroundStyle(.secondary)
                         case .app:
-                            AppIcon(path: item.path ?? "")
-                            VStack(alignment: .leading) {
+                            AppIcon(path: item.path ?? "", size: 32)
+                            VStack(alignment: .leading, spacing: 1) {
                                 Text(item.title)
                                 if !FileManager.default.fileExists(atPath: item.path ?? "") {
                                     Text("Not installed on this Mac").font(.caption).foregroundStyle(.orange)
                                 }
                             }
                         case .folder:
-                            Image(systemName: "folder.fill").foregroundStyle(.blue).frame(width: 28)
+                            Image(systemName: "folder.fill").font(.title3).foregroundStyle(.blue).frame(width: 32)
                             Text(item.title)
                             folderOptions(item)
                         }
@@ -109,21 +159,25 @@ struct DockEditorView: View {
                         .buttonStyle(.borderless)
                         .help("Remove from the Dock layout")
                     }
+                    .cardRow()
+                    .contextMenu {
+                        Button("Move Up") { move(item, by: -1) }.disabled(items.first?.id == item.id)
+                        Button("Move Down") { move(item, by: 1) }.disabled(items.last?.id == item.id)
+                    }
                 }
                 .onMove { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
                 .onDelete { offsets in update { $0.remove(atOffsets: offsets) } }
                 fixedRow(name: "Trash", note: "always last") {
-                    Image(systemName: "trash.fill").font(.title3).foregroundStyle(.secondary).frame(width: 28, height: 28)
+                    Image(systemName: "trash.fill").font(.title3).foregroundStyle(.secondary).frame(width: 32, height: 32)
                 }
             } header: {
-                Text("Pinned items, left to right")
+                Text("Pinned items, left to right").padding(.top, 6)
             } footer: {
                 Text("Drag to reorder. Layout is stored in the “\(state.device.editingProfile.capitalized)” profile; a profile without a Dock layout leaves the Dock of lower layers untouched.")
+                    .padding(.top, 6)
             }
         }
-        .listStyle(.inset)
-        .contentMargins(.horizontal, 20, for: .scrollContent)
-        .contentMargins(.vertical, 12, for: .scrollContent)
+        .cardList()
         .navigationTitle("Dock Layout")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -145,6 +199,14 @@ struct DockEditorView: View {
                 }
                 .labelStyle(.titleAndIcon)
                 .help("Replace this layout with the Dock as it is on this Mac right now")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                CopyFromProfileMenu(sources: state.profileNames
+                    .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.dock ?? []).isEmpty }
+                    .map { (name: $0, summary: "\(state.profiles[$0]?.dock?.count ?? 0) items") }) { name in
+                        let copied = (state.profiles[name]?.dock ?? []).map { item -> DockItem in var c = item; c.id = UUID(); return c }
+                        update { $0 = copied }
+                    }
             }
         } }
         .confirmationDialog("Replace this layout with your current Dock?", isPresented: $confirmImport, titleVisibility: .visible) {
@@ -204,6 +266,14 @@ struct DockEditorView: View {
         }
         .opacity(0.65)
         .deleteDisabled(true)
+        .cardRow()
+    }
+
+    private func move(_ item: DockItem, by delta: Int) {
+        update { list in
+            guard let i = list.firstIndex(where: { $0.id == item.id }), list.indices.contains(i + delta) else { return }
+            list.swapAt(i, i + delta)
+        }
     }
 
     private func update(_ change: (inout [DockItem]) -> Void) {
@@ -229,6 +299,8 @@ struct DockEditorView: View {
 struct LoginAppsView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
+    /// Apps System Settings opens at login (nil: not read yet).
+    @State private var systemItems: [String]?
 
     var body: some View {
         Form {
@@ -249,6 +321,53 @@ struct LoginAppsView: View {
                 Button("Add App…") { showPicker = true }
             } header: { Text("Open at login") }
             Section {
+                if let items = systemItems {
+                    let planned = Set(state.effective.startup.apps.map { $0.lowercased() })
+                    ForEach(items, id: \.self) { name in
+                        let inProfile = planned.contains(name.lowercased())
+                        HStack(spacing: 12) {
+                            if let path = AppIconIndex.path(for: [name]) { AppIcon(path: path) }
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(name)
+                                Text(inProfile ? "Also in a profile" : "Not in a profile")
+                                    .font(.caption).foregroundStyle(inProfile ? Color.green : Color.orange)
+                            }
+                            Spacer()
+                            if !inProfile {
+                                Button("Add to \(state.device.editingProfile.capitalized)") {
+                                    update { if !$0.startup.apps.contains(name) { $0.startup.apps.append(name) } }
+                                }
+                                .buttonStyle(.glass).controlSize(.small)
+                            }
+                            Button {
+                                Task {
+                                    _ = await Task.detached { Setup.removeSystemLoginItem(name) }.value
+                                    await loadSystemItems()
+                                }
+                            } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.borderless)
+                            .help("Remove from the Login Items in System Settings")
+                        }
+                    }
+                    if items.isEmpty {
+                        Text("No login items are set in System Settings.").foregroundStyle(.secondary)
+                    }
+                } else {
+                    HStack { ProgressView().controlSize(.small); Text("Reading System Settings…").foregroundStyle(.secondary) }
+                }
+            } header: {
+                Text("Set on this Mac in System Settings")
+            } footer: {
+                HStack {
+                    Text("These open at login through macOS itself. Add them to a profile to get them on your other Macs.")
+                    Spacer()
+                    Button("Open Login Items Settings") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") { NSWorkspace.shared.open(url) }
+                    }
+                    .buttonStyle(.link)
+                }
+            }
+            Section {
                 Toggle("Close Finder windows after login", isOn: Binding(
                     get: { state.editing.startup.closeFinderWindows },
                     set: { v in update { $0.startup.closeFinderWindows = v } }))
@@ -259,9 +378,14 @@ struct LoginAppsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Login Apps")
+        .task { await loadSystemItems() }
         .sheet(isPresented: $showPicker) {
             AppPickerSheet { app in update { if !$0.startup.apps.contains(app.name) { $0.startup.apps.append(app.name) } } }
         }
+    }
+
+    private func loadSystemItems() async {
+        systemItems = await Task.detached { Setup.systemLoginItems() }.value
     }
 
     private func update(_ change: (inout Profile) -> Void) {
@@ -312,34 +436,45 @@ struct FinderSidebarView: View {
 
     var body: some View {
         List {
-            Section { ProfileTargetPicker() }
+            ProfileTargetPicker()
+                .listRowSeparator(.hidden).listRowBackground(Color.clear)
             Section {
                 ForEach(items) { item in
-                    HStack {
-                        Image(systemName: "folder").foregroundStyle(.blue)
-                        Text(item.name)
+                    HStack(spacing: 12) {
+                        Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+                        Image(systemName: "folder.fill").font(.title3).foregroundStyle(.blue).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.name)
+                            Text(item.path).font(.caption).foregroundStyle(.secondary)
+                        }
                         Spacer()
-                        Text(item.path).font(.caption).foregroundStyle(.secondary)
                         Button {
                             update { $0.removeAll { $0.id == item.id } }
                         } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.borderless)
-                        .help("Remove from the sidebar")
+                        .help("Remove from the favorites")
+                    }
+                    .cardRow()
+                    .contextMenu {
+                        Button("Move Up") { move(item, by: -1) }.disabled(items.first?.id == item.id)
+                        Button("Move Down") { move(item, by: 1) }.disabled(items.last?.id == item.id)
                     }
                 }
                 .onMove { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
                 .onDelete { offsets in update { $0.remove(atOffsets: offsets) } }
                 if items.isEmpty {
-                    Text("No favorites in this profile yet.").foregroundStyle(.secondary)
+                    Text("No favorites in this profile yet.").foregroundStyle(.secondary).padding(.vertical, 8)
+                        .listRowSeparator(.hidden)
                 }
+            } header: {
+                Text("Finder sidebar favorites, top to bottom").padding(.top, 6)
             } footer: {
-                Text("Favorites shown in the Finder sidebar. Requires the mysides tool, which Ignition installs with your packages.")
+                Text("Drag to reorder. Requires the mysides tool, which Ignition installs with your packages.")
+                    .padding(.top, 6)
             }
         }
-        .listStyle(.inset)
-        .contentMargins(.horizontal, 20, for: .scrollContent)
-        .contentMargins(.vertical, 12, for: .scrollContent)
-        .navigationTitle("Finder Sidebar")
+        .cardList()
+        .navigationTitle("Finder Favorites")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -352,7 +487,31 @@ struct FinderSidebarView: View {
                 } label: { Label("Add Folder", systemImage: "plus") }
                 .labelStyle(.titleAndIcon)
             }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    if let current = Setup.currentSidebar() { update { $0 = current } }
+                    else { state.errorMessage = "Install the mysides tool first (it is in the Software list)." }
+                } label: { Label("Import from this Mac", systemImage: "square.and.arrow.down") }
+                .labelStyle(.titleAndIcon)
+                .help("Replace this list with the Finder favorites as they are on this Mac right now")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                CopyFromProfileMenu(sources: state.profileNames
+                    .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }
+                    .map { (name: $0, summary: "\(state.profiles[$0]?.finderSidebar?.count ?? 0) folders") }) { name in
+                        let copied = (state.profiles[name]?.finderSidebar ?? []).map { item -> SidebarItem in var c = item; c.id = UUID(); return c }
+                        update { $0 = copied }
+                    }
+            }
         } }
+    }
+
+    private func move(_ item: SidebarItem, by delta: Int) {
+        update { list in
+            guard let i = list.firstIndex(where: { $0.id == item.id }), list.indices.contains(i + delta) else { return }
+            list.swapAt(i, i + delta)
+        }
     }
 
     private func update(_ change: (inout [SidebarItem]) -> Void) {
@@ -369,63 +528,52 @@ struct FinderSidebarView: View {
 struct DirectoriesView: View {
     @EnvironmentObject var state: AppState
     @State private var newPath = ""
-    @State private var newComment = ""
+
+    /// Alphabetical, so the list is easy to scan.
+    private var sorted: [DirectorySpec] {
+        state.editing.directories.sorted { $0.path.localizedCaseInsensitiveCompare($1.path) == .orderedAscending }
+    }
 
     var body: some View {
         Form {
             Section { ProfileTargetPicker() }
             Section {
-                ForEach(state.editing.directories) { dir in
-                    LabeledContent {
-                        HStack {
-                            if FileManager.default.fileExists(atPath: expandTilde(dir.path)) {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                            }
-                            Button(role: .destructive) {
-                                var p = state.editing
-                                p.directories.removeAll { $0.id == dir.id }
-                                state.editing = p
-                            } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
-                        }
-                    } label: {
-                        VStack(alignment: .leading) {
+                HStack(spacing: 8) {
+                    Image(systemName: "plus.circle.fill").foregroundStyle(.secondary)
+                    TextField("", text: $newPath, prompt: Text("Add a folder, e.g. ~/workspace/work – it does not have to exist yet"))
+                        .font(.body.monospaced())
+                        .onSubmit(addFolder)
+                    Button("Choose…", action: chooseFolder).buttonStyle(.glass)
+                }
+            }
+            Section {
+                ForEach(sorted) { dir in
+                    HStack(spacing: 10) {
+                        let exists = FileManager.default.fileExists(atPath: expandTilde(dir.path))
+                        Image(systemName: exists ? "checkmark.circle.fill" : "plus.circle.dashed")
+                            .foregroundStyle(exists ? Color.green : Color.orange)
+                            .help(exists ? "Exists on this Mac" : "Apply creates it")
+                        VStack(alignment: .leading, spacing: 1) {
                             Text(dir.path).font(.body.monospaced())
                             if let c = dir.comment, !c.isEmpty { Text(c).font(.caption).foregroundStyle(.secondary) }
                         }
+                        Spacer()
+                        Button(role: .destructive) {
+                            var p = state.editing
+                            p.directories.removeAll { $0.id == dir.id }
+                            state.editing = p
+                        } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
                     }
                 }
                 if state.editing.directories.isEmpty {
                     Text("No folders in this profile yet.").foregroundStyle(.secondary)
                 }
-            } header: {
-                Text("Folder structure")
             } footer: {
                 Text("Apply creates these folders on every Mac that follows this profile, if they do not exist yet. Existing folders are left alone.")
-            }
-            Section("Add a folder") {
-                HStack(spacing: 8) {
-                    TextField("", text: $newPath, prompt: Text("~/workspace/work"))
-                        .font(.body.monospaced())
-                        .onSubmit(addFolder)
-                    Button("Choose…", action: chooseFolder).buttonStyle(.glass)
-                    Button("Add", action: addFolder)
-                        .buttonStyle(.glassProminent)
-                        .disabled(newPath.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-                if !newPath.trimmingCharacters(in: .whitespaces).isEmpty {
-                    TextField("", text: $newComment, prompt: Text("Note, what is it for (optional)"))
-                        .onSubmit(addFolder)
-                }
             }
         }
         .formStyle(.grouped)
         .navigationTitle("Folder Structure")
-        .toolbar { PageToolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button(action: chooseAndAddFolder) { Label("Add Folder…", systemImage: "plus") }
-                    .labelStyle(.titleAndIcon)
-            }
-        } }
     }
 
     private func addFolder() {
@@ -433,16 +581,10 @@ struct DirectoriesView: View {
         guard !path.isEmpty else { return }
         var p = state.editing
         if !p.directories.contains(where: { $0.path == path }) {
-            p.directories.append(DirectorySpec(path: path, comment: newComment.isEmpty ? nil : newComment))
+            p.directories.append(DirectorySpec(path: path, comment: nil))
             state.editing = p
         }
-        newPath = ""; newComment = ""
-    }
-
-    private func chooseAndAddFolder() {
         newPath = ""
-        chooseFolder()
-        addFolder()
     }
 
     private func chooseFolder() {
@@ -450,6 +592,9 @@ struct DirectoriesView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        if panel.runModal() == .OK, let url = panel.url { newPath = collapseTilde(url.path) }
+        if panel.runModal() == .OK, let url = panel.url {
+            newPath = collapseTilde(url.path)
+            addFolder()
+        }
     }
 }

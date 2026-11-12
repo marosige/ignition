@@ -173,6 +173,9 @@ struct ProfileCard: View {
         let needed = state.requiredBy(name)
         let color = state.color(of: name)
         let packages = profile.packages.brews.count + profile.packages.casks.count + profile.packages.mas.count
+        // Desktop customizations this profile makes: Dock, Finder favorites, login apps.
+        let desktop = (profile.dock != nil ? 1 : 0) + (profile.finderSidebar != nil ? 1 : 0)
+            + ((!profile.startup.apps.isEmpty || profile.startup.closeFinderWindows) ? 1 : 0)
         HStack(alignment: .top, spacing: 8) {
             if depth > 0 {
                 Image(systemName: "arrow.turn.down.right")
@@ -197,7 +200,7 @@ struct ProfileCard: View {
                     HStack(spacing: 14) {
                         stat("slider.horizontal.3", "\(profile.preferences.count)", "settings")
                         stat("shippingbox", "\(packages)", "packages")
-                        stat("dock.rectangle", "\(profile.dock?.count ?? 0)", "Dock items")
+                        stat("macwindow", "\(desktop)", desktop == 1 ? "desktop change" : "desktop changes")
                     }
                     .padding(.top, 2)
                 }

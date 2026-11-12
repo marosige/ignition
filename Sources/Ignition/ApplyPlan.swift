@@ -13,7 +13,7 @@ enum ApplyStep: String, CaseIterable, Identifiable {
         case .dotfiles: return "Dotfiles"
         case .preferences: return "Settings"
         case .dock: return "Dock"
-        case .sidebar: return "Finder sidebar"
+        case .sidebar: return "Finder favorites"
         case .startup: return "Login apps"
         }
     }
@@ -35,7 +35,7 @@ enum ApplyStep: String, CaseIterable, Identifiable {
         case .dotfiles: return "Link or copy your dotfiles into your home folder"
         case .preferences: return "Set the settings saved in your profiles"
         case .dock: return "Arrange the Dock"
-        case .sidebar: return "Set the Finder sidebar favorites"
+        case .sidebar: return "Set the Finder favorites"
         case .startup: return "Open your login apps at startup"
         }
     }
@@ -167,7 +167,7 @@ extension AppState {
         if steps.contains(.sidebar), let plan = profile.finderSidebar {
             let wanted = plan.map(\.name)
             if Setup.sidebarNames() != wanted {
-                out.append(ApplyAction(step: .sidebar, title: "Set the Finder sidebar", detail: wanted.joined(separator: ", ")))
+                out.append(ApplyAction(step: .sidebar, title: "Set the Finder favorites", detail: wanted.joined(separator: ", ")))
             }
         }
 

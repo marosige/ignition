@@ -51,9 +51,14 @@ struct OverviewView: View {
         let needsApply = state.needsApply
         let updates = store.updates.count
         let unplanned = state.unplannedCount(store: store)
+        let unplannedSettings = state.unplannedSettings
         return VStack(alignment: .leading, spacing: 10) {
-            Text("\(state.device.deviceName) · " + state.layers.map(\.capitalized).joined(separator: " → "))
-                .font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Text(state.device.deviceName).font(.subheadline).foregroundStyle(.secondary)
+                ChipFlowLayout(spacing: 4) {
+                    ForEach(state.layers, id: \.self) { name in ProfileChip(name: name, showName: true) }
+                }
+            }
             statusRow(symbol: needsApply ? "play.circle.fill" : "checkmark.circle.fill",
                       color: needsApply ? .orange : .green,
                       title: state.device.lastApplied == nil ? "Set up this Mac"
@@ -65,6 +70,11 @@ struct OverviewView: View {
             if updates > 0 {
                 statusRow(symbol: "arrow.down.circle.fill", color: .orange,
                           title: "\(updates) app update\(updates == 1 ? "" : "s") available", detail: "Homebrew and App Store apps.", goTo: .brewInstalled)
+            }
+            if let first = unplannedSettings.first {
+                statusRow(symbol: "slider.horizontal.3", color: .secondary,
+                          title: "\(unplannedSettings.count) setting\(unplannedSettings.count == 1 ? "" : "s") changed here, not in any profile",
+                          detail: "Add them to a profile to get them on your other Macs.", goTo: .pref(first.category))
             }
             if unplanned > 0 {
                 statusRow(symbol: "square.stack.3d.up", color: .secondary,
@@ -425,4 +435,15 @@ final class LineSink: @unchecked Sendable {
     private let handler: (String) -> Void
     init(_ handler: @escaping (String) -> Void) { self.handler = handler }
     func send(_ line: String) { handler(line) }
+}
+
+
+extension AppState {
+    /// Settings this Mac has set to something other than the macOS default that no profile lists.
+    var unplannedSettings: [PreferenceDef] {
+        PreferenceCatalog.all.filter { def in
+            guard let value = live[def.id], let standard = def.osDefault, value != standard else { return false }
+            return !isPlanned(def)
+        }
+    }
 }
