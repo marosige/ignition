@@ -1,0 +1,30 @@
+name: Site
+
+# Redeploys the landing page when it changes, using the newest release's zip.
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/install.sh", "scripts/deploy-site.sh"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest release zip
+        run: |
+          TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName')"
+          [ -n "$TAG" ] || { echo "No release yet"; exit 1; }
+          gh release download "$TAG" --pattern Ignition.zip
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+      - name: Deploy
+        run: |
+          ./scripts/deploy-site.sh Ignition.zip "$TAG" "${{ vars.NETLIFY_SITE_URL }}"
+          npx --yes netlify-cli deploy --prod --dir=dist --no-build

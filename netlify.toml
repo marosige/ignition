@@ -4,3 +4,7 @@
 [build]
   base = "site"
   publish = "."
+
+# The site is deployed by GitHub Actions (it needs the app zip, which lives in a private release),
+# so Netlify's own Git builds are skipped.
+  ignore = "exit 0"

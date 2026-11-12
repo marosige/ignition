@@ -43,3 +43,12 @@ jobs:
           prerelease: true
           generate_release_notes: true
           files: Ignition.zip
+      - name: Deploy landing page and download to Netlify
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+          SITE_URL: ${{ vars.NETLIFY_SITE_URL }}
+        run: |
+          VERSION="${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', inputs.version) }}"
+          ./scripts/deploy-site.sh Ignition.zip "$VERSION" "$SITE_URL"
+          npx --yes netlify-cli deploy --prod --dir=dist --no-build

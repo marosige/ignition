@@ -57,6 +57,14 @@
   .note { color: var(--muted); font-size: .92rem; }
   footer { padding: 36px 0 56px; text-align: center; color: var(--muted); font-size: .92rem; }
   a { color: var(--accent); }
+  .snippet { position: relative; }
+  .snippet pre { padding-right: 76px; }
+  .copy {
+    position: absolute; top: 8px; right: 8px; font: 600 12px/1 -apple-system, system-ui, sans-serif;
+    padding: 7px 10px; border-radius: 7px; border: 1px solid var(--line);
+    background: var(--bg, transparent); color: inherit; cursor: pointer;
+  }
+  .copy:hover { filter: brightness(1.08); }
 </style>
 </head>
 <body>
@@ -66,8 +74,8 @@
     <img src="icon.png" alt="Ignition app icon">
     <h1>Ignite a reproducible Mac.</h1>
     <p class="lead">Ignition turns any Mac into <em>your</em> Mac: the same settings, apps, Dock and dotfiles every time, and keeps it that way.</p>
-    <a id="download" class="btn" href="https://github.com/marosige/ignition/releases">Download for macOS</a>
-    <p class="meta"><span id="version">Latest release on GitHub</span> · Requires macOS 26 or later</p>
+    <a id="download" class="btn" href="/Ignition.zip">Download for macOS</a>
+    <p class="meta"><span id="version">Latest version</span> · Requires macOS 26 or later</p>
   </header>
 
   <section>
@@ -99,38 +107,33 @@
   <section>
     <h2>Install</h2>
     <p>Easiest: paste this into Terminal on your Mac. It downloads the latest version into Applications and opens it.</p>
-    <pre><code>bash -c "$(curl -fsSL https://raw.githubusercontent.com/marosige/ignition/main/scripts/install.sh)"</code></pre>
+    <div class="snippet"><pre><code id="install-cmd">bash -c "$(curl -fsSL https://YOUR-SITE/install.sh)"</code></pre><button class="copy" type="button" data-copy="install-cmd">Copy</button></div>
     <p class="note" style="margin-top:14px">Prefer the zip? Use the download button above, unzip it, move <code>Ignition.app</code> to Applications, then run this once, because the app is not notarized:</p>
-    <pre><code>xattr -dr com.apple.quarantine /Applications/Ignition.app</code></pre>
+    <div class="snippet"><pre><code id="xattr-cmd">xattr -dr com.apple.quarantine /Applications/Ignition.app</code></pre><button class="copy" type="button" data-copy="xattr-cmd">Copy</button></div>
   </section>
 
   <footer>
-    <a href="https://github.com/marosige/ignition">Source on GitHub</a> · <a href="https://github.com/marosige/ignition/releases">All releases</a>
+    Ignition for macOS
   </footer>
 
 </div>
 
 <script>
-  // Every release is currently marked as a pre-release, so GitHub's "latest" shortcut would not
-  // find it. Ask the API for the newest release that has an Ignition.zip and point the button there.
   (function () {
-    fetch("https://api.github.com/repos/marosige/ignition/releases?per_page=10")
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
-      .then(function (releases) {
-        for (var i = 0; i < releases.length; i++) {
-          var r = releases[i];
-          if (r.draft) continue;
-          var assets = r.assets || [];
-          for (var j = 0; j < assets.length; j++) {
-            if (assets[j].name === "Ignition.zip") {
-              document.getElementById("download").href = assets[j].browser_download_url;
-              document.getElementById("version").textContent = r.tag_name;
-              return;
-            }
-          }
-        }
-      })
-      .catch(function () { /* keep the link to the releases page */ });
+    var cmd = document.getElementById("install-cmd");
+    cmd.textContent = 'bash -c "$(curl -fsSL ' + location.origin + '/install.sh)"';
+    fetch("/version.txt").then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+      .then(function (v) { document.getElementById("version").textContent = v.trim(); })
+      .catch(function () {});
+    document.querySelectorAll(".copy").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var text = document.getElementById(button.dataset.copy).textContent;
+        navigator.clipboard.writeText(text).then(function () {
+          button.textContent = "Copied";
+          setTimeout(function () { button.textContent = "Copy"; }, 1500);
+        });
+      });
+    });
   })();
 </script>
 </body>
