@@ -31,27 +31,33 @@ struct ProfileTargetPicker: View {
     @EnvironmentObject var state: AppState
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text("Edit for").foregroundStyle(.secondary)
-            ForEach(state.profileNames, id: \.self) { name in
-                let color = state.color(of: name)
-                let selected = state.device.editingProfile == name
-                Button {
-                    state.device.editingProfile = name
-                    state.saveDevice()
-                } label: {
-                    HStack(spacing: 4) {
-                        if let icon = state.icon(of: name) { Image(systemName: icon) }
-                        Text(name.capitalized)
+        HStack(spacing: 10) {
+            Text("Edit for").font(.callout).foregroundStyle(.secondary)
+            // A segmented-control sized strip; each profile keeps its own icon and color.
+            HStack(spacing: 4) {
+                ForEach(state.profileNames, id: \.self) { name in
+                    let color = state.color(of: name)
+                    let selected = state.device.editingProfile == name
+                    Button {
+                        state.device.editingProfile = name
+                        state.saveDevice()
+                    } label: {
+                        HStack(spacing: 6) {
+                            if let icon = state.icon(of: name) { Image(systemName: icon) }
+                            Text(name.capitalized)
+                        }
+                        .font(.callout.weight(.semibold))
+                        .padding(.horizontal, 14).frame(height: 30)
+                        .background(color.opacity(selected ? 0.28 : 0), in: .capsule)
+                        .overlay(Capsule().stroke(color.opacity(selected ? 0.9 : 0), lineWidth: 1.5))
+                        .foregroundStyle(color.opacity(selected ? 1 : 0.75))
+                        .contentShape(.capsule)
                     }
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 9).padding(.vertical, 3)
-                    .background(color.opacity(selected ? 0.25 : 0.08), in: .capsule)
-                    .overlay(Capsule().stroke(color.opacity(selected ? 0.9 : 0), lineWidth: 1))
-                    .foregroundStyle(color.opacity(selected ? 1 : 0.7))
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .padding(3)
+            .background(Color.primary.opacity(0.06), in: .capsule)
             if !state.layers.contains(state.device.editingProfile) {
                 Text("not on this Mac").font(.caption).foregroundStyle(.orange)
             }
