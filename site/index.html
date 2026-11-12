@@ -81,6 +81,14 @@
   .caption { padding: 8px 22px 20px; text-align: center; }
   .caption h3 { margin: 0 0 4px; font-size: 1.1rem; }
   .caption p { margin: 0 auto; color: var(--muted); max-width: 38em; font-size: .97rem; }
+  .slide img { cursor: zoom-in; }
+  .lightbox { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.78); padding: 24px; cursor: zoom-out; }
+  .lightbox.open { display: flex; }
+  .lightbox figure { margin: 0; max-width: min(1400px, 100%); max-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .lightbox img { max-width: 100%; max-height: calc(100vh - 110px); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .lightbox figcaption { color: #f2efeb; font-size: .95rem; text-align: center; }
+  .lightbox .close { position: absolute; top: 14px; right: 18px; background: none; border: 0; color: #fff; font-size: 30px; line-height: 1; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -135,6 +143,11 @@
 
 </div>
 
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot">
+  <button class="close" type="button" aria-label="Close">×</button>
+  <figure><img id="lightbox-img" alt=""><figcaption id="lightbox-caption"></figcaption></figure>
+</div>
+
 <script>
   (function () {
     // Version number next to the download button.
@@ -168,7 +181,7 @@
       { file: "sync", title: "GitHub sync", text: "Save, pull and review changes with a clear diff. Your data stays in your own private repo." }
     ];
     var stage = document.getElementById("stage"), dots = document.getElementById("dots"), caption = document.getElementById("caption");
-    var current = 0, timer = null, paused = false;
+    var current = 0, timer = null, paused = false, zoomed = false;
     slides.forEach(function (slide, i) {
       var el = document.createElement("div");
       el.className = "slide";
@@ -176,6 +189,7 @@
       img.alt = slide.title;
       img.src = "screens/" + slide.file + ".png";
       img.onerror = function () { el.innerHTML = '<span class="ph">' + slide.title + '</span>'; };
+      img.addEventListener("click", function () { openZoom(); });
       el.appendChild(img);
       stage.appendChild(el);
       var dot = document.createElement("button");
@@ -195,7 +209,7 @@
     function restart() {
       clearInterval(timer);
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      timer = setInterval(function () { if (!paused) show(current + 1); }, 5000);
+      timer = setInterval(function () { if (!paused && !zoomed) show(current + 1); }, 5000);
     }
     // Keep the caption as tall as the longest one, so the page does not jump between slides.
     function fitCaption() {
@@ -211,6 +225,24 @@
     var box = document.getElementById("carousel");
     box.addEventListener("mouseenter", function () { paused = true; });
     box.addEventListener("mouseleave", function () { paused = false; });
+    // Click a screenshot to see it large; the carousel stays put while it is open.
+    var lightbox = document.getElementById("lightbox"), lightboxImg = document.getElementById("lightbox-img"),
+        lightboxCaption = document.getElementById("lightbox-caption");
+    function openZoom() {
+      lightboxImg.src = "screens/" + slides[current].file + ".png";
+      lightboxImg.alt = slides[current].title;
+      lightboxCaption.textContent = slides[current].title + " – " + slides[current].text;
+      lightbox.classList.add("open");
+      zoomed = true;
+    }
+    function closeZoom() { lightbox.classList.remove("open"); zoomed = false; restart(); }
+    lightbox.addEventListener("click", closeZoom);
+    document.addEventListener("keydown", function (e) {
+      if (!zoomed) return;
+      if (e.key === "Escape") closeZoom();
+      if (e.key === "ArrowRight") { show(current + 1); openZoom(); }
+      if (e.key === "ArrowLeft") { show(current - 1); openZoom(); }
+    });
     show(0); fitCaption(); restart();
   })();
 </script>
