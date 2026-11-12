@@ -174,6 +174,9 @@ struct ProfileCard: View {
         let color = state.color(of: name)
         let packages = profile.packages.brews.count + profile.packages.casks.count + profile.packages.mas.count
         // Desktop customizations this profile makes: Dock, Finder favorites, login apps.
+        // Files customizations: folder structure and dotfiles.
+        let files = (profile.directories.isEmpty ? 0 : 1)
+            + (Dotfiles.scan(profiles: [name], copyFiles: profile.copyFiles).isEmpty ? 0 : 1)
         let desktop = (profile.dock != nil ? 1 : 0) + (profile.finderSidebar != nil ? 1 : 0)
             + ((!profile.startup.apps.isEmpty || profile.startup.closeFinderWindows) ? 1 : 0)
         HStack(alignment: .top, spacing: 8) {
@@ -201,6 +204,7 @@ struct ProfileCard: View {
                         stat("slider.horizontal.3", "\(profile.preferences.count)", "settings")
                         stat("shippingbox", "\(packages)", "packages")
                         stat("macwindow", "\(desktop)", desktop == 1 ? "desktop change" : "desktop changes")
+                        stat("folder", "\(files)", files == 1 ? "files change" : "files changes")
                     }
                     .padding(.top, 2)
                 }
