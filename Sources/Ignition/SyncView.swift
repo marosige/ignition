@@ -94,6 +94,16 @@ struct ChangeList: View {
             } else if rows.isEmpty {
                 Text(side == .mine ? "Nothing changed on this Mac" : "Nothing new on GitHub").foregroundStyle(.secondary)
             } else {
+                if undoableCount > 1 {
+                    HStack {
+                        Spacer()
+                        Button {
+                            undoAll()
+                        } label: { Label("Undo all", systemImage: "arrow.uturn.backward") }
+                        .buttonStyle(.glass).controlSize(.small)
+                        .help("Put every change back the way it is on GitHub")
+                    }
+                }
                 ForEach(profileNames, id: \.self) { name in
                     HStack(spacing: 6) {
                         ProfileChip(name: name, showName: true)
@@ -137,6 +147,14 @@ struct ChangeList: View {
             onNavigate?()
             state.reveal(id)
         }
+    }
+
+    private var undoableCount: Int {
+        side == .mine ? changes.filter { $0.undo != nil }.count : 0
+    }
+
+    private func undoAll() {
+        for change in changes where change.undo != nil { undo(change) }
     }
 
     private func undo(_ change: PlanChange) {
