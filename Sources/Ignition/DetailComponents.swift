@@ -162,3 +162,17 @@ struct ProfileMoveMenu: View {
         }
     }
 }
+
+
+/// The icon for an app that is not installed on this Mac: the same dashed tile everywhere (Dock, login apps…).
+struct MissingAppIcon: View {
+    var size: CGFloat = 26
+    var body: some View {
+        Image(systemName: "questionmark.app.dashed")
+            .font(.system(size: size * 0.62))
+            .foregroundStyle(.orange)
+            .frame(width: size, height: size)
+            .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: size * 0.24))
+            .help("Not installed on this Mac")
+    }
+}

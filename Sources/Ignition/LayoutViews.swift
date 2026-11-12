@@ -176,7 +176,8 @@ struct DockEditorView: View {
                 Image(systemName: "rectangle.split.3x1").frame(width: 26)
                 Text("Large spacer").foregroundStyle(.secondary)
             case .app:
-                AppIcon(path: item.path ?? "", size: 26)
+                if FileManager.default.fileExists(atPath: item.path ?? "") { AppIcon(path: item.path ?? "", size: 26) }
+                else { MissingAppIcon() }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title)
                     if !FileManager.default.fileExists(atPath: item.path ?? "") {
@@ -499,7 +500,7 @@ struct LoginAppsView: View {
         HStack(spacing: 12) {
             let installedHere = AppIconIndex.path(for: [name]) != nil
             if let path = AppIconIndex.path(for: [name]) { AppIcon(path: path, size: 26) }
-            else { Image(systemName: "app.dashed").foregroundStyle(.secondary).frame(width: 26, height: 26) }
+            else { MissingAppIcon() }
             VStack(alignment: .leading, spacing: 1) {
                 Text(name)
                 if !installedHere {
