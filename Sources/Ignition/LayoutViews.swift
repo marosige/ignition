@@ -429,16 +429,14 @@ struct LoginAppsView: View {
             }
 
             Section {
-                HStack(spacing: 12) {
-                    Toggle("Close Finder windows after login", isOn: Binding(
-                        get: { state.editing.startup.closeFinderWindows },
-                        set: { v in update { $0.startup.closeFinderWindows = v } }))
-                    Spacer()
-                    ProfileTargetPicker()
-                }
-                .cardRow()
+                Toggle("Close Finder windows after login", isOn: Binding(
+                    get: { state.effective.startup.closeFinderWindows },
+                    set: { setCloseFinderWindows($0) }))
+                    .cardRow()
             } header: {
                 Text("Option").listTitle()
+            } footer: {
+                Text("Applies to this Mac, through the profile it follows last.").listCaption()
             }
         }
         .cardList()
@@ -504,6 +502,17 @@ struct LoginAppsView: View {
             .frame(width: 130, alignment: .trailing)
         }
         .cardRow()
+    }
+
+    /// One switch for this Mac: on sets it in the profile this Mac follows last, off clears it everywhere it is set.
+    private func setCloseFinderWindows(_ on: Bool) {
+        let targets = on ? Array(state.layers.suffix(1)) : state.layers
+        for name in targets {
+            guard var profile = state.profiles[name], profile.startup.closeFinderWindows != on else { continue }
+            profile.startup.closeFinderWindows = on
+            state.profiles[name] = profile
+            state.persist(name)
+        }
     }
 
     private func loadSystemItems() async {
