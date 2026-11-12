@@ -92,3 +92,21 @@ func openInstallerSearch(for name: String) {
     parts.queryItems = [URLQueryItem(name: "q", value: "\(name) download for macOS")]
     if let url = parts.url { NSWorkspace.shared.open(url) }
 }
+
+/// Moves an app to the Trash. Apps installed with an admin password belong to root, and a plain move is refused
+/// ("you don't have permission"): then Finder does it (it can ask for the password), and as a last resort the
+/// move runs with administrator rights.
+nonisolated func trashApp(at path: String) -> ShellResult {
+    let url = URL(fileURLWithPath: path)
+    if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil { return ShellResult(status: 0, out: "", err: "") }
+
+    let escaped = path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    let finder = Shell.run("osascript", ["-e", "tell application \"Finder\" to delete (POSIX file \"\(escaped)\" as alias)"])
+    if finder.ok { return finder }
+
+    let trash = NSHomeDirectory() + "/.Trash/"
+    let name = url.lastPathComponent
+    var target = trash + name
+    if FileManager.default.fileExists(atPath: target) { target = trash + (name as NSString).deletingPathExtension + " " + String(Int(Date().timeIntervalSince1970)) + ".app" }
+    return Privileged.run("/bin/mv \(Shell.quote(path)) \(Shell.quote(target))")
+}

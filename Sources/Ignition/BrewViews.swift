@@ -389,12 +389,7 @@ final class BrewStore: ObservableObject {
                 return ExtensionTool.tool(tool)?.uninstall(t) ?? ShellResult(status: 1, out: "", err: "Remove it inside the app.")
             case .manual:
                 guard let manualPath else { return ShellResult(status: 1, out: "", err: "The app was not found in Applications.") }
-                do {
-                    try FileManager.default.trashItem(at: URL(fileURLWithPath: manualPath), resultingItemURL: nil)
-                    return ShellResult(status: 0, out: "", err: "")
-                } catch {
-                    return ShellResult(status: 1, out: "", err: error.localizedDescription)
-                }
+                return trashApp(at: manualPath)
             }
         }.value
         await refreshEverything()
