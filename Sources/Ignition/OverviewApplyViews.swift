@@ -349,10 +349,16 @@ struct ApplyView: View {
                         Image(systemName: "globe").foregroundStyle(.orange).frame(width: 22)
                         Text(entry.name)
                         Spacer()
-                        Button("Find installer") { openInstallerSearch(for: entry.name) }.buttonStyle(.glass).controlSize(.small)
+                        Button { openInstallerSearch(for: entry.name) } label: { Image(systemName: "magnifyingglass") }
+                            .buttonStyle(.borderless)
+                            .help("Search the web for the installer")
                     }
                 }
-            } header: { Text("Install by hand") } footer: { Text("Not in Homebrew or the App Store, so download these from their websites.") }
+            } header: {
+                Label("Install by hand (\(missing.count))", systemImage: "globe")
+            } footer: {
+                Text("Not in Homebrew or the App Store, so Apply cannot install them. Search for the installer; they leave this list once the app is in Applications.")
+            }
         }
     }
 
