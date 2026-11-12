@@ -140,7 +140,7 @@ struct DetailRouter: View {
         case .apply: ApplyView()
         case .pref(let category): PreferencesView(category: category).toolbar { BarePageToolbar() }
         case .dock: DockEditorView()
-        case .loginApps: LoginAppsView().toolbar { BarePageToolbar() }
+        case .loginApps: LoginAppsView()
         case .finderSidebar: FinderSidebarView()
         case .directories: DirectoriesView()
         case .dotfiles: DotfilesView()
