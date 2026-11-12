@@ -21,6 +21,8 @@ struct OverviewView: View {
                     }
                 }
 
+                UpdateRow()
+
                 if !state.connected {
                     card("1  Connect your private config repo", "Paste the repository and a fine-grained access token (Contents: read & write). Your whole setup lives in a folder of that repo (default `ignition/`).", "icloud.and.arrow.down", goTo: .sync)
                 } else if !state.hasConfig {
