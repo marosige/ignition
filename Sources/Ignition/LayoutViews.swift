@@ -547,6 +547,7 @@ struct FinderSidebarView: View {
                             Text(item.path).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        ProfileMoveMenu(from: state.device.editingProfile) { target in moveFavorite(item, to: target) }
                         Button {
                             update { $0.removeAll { $0.id == item.id } }
                         } label: { Image(systemName: "minus.circle") }
@@ -608,6 +609,16 @@ struct FinderSidebarView: View {
                     }
             }
         } }
+    }
+
+    private func moveFavorite(_ item: SidebarItem, to target: String) {
+        guard var destination = state.profiles[target] else { return }
+        var list = destination.finderSidebar ?? []
+        if !list.contains(where: { $0.path == item.path }) { list.append(item) }
+        destination.finderSidebar = list
+        state.profiles[target] = destination
+        state.persist(target)
+        update { $0.removeAll { $0.id == item.id } }
     }
 
     private func move(_ item: SidebarItem, by delta: Int) {
@@ -704,6 +715,7 @@ struct DirectoriesView: View {
                 if let c = dir.comment, !c.isEmpty { Text(c).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
+            ProfileMoveMenu(from: state.device.editingProfile) { target in moveFolder(dir, to: target) }
             Button {
                 adding = false
                 editingID = dir.id
@@ -780,6 +792,16 @@ struct DirectoriesView: View {
         }
         state.editing = p
         cancel()
+    }
+
+    private func moveFolder(_ dir: DirectorySpec, to target: String) {
+        guard var destination = state.profiles[target] else { return }
+        if !destination.directories.contains(where: { $0.path == dir.path }) { destination.directories.append(dir) }
+        state.profiles[target] = destination
+        state.persist(target)
+        var p = state.editing
+        p.directories.removeAll { $0.id == dir.id }
+        state.editing = p
     }
 
     private func applyRename(_ rename: PendingRename, children: Bool) {

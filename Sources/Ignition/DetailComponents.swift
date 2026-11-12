@@ -137,3 +137,28 @@ struct AddToProfileButton: View {
         }
     }
 }
+
+/// Small button that moves an item to another profile. Shows nothing when there is no other profile.
+struct ProfileMoveMenu: View {
+    @EnvironmentObject var state: AppState
+    /// The profile the item is in now.
+    let from: String
+    let onMove: (String) -> Void
+
+    var body: some View {
+        let others = state.profileNames.filter { $0 != from }
+        if !others.isEmpty {
+            Menu {
+                ForEach(others, id: \.self) { target in
+                    Button { onMove(target) } label: {
+                        Label(target.capitalized, systemImage: state.icon(of: target) ?? "square.stack.3d.up")
+                    }
+                }
+            } label: {
+                Label("Move to profile", systemImage: "arrow.left.arrow.right").labelStyle(.iconOnly)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("Move to another profile")
+        }
+    }
+}

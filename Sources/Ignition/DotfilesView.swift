@@ -28,6 +28,12 @@ struct DotfilesView: View {
                             Button("Link") { run { try Dotfiles.apply(entry, log: { _ in }) } }.buttonStyle(.glass)
                         }
                         placementMenu(entry)
+                        ProfileMoveMenu(from: entry.profile) { target in
+                            run {
+                                try Dotfiles.move(entry, to: target)
+                                state.setCopy(entry.relativePath, copy: entry.copy, in: target)
+                            }
+                        }
                         Button { NSWorkspace.shared.open(entry.source) } label: { Image(systemName: "square.and.pencil") }
                             .buttonStyle(.borderless).help("Open in your editor")
                         Button { NSWorkspace.shared.activateFileViewerSelecting([entry.source]) } label: { Image(systemName: "folder") }

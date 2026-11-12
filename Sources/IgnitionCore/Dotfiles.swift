@@ -107,6 +107,20 @@ public enum Dotfiles {
         return adopted
     }
 
+    /// Moves a tracked file to another profile's folder, keeping the link in the home folder pointing at it.
+    public static func move(_ e: DotfileEntry, to profile: String) throws {
+        let target = AppPaths.dotfilesDir(profile).appendingPathComponent(e.relativePath)
+        if fm.fileExists(atPath: target.path) {
+            throw NSError(domain: "Ignition", code: 3, userInfo: [NSLocalizedDescriptionKey:
+                "\(profile.capitalized) already has ~/\(e.relativePath)."])
+        }
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let wasLinked = e.state == .linked
+        if wasLinked { try fm.removeItem(at: e.destination) }
+        try fm.moveItem(at: e.source, to: target)
+        if wasLinked { try fm.createSymbolicLink(at: e.destination, withDestinationURL: target) }
+    }
+
     public static func remove(_ e: DotfileEntry) throws {
         if e.state == .linked { try fm.removeItem(at: e.destination) }
         try fm.removeItem(at: e.source)
