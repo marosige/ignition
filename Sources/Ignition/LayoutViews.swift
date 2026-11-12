@@ -384,6 +384,8 @@ struct LoginAppsView: View {
     @State private var agentCurrent = false
     /// An item macOS would not remove (the message says which and why).
     @State private var removeFailure: String?
+    /// An app listed by several profiles that the user is about to remove from all of them.
+    @State private var pendingRemoval: String?
 
     /// One list: every app that a profile opens at login or that System Settings opens, A to Z.
     /// Adding to or removing from a profile changes a row's pills, never the layout of the page.
@@ -449,6 +451,18 @@ struct LoginAppsView: View {
         .cardList()
         .navigationTitle("Login Apps")
         .task { await loadSystemItems() }
+        .confirmationDialog(
+            "Remove “\(pendingRemoval ?? "")” from every profile?",
+            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
+            presenting: pendingRemoval
+        ) { name in
+            Button("Remove from \(profilesListing(name).map(\.capitalized).joined(separator: ", "))", role: .destructive) {
+                removeFromAllProfiles(name)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("It is no longer opened at login on Macs that follow those profiles.")
+        }
         .alert("Could not remove it", isPresented: Binding(get: { removeFailure != nil }, set: { if !$0 { removeFailure = nil } })) {
             Button("Open Login Items Settings") { openLoginItemsSettings() }
             Button("OK", role: .cancel) {}
@@ -506,17 +520,22 @@ struct LoginAppsView: View {
                     }
                 } else if plannedHere(name) {
                     // Opened by Ignition's own launch agent: that is how a profile's login apps work.
-                    if agentCurrent {
-                        sourceTag("Opened by Ignition", "flame.fill", .secondary, fill: true,
-                                  help: "Ignition opens this app at login with its own launch agent (installed by Apply). It is not a login item in System Settings and Ignition does not depend on it.")
-                    } else {
-                        sourceTag("Not applied yet", "exclamationmark.circle", .orange, fill: true, help: "Apply sets it up on this Mac")
+                    HStack(spacing: 6) {
+                        if agentCurrent {
+                            sourceTag("Opened by Ignition", "flame.fill", .secondary,
+                                      help: "Ignition opens this app at login with its own launch agent (installed by Apply). It is not a login item in System Settings and Ignition does not depend on it.")
+                        } else {
+                            sourceTag("Not applied yet", "exclamationmark.circle", .orange, help: "Apply sets it up on this Mac")
+                        }
+                        Button { removeFromProfiles(name) } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless)
+                            .help("Stop opening it at login: remove it from the profiles that list it")
                     }
                 } else {
                     Color.clear
                 }
             }
-            .frame(width: 168, alignment: .trailing)
+            .frame(width: 160, alignment: .trailing)
         }
         .cardRow()
     }
@@ -532,15 +551,35 @@ struct LoginAppsView: View {
         }
     }
 
+    private func profilesListing(_ name: String) -> [String] {
+        state.profileNames.filter { profile in
+            (state.profiles[profile]?.startup.apps ?? []).contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+        }
+    }
+
+    /// One profile lists it: gone right away. Several: ask first.
+    private func removeFromProfiles(_ name: String) {
+        if profilesListing(name).count > 1 { pendingRemoval = name } else { removeFromAllProfiles(name) }
+    }
+
+    private func removeFromAllProfiles(_ name: String) {
+        for profile in profilesListing(name) {
+            guard var p = state.profiles[profile] else { continue }
+            p.startup.apps.removeAll { $0.caseInsensitiveCompare(name) == .orderedSame }
+            state.profiles[profile] = p
+            state.persist(profile)
+        }
+    }
+
     private func openLoginItemsSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") { NSWorkspace.shared.open(url) }
     }
 
-    /// `fill`: as wide as the whole column (the System Settings tag plus its trash button).
-    private func sourceTag(_ title: String, _ symbol: String, _ color: Color, fill: Bool = false, help: String) -> some View {
+    /// All tags are the same width, so the tags and their trash buttons line up from row to row.
+    private func sourceTag(_ title: String, _ symbol: String, _ color: Color, help: String) -> some View {
         Label(title, systemImage: symbol)
             .font(.caption2.weight(.semibold))
-            .frame(maxWidth: fill ? .infinity : nil)
+            .frame(width: 128)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(color.opacity(0.15), in: .capsule)
             .foregroundStyle(color)
