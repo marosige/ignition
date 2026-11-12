@@ -888,43 +888,36 @@ struct InstalledView: View {
         memory.sourceFilter != .all || memory.planFilter != .all || memory.profileFilter != nil || memory.updatesOnly
     }
 
-    /// One short label for the profile choice: it merges "in / not in a profile" and a specific profile.
-    private var profileChoiceTitle: String {
-        if let name = memory.profileFilter { return name.capitalized }
-        switch memory.planFilter {
-        case .all: return "Any profile"
-        case .planned: return "In a profile"
-        case .open: return "Not in a profile"
-        }
-    }
-
+    /// The main choice is the plan: everything, what a profile lists, or what none does. The profile and the
+    /// source (Homebrew, App Store…) are narrower filters next to it.
     private var filterBar: some View {
         HStack(spacing: 10) {
-            Picker("Source", selection: $memory.sourceFilter) {
-                ForEach(SourceFilter.allCases) { Text($0.title).tag($0) }
+            Picker("Plan", selection: Binding(
+                get: { memory.planFilter },
+                set: { memory.planFilter = $0; memory.profileFilter = nil })) {
+                ForEach(PlanFilter.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
 
             Menu {
-                choice("Any profile", checked: memory.planFilter == .all && memory.profileFilter == nil) {
-                    memory.planFilter = .all; memory.profileFilter = nil
-                }
-                choice("In a profile", checked: memory.planFilter == .planned && memory.profileFilter == nil) {
-                    memory.planFilter = .planned; memory.profileFilter = nil
-                }
-                choice("Not in a profile", checked: memory.planFilter == .open && memory.profileFilter == nil) {
-                    memory.planFilter = .open; memory.profileFilter = nil
-                }
+                choice("Any profile", checked: memory.profileFilter == nil) { memory.profileFilter = nil }
                 Divider()
                 ForEach(state.profileNames, id: \.self) { name in
-                    choice(name.capitalized, checked: memory.profileFilter == name) {
-                        memory.planFilter = .all; memory.profileFilter = name
-                    }
+                    choice(name.capitalized, checked: memory.profileFilter == name) { memory.profileFilter = name }
                 }
             } label: {
-                let active = memory.planFilter != .all || memory.profileFilter != nil
-                Label(profileChoiceTitle, systemImage: "square.stack.3d.up")
-                    .foregroundStyle(active ? Color.accentColor : Color.primary)
+                Label(memory.profileFilter?.capitalized ?? "Profile", systemImage: "square.stack.3d.up")
+                    .foregroundStyle(memory.profileFilter != nil ? Color.accentColor : Color.primary)
+            }
+            .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
+
+            Menu {
+                ForEach(SourceFilter.allCases) { source in
+                    choice(source.title, checked: memory.sourceFilter == source) { memory.sourceFilter = source }
+                }
+            } label: {
+                Label(memory.sourceFilter == .all ? "Source" : memory.sourceFilter.title, systemImage: "shippingbox")
+                    .foregroundStyle(memory.sourceFilter != .all ? Color.accentColor : Color.primary)
             }
             .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
 
