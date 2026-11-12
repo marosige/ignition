@@ -393,7 +393,8 @@ final class AppState: ObservableObject {
     func unplannedCount(store: BrewStore) -> Int {
         let brew = store.installed.filter { !$0.ref.isIgnitionTool && store.profiles(containing: $0.ref, state: self).isEmpty }.count
         let mas = store.masEntries.filter { store.profiles(containing: .mas($0.id, $0.name), state: self).isEmpty }.count
-        return brew + mas
+        let other = store.otherApps.filter { store.profiles(containing: .manual($0.name), state: self).isEmpty }.count
+        return brew + mas + other
     }
 
     func markApplied() {

@@ -151,6 +151,7 @@ struct ApplyView: View {
                 } else {
                     headerSection
                     planSections
+                    manualAppsSection
                     reminderSection
                 }
             }
@@ -335,6 +336,24 @@ struct ApplyView: View {
         await state.reloadLive()
         running = false
         plan = await state.computeApplyPlan()
+    }
+
+    /// Apps the profiles want that come from the web: Apply cannot install them, so it reminds you.
+    @ViewBuilder
+    private var manualAppsSection: some View {
+        let missing = state.effective.packages.manual.filter { AppIconIndex.path(for: [$0.name]) == nil }
+        if !missing.isEmpty {
+            Section {
+                ForEach(missing) { entry in
+                    HStack(spacing: 10) {
+                        Image(systemName: "globe").foregroundStyle(.orange).frame(width: 22)
+                        Text(entry.name)
+                        Spacer()
+                        Button("Find installer") { openInstallerSearch(for: entry.name) }.buttonStyle(.glass).controlSize(.small)
+                    }
+                }
+            } header: { Text("Install by hand") } footer: { Text("Not in Homebrew or the App Store, so download these from their websites.") }
+        }
     }
 
     @ViewBuilder

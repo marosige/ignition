@@ -14,10 +14,12 @@ enum PackageRef: Hashable {
     case cask(String), formula(String), mas(Int, String), vscode(String)
     /// An extension or plugin of another tool (tool id from `ExtensionTool`, extension id).
     case plugin(String, String)
+    /// An app installed from the web (not Homebrew, not the App Store), remembered by its name.
+    case manual(String)
 
     var title: String {
         switch self {
-        case .cask(let t), .formula(let t), .vscode(let t), .plugin(_, let t): return t
+        case .cask(let t), .formula(let t), .vscode(let t), .plugin(_, let t), .manual(let t): return t
         case .mas(_, let name): return name
         }
     }
@@ -29,6 +31,7 @@ enum PackageRef: Hashable {
         case .mas(let id, _): return p.mas.contains { $0.id == id }
         case .vscode(let t): return p.vscode.contains { $0.name == t }
         case .plugin(let tool, let t): return (p.extensions[tool] ?? []).contains { $0.name == t }
+        case .manual(let t): return p.manual.contains { $0.name == t }
         }
     }
 
@@ -40,6 +43,7 @@ enum PackageRef: Hashable {
         case .mas(let id, let name): p.mas.append(MasEntry(id: id, name: name))
         case .vscode(let t): p.vscode.append(PackageEntry(name: t, comment: comment))
         case .plugin(let tool, let t): p.extensions[tool, default: []].append(PackageEntry(name: t, comment: comment))
+        case .manual(let t): p.manual.append(PackageEntry(name: t, comment: comment))
         }
     }
 
@@ -52,6 +56,7 @@ enum PackageRef: Hashable {
         case .plugin(let tool, let t):
             p.extensions[tool]?.removeAll { $0.name == t }
             if p.extensions[tool]?.isEmpty == true { p.extensions[tool] = nil }
+        case .manual(let t): p.manual.removeAll { $0.name == t }
         }
     }
 }
@@ -80,6 +85,7 @@ extension PackageRef {
         case .mas(let id, _): return "mas:\(id)"
         case .vscode(let t): return "vscode:\(t)"
         case .plugin(let tool, let t): return "plugin:\(tool):\(t)"
+        case .manual(let t): return "manual:\(t)"
         }
     }
 }
@@ -109,6 +115,10 @@ final class BrewStore: ObservableObject {
     @Published var vscodeInstalled: Set<String> = []
     /// The `code` command (or the app) exists on this Mac.
     @Published var vscodeAvailable = false
+    /// Apps in the Applications folder that neither Homebrew nor the App Store manages.
+    @Published var otherApps: [OtherApp] = []
+    /// Of those, the ones Homebrew has a cask for (by app name).
+    @Published var otherMatches: [String: BrewPackage] = [:]
     /// Installed extensions per tool id, lowercased (only tools that can say).
     @Published var pluginsInstalled: [String: Set<String>] = [:]
     /// Tools (by id) that are on this Mac.
@@ -146,6 +156,7 @@ final class BrewStore: ObservableObject {
         defer { loading = false }
         do { catalog = try await Brew.loadCatalog(forceRefresh: force); loadError = nil }
         catch { loadError = error.localizedDescription }
+        updateOtherMatches()
     }
 
     func refreshInstalled() async {
@@ -177,6 +188,7 @@ final class BrewStore: ObservableObject {
         }.value
         toolsInstalled = Set(tools.0)
         pluginsInstalled = tools.1
+        await refreshOtherApps()
     }
 
     func isInstalled(_ ref: PackageRef) -> Bool {
@@ -186,6 +198,7 @@ final class BrewStore: ObservableObject {
         case .mas(let id, _): return masInstalled.contains(id)
         case .vscode(let t): return vscodeInstalled.contains(t.lowercased())
         case .plugin(let tool, let t): return pluginsInstalled[tool]?.contains(t.lowercased()) ?? false
+        case .manual(let t): return AppIconIndex.path(for: [t]) != nil
         }
     }
 
@@ -239,7 +252,7 @@ final class BrewStore: ObservableObject {
             switch ref {
             case .cask, .formula: return Brew.upgrade(brew, log: log).ok
             case .mas(let id, _): return Mas.upgrade(id, log: log).ok
-            case .vscode, .plugin: return true
+            case .vscode, .plugin, .manual: return true
             }
         }.value
         working.remove(key)
@@ -274,7 +287,7 @@ final class BrewStore: ObservableObject {
                 switch item.ref {
                 case .cask, .formula: return Brew.upgrade(item.brew, log: log).ok
                 case .mas(let id, _): return Mas.upgrade(id, log: log).ok
-                case .vscode, .plugin: return true
+                case .vscode, .plugin, .manual: return true
                 }
             }.value
             if ok, let info = updates[key] {
@@ -370,6 +383,7 @@ final class BrewStore: ObservableObject {
             case .vscode(let t): return Shell.run("code", ["--uninstall-extension", t])
             case .plugin(let tool, let t):
                 return ExtensionTool.tool(tool)?.uninstall(t) ?? ShellResult(status: 1, out: "", err: "Remove it inside the app.")
+            case .manual: return ShellResult(status: 1, out: "", err: "Drag the app to the Trash to remove it.")
             }
         }.value
         await refreshEverything()
@@ -529,7 +543,9 @@ struct UninstallButton: View {
     @State private var confirm = false
 
     var body: some View {
-        let installed = (assumeInstalled || store.isInstalled(ref)) && !ref.isIgnitionTool
+        // Apps from the web are dragged to the Trash by hand, so they get no uninstall button.
+        let removable: Bool = { if case .manual = ref { return false } else { return !ref.isIgnitionTool } }()
+        let installed = (assumeInstalled || store.isInstalled(ref)) && removable
         let activeHave = store.profiles(containing: ref, state: state).filter { state.layers.contains($0) }
         if installed {
             Button { confirm = true } label: { Image(systemName: "trash") }
@@ -727,7 +743,7 @@ struct PackageRow: View {
 
 /// How a package got here, shown as an icon.
 enum SoftwareSource {
-    case cask, formula, appStore, vscode
+    case cask, formula, appStore, vscode, other
 
     var symbol: String {
         switch self {
@@ -735,6 +751,7 @@ enum SoftwareSource {
         case .formula: return "terminal.fill"
         case .appStore: return "bag.fill"
         case .vscode: return "chevron.left.forwardslash.chevron.right"
+        case .other: return "globe"
         }
     }
     var label: String {
@@ -743,6 +760,7 @@ enum SoftwareSource {
         case .formula: return "Homebrew command line tool"
         case .appStore: return "Mac App Store"
         case .vscode: return "VS Code extension"
+        case .other: return "Installed from the web"
         }
     }
     var tint: Color {
@@ -751,6 +769,7 @@ enum SoftwareSource {
         case .formula: return .secondary
         case .appStore: return .blue
         case .vscode: return .blue
+        case .other: return .orange
         }
     }
 }
@@ -806,6 +825,9 @@ struct SourceBadge: View {
             else { AppStoreLogo(size: size) }
         case .vscode:
             glassSymbol(source.symbol, tint: .blue, background: Color.blue.opacity(0.22))
+        case .other:
+            if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
+            else { glassSymbol("app.dashed", tint: .orange, background: Color.orange.opacity(0.22)) }
         }
     }
 
@@ -814,6 +836,7 @@ struct SourceBadge: View {
         let plate = size * 0.5
         return Group {
             if source == .appStore { AppStoreLogo(size: plate * 0.8) }
+            else if source == .other { Image(systemName: "globe").font(.system(size: plate * 0.62)).foregroundStyle(.orange) }
             else { HomebrewMark(size: plate * 0.7) }
         }
         .frame(width: plate, height: plate)
@@ -851,7 +874,7 @@ struct InstalledView: View {
         var id: String { rawValue }
     }
     enum SourceFilter: String, CaseIterable, Identifiable {
-        case all = "Everything", apps = "Apps", tools = "Command line", appStore = "App Store"
+        case all = "Everything", apps = "Apps", tools = "Command line", appStore = "App Store", other = "Other"
         var id: String { rawValue }
         var title: String { self == .all ? "All" : rawValue }
     }
@@ -864,7 +887,12 @@ struct InstalledView: View {
             SoftwareItem(ref: .mas($0.id, $0.name), name: $0.name,
                          desc: store.masDescriptions[$0.id] ?? "Mac App Store", source: .appStore, package: nil)
         }
-        return (brew + mas).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let other = store.otherApps.map { app in
+            SoftwareItem(ref: .manual(app.name), name: app.name,
+                         desc: store.otherMatches[app.name].map { "Installed from the web · Homebrew has it as “\($0.token)”" } ?? "Installed from the web",
+                         source: .other, package: nil)
+        }
+        return (brew + mas + other).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// Stable order: rows never jump when you add something to a profile.
@@ -877,6 +905,7 @@ struct InstalledView: View {
             case .apps: if item.source != .cask { return false }
             case .tools: if item.source != .formula { return false }
             case .appStore: if item.source != .appStore { return false }
+            case .other: if item.source != .other { return false }
             }
             let have = store.profiles(containing: item.ref, state: state)
             if let profileFilter = memory.profileFilter { return have.contains(profileFilter) }
@@ -1031,6 +1060,23 @@ struct InstalledView: View {
         }
     }
 
+    /// For an app installed from the web: let Homebrew take it over when it has a cask, or look for its installer.
+    @ViewBuilder
+    private func otherActions(_ appName: String) -> some View {
+        if let package = store.otherMatches[appName] {
+            if store.working.contains(package.id) {
+                ProgressView().controlSize(.small)
+            } else {
+                Button("Use Homebrew") { Task { await store.adopt(package, state: state) } }
+                    .buttonStyle(.glass).controlSize(.small)
+                    .help("Let Homebrew manage this app from now on (it stays where it is and can then be updated here)")
+            }
+        }
+        Button { openInstallerSearch(for: appName) } label: { Image(systemName: "magnifyingglass") }
+            .buttonStyle(.borderless)
+            .help("Search the web for its installer")
+    }
+
     private func statusPill(_ text: String, symbol: String? = nil, color: Color) -> some View {
         HStack(spacing: 3) {
             if let symbol { Image(systemName: symbol) }
@@ -1078,6 +1124,7 @@ struct InstalledView: View {
                 Button("Update") { Task { await store.upgrade(item.ref, brew: item.package) } }
                     .buttonStyle(.glass).controlSize(.small)
             }
+            if case .manual(let appName) = item.ref { otherActions(appName) }
             PackagePills(ref: item.ref, comment: item.desc)
             UninstallButton(ref: item.ref, assumeInstalled: true)
         }

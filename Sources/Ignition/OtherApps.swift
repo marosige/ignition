@@ -1,0 +1,94 @@
+import SwiftUI
+import AppKit
+import IgnitionCore
+
+/// An app in the Applications folder that neither Homebrew nor the App Store manages.
+struct OtherApp: Identifiable, Hashable {
+    let name: String
+    let path: String
+    var id: String { path }
+}
+
+enum OtherAppScanner {
+    static func normalize(_ text: String) -> String {
+        text.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    /// Looks through the Applications folders. `managed` holds the normalized names of what Homebrew casks
+    /// and the App Store already cover.
+    nonisolated static func scan(managed: Set<String>) -> [OtherApp] {
+        let fm = FileManager.default
+        var roots = ["/Applications", expandTilde("~/Applications")]
+        // One level of sub-folders (vendor folders like "Setapp" or "JetBrains"), but not .app bundles.
+        for root in roots {
+            for entry in (try? fm.contentsOfDirectory(atPath: root)) ?? [] where !entry.hasSuffix(".app") {
+                var isDir: ObjCBool = false
+                if fm.fileExists(atPath: root + "/" + entry, isDirectory: &isDir), isDir.boolValue, !entry.hasPrefix(".") {
+                    roots.append(root + "/" + entry)
+                }
+            }
+        }
+        var found: [OtherApp] = []
+        var seen = Set<String>()
+        for root in roots {
+            for entry in (try? fm.contentsOfDirectory(atPath: root)) ?? [] where entry.hasSuffix(".app") {
+                let path = root + "/" + entry
+                let name = (entry as NSString).deletingPathExtension
+                // App Store apps carry a receipt; they are listed from `mas`.
+                if fm.fileExists(atPath: path + "/Contents/_MASReceipt") { continue }
+                let bundleID = Bundle(path: path)?.bundleIdentifier ?? ""
+                if bundleID.hasPrefix("com.apple.") || bundleID == "me.marosi.ignition" { continue }
+                let key = normalize(name)
+                if managed.contains(key) || !seen.insert(key).inserted { continue }
+                found.append(OtherApp(name: name, path: path))
+            }
+        }
+        return found.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+}
+
+extension BrewStore {
+    func refreshOtherApps() async {
+        let managed = Set((installed.flatMap { [$0.token, $0.name] } + masEntries.map(\.name)).map(OtherAppScanner.normalize))
+        otherApps = await Task.detached { OtherAppScanner.scan(managed: managed) }.value
+        updateOtherMatches()
+    }
+
+    /// Which of those apps Homebrew has a cask for (matched by name).
+    func updateOtherMatches() {
+        guard !catalog.isEmpty else { return }
+        var byKey: [String: BrewPackage] = [:]
+        for package in catalog where package.kind == .cask {
+            byKey[OtherAppScanner.normalize(package.token)] = package
+            let nameKey = OtherAppScanner.normalize(package.name)
+            if byKey[nameKey] == nil { byKey[nameKey] = package }
+        }
+        var matches: [String: BrewPackage] = [:]
+        for app in otherApps {
+            if let package = byKey[OtherAppScanner.normalize(app.name)] { matches[app.name] = package }
+        }
+        otherMatches = matches
+    }
+
+    /// Lets Homebrew take over an app that is already installed.
+    func adopt(_ package: BrewPackage, state: AppState) async {
+        let key = package.id
+        working.insert(key)
+        logs[key] = []
+        let result = await Task.detached { Brew.adopt(package) }.value
+        working.remove(key)
+        if result.ok {
+            await refreshEverything()
+        } else if !Privileged.cancelledByUser {
+            let tail = String(result.combined.trimmingCharacters(in: .whitespacesAndNewlines).suffix(600))
+            state.errorMessage = "Homebrew could not take over \(package.name).\n\n\(tail)"
+        }
+    }
+}
+
+/// Opens a web search for the app's installer.
+func openInstallerSearch(for name: String) {
+    var parts = URLComponents(string: "https://www.google.com/search")!
+    parts.queryItems = [URLQueryItem(name: "q", value: "\(name) download for macOS")]
+    if let url = parts.url { NSWorkspace.shared.open(url) }
+}

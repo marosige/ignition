@@ -205,10 +205,12 @@ public struct Packages: Codable, Equatable {
     public var vscode: [PackageEntry] = []
     /// Extensions and plugins of other tools (Cursor, IntelliJ IDEA, Android Studio…), by tool id.
     public var extensions: [String: [PackageEntry]] = [:]
+    /// Apps that are neither in Homebrew nor in the App Store: remembered by name, installed by hand from the web.
+    public var manual: [PackageEntry] = []
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case taps, brews, casks, mas, vscode, extensions }
+    enum CodingKeys: String, CodingKey { case taps, brews, casks, mas, vscode, extensions, manual }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -218,6 +220,7 @@ public struct Packages: Codable, Equatable {
         mas = try c.decodeIfPresent([MasEntry].self, forKey: .mas) ?? []
         vscode = try c.decodeIfPresent([PackageEntry].self, forKey: .vscode) ?? []
         extensions = try c.decodeIfPresent([String: [PackageEntry]].self, forKey: .extensions) ?? [:]
+        manual = try c.decodeIfPresent([PackageEntry].self, forKey: .manual) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -229,10 +232,11 @@ public struct Packages: Codable, Equatable {
         try c.encode(vscode, forKey: .vscode)
         let used = extensions.filter { !$0.value.isEmpty }
         if !used.isEmpty { try c.encode(used, forKey: .extensions) }
+        if !manual.isEmpty { try c.encode(manual, forKey: .manual) }
     }
 
     public var isEmpty: Bool {
-        taps.isEmpty && brews.isEmpty && casks.isEmpty && mas.isEmpty && vscode.isEmpty && extensions.values.allSatisfy(\.isEmpty)
+        taps.isEmpty && brews.isEmpty && casks.isEmpty && mas.isEmpty && vscode.isEmpty && manual.isEmpty && extensions.values.allSatisfy(\.isEmpty)
     }
 }
 
@@ -346,6 +350,7 @@ public struct Profile: Codable, Equatable {
             result.packages.brews = uniqueEntries(result.packages.brews + layer.packages.brews)
             result.packages.casks = uniqueEntries(result.packages.casks + layer.packages.casks)
             result.packages.vscode = uniqueEntries(result.packages.vscode + layer.packages.vscode)
+            result.packages.manual = uniqueEntries(result.packages.manual + layer.packages.manual)
             for (tool, list) in layer.packages.extensions {
                 result.packages.extensions[tool] = uniqueEntries((result.packages.extensions[tool] ?? []) + list)
             }

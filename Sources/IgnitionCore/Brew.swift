@@ -203,6 +203,14 @@ public enum Brew {
 
     // MARK: Actions
 
+    /// Lets Homebrew take over an app that is already in /Applications (`--adopt`), instead of failing.
+    @discardableResult
+    public static func adopt(_ p: BrewPackage) -> ShellResult {
+        Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
+            Shell.run("brew", ["install", "--cask", "--adopt", p.token], env: env)
+        }
+    }
+
     @discardableResult
     public static func install(_ p: BrewPackage, log: @escaping (String) -> Void) -> ShellResult {
         Privileged.withRequiredAskpass(p.kind == .cask, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
