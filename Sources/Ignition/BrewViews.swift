@@ -104,6 +104,16 @@ final class BrewStore: ObservableObject {
     @Published var updatingNow: Set<String> = []
     /// What was just updated: item key to the version it now has (shown until the next update run).
     @Published var updatedTo: [String: String] = [:]
+    /// App Store descriptions (id to first lines), fetched on demand for the Installed list.
+    @Published var masDescriptions: [Int: String] = [:]
+    private var masDescriptionRequested = Set<Int>()
+
+    func loadMasDescription(_ id: Int) async {
+        guard masDescriptionRequested.insert(id).inserted else { return }
+        guard let text = await AppStoreCatalog.lookup(id: id)?.description else { return }
+        masDescriptions[id] = text.replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     private var lastUpgradeKey: String?
     @Published var lastUpdateCheck: Date?
 
@@ -722,32 +732,35 @@ struct SourceBadge: View {
     private var base: some View {
         switch source {
         case .formula:
-            glassSymbol(source.symbol, tint: source.tint)
+            // Command line tools: a terminal tile, gray so it differs from the orange app fallback.
+            glassSymbol(source.symbol, tint: .primary.opacity(0.7), background: Color.gray.opacity(0.28))
         case .cask:
             if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
-            else { glassSymbol("app.dashed", tint: .secondary) }
+            else { glassSymbol("app.dashed", tint: .orange, background: Color.orange.opacity(0.22)) }
         case .appStore:
             if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
             else { AppStoreLogo(size: size) }
         }
     }
 
+    /// Corner mark: the real Homebrew or App Store logo on a small round plate.
     private var mark: some View {
-        let isStore = source == .appStore
-        return Image(systemName: isStore ? "bag.fill" : "mug.fill")
-            .font(.system(size: size * 0.26, weight: .bold))
-            .foregroundStyle(.white)
-            .frame(width: size * 0.46, height: size * 0.46)
-            .background(isStore ? Color.blue : Color.orange, in: .circle)
-            .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
+        let plate = size * 0.5
+        return Group {
+            if source == .appStore { AppStoreLogo(size: plate * 0.8) }
+            else { HomebrewMark(size: plate * 0.7) }
+        }
+        .frame(width: plate, height: plate)
+        .background(Color(nsColor: .windowBackgroundColor), in: .circle)
+        .overlay(Circle().strokeBorder(.quaternary, lineWidth: 0.5))
     }
 
-    private func glassSymbol(_ name: String, tint: Color) -> some View {
+    private func glassSymbol(_ name: String, tint: Color, background: Color) -> some View {
         Image(systemName: name)
             .font(.system(size: size * 0.5))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .glassEffect(.regular, in: .rect(cornerRadius: size * 0.27))
+            .glassEffect(.regular.tint(background), in: .rect(cornerRadius: size * 0.27))
     }
 }
 
@@ -781,7 +794,8 @@ struct InstalledView: View {
             SoftwareItem(ref: $0.ref, name: $0.name, desc: $0.desc, source: $0.kind == .cask ? .cask : .formula, package: $0)
         }
         let mas = store.masEntries.map {
-            SoftwareItem(ref: .mas($0.id, $0.name), name: $0.name, desc: "Mac App Store", source: .appStore, package: nil)
+            SoftwareItem(ref: .mas($0.id, $0.name), name: $0.name,
+                         desc: store.masDescriptions[$0.id] ?? "Mac App Store", source: .appStore, package: nil)
         }
         return (brew + mas).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
@@ -823,6 +837,8 @@ struct InstalledView: View {
             else if filtered.isEmpty { ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle") }
         }
         .navigationTitle("Installed")
+        // The green "Updated to …" only lives while you stay here; later the description is back.
+        .onDisappear { store.updatedTo = [:] }
         .rememberScroll("installed")
         .searchable(text: $memory.query, placement: .toolbar)
         .toolbar { PageToolbar {
@@ -883,7 +899,7 @@ struct InstalledView: View {
                 Toggle("Only these", isOn: $memory.updatesOnly).toggleStyle(.button).buttonStyle(.glass).controlSize(.small)
             }
             Spacer()
-            Button { Task { await store.checkUpdates(refresh: true) } } label: {
+            Button { store.updatedTo = [:]; Task { await store.checkUpdates(refresh: true) } } label: {
                 Label("Check", systemImage: "arrow.triangle.2.circlepath")
             }
             .buttonStyle(.glass).controlSize(.small)
@@ -925,10 +941,11 @@ struct InstalledView: View {
                     } else if let to = store.updatedTo[key] {
                         StatusLabel(text: "Updated to \(to)", symbol: "checkmark.circle.fill", color: .green)
                     } else {
-                        Text(item.desc).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(item.desc).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
                 .contentShape(Rectangle())
+                .task { if case .mas(let id, _) = item.ref { await store.loadMasDescription(id) } }
             }
             .buttonStyle(.plain)
             .disabled(item.package == nil && !item.ref.isAppStore)
