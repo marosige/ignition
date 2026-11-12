@@ -122,6 +122,8 @@ struct DockEditorView: View {
             }
         }
         .listStyle(.inset)
+        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .contentMargins(.vertical, 12, for: .scrollContent)
         .navigationTitle("Dock Layout")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -335,6 +337,8 @@ struct FinderSidebarView: View {
             }
         }
         .listStyle(.inset)
+        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .contentMargins(.vertical, 12, for: .scrollContent)
         .navigationTitle("Finder Sidebar")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
