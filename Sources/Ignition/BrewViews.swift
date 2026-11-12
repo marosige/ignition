@@ -1031,26 +1031,62 @@ struct InstalledView: View {
     private var scopePicker: some View {
         HStack(spacing: 10) {
             Text("Show").font(.callout).foregroundStyle(.secondary)
-            HStack(spacing: 4) {
-                scopeButton(title: "This Mac", symbol: "laptopcomputer", color: .accentColor, count: thisMacItems.count,
-                            selected: memory.scope == nil) { memory.scope = nil }
-                ForEach(state.profileNames, id: \.self) { name in
-                    scopeButton(title: name.capitalized, symbol: state.icon(of: name), color: state.color(of: name),
-                                count: itemCount(name), selected: memory.scope == name) { memory.scope = name }
-                }
+            // The strip when it fits; a single menu button when there are too many profiles for the width.
+            ViewThatFits(in: .horizontal) {
+                scopeStrip
+                scopeMenu
             }
-            .padding(3)
-            .background(Color.primary.opacity(0.06), in: .capsule)
-            if let scope = memory.scope, !state.layers.contains(scope) {
-                Text("not on this Mac").font(.caption).foregroundStyle(.orange)
-            }
-            Spacer()
+            Spacer(minLength: 8)
             Text("\(filtered.count) of \(items.count)").font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).fixedSize()
             filterMenu
         }
         .padding(.horizontal, 24)
         .padding(.top, 10)
+    }
+
+    private var scopeStrip: some View {
+        HStack(spacing: 4) {
+            scopeButton(title: "This Mac", symbol: "laptopcomputer", color: .accentColor, count: thisMacItems.count,
+                        selected: memory.scope == nil, followed: true) { memory.scope = nil }
+            ForEach(state.profileNames, id: \.self) { name in
+                scopeButton(title: name.capitalized, symbol: state.icon(of: name), color: state.color(of: name),
+                            count: itemCount(name), selected: memory.scope == name,
+                            followed: state.layers.contains(name)) { memory.scope = name }
+            }
+        }
+        .padding(3)
+        .background(Color.primary.opacity(0.06), in: .capsule)
+        .fixedSize()
+    }
+
+    /// The same choice as one dropdown, for a narrow window or many profiles.
+    private var scopeMenu: some View {
+        let current = memory.scope
+        let color = current.map { state.color(of: $0) } ?? Color.accentColor
+        return Menu {
+            Button { memory.scope = nil } label: {
+                Label("This Mac · \(thisMacItems.count)", systemImage: current == nil ? "checkmark" : "laptopcomputer")
+            }
+            Divider()
+            ForEach(state.profileNames, id: \.self) { name in
+                Button { memory.scope = name } label: {
+                    Label("\(name.capitalized) · \(itemCount(name))" + (state.layers.contains(name) ? "" : " (not on this Mac)"),
+                          systemImage: current == name ? "checkmark" : (state.icon(of: name) ?? "square.stack.3d.up"))
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: current.flatMap { state.icon(of: $0) } ?? (current == nil ? "laptopcomputer" : "square.stack.3d.up"))
+                Text(current?.capitalized ?? "This Mac").lineLimit(1)
+                Text("\(current.map { itemCount($0) } ?? thisMacItems.count)")
+                    .font(.caption2.weight(.bold))
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(color.opacity(0.25), in: .capsule)
+            }
+            .foregroundStyle(color)
+        }
+        .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
     }
 
     /// The narrowing filters in one menu next to the scope picker, so there is a single bar.
@@ -1091,16 +1127,21 @@ struct InstalledView: View {
         .help("Filter the list")
     }
 
-    private func scopeButton(title: String, symbol: String?, color: Color, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func scopeButton(title: String, symbol: String?, color: Color, count: Int, selected: Bool, followed: Bool,
+                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let symbol { Image(systemName: symbol) }
-                Text(title)
+                Text(title).lineLimit(1).fixedSize()
                 Text("\(count)")
                     .font(.caption2.weight(.bold))
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .background(color.opacity(count > 0 ? 0.25 : 0.08), in: .capsule)
                     .opacity(count > 0 ? 1 : 0.55)
+                if !followed {
+                    // A profile this Mac does not follow.
+                    Circle().fill(Color.orange).frame(width: 6, height: 6)
+                }
             }
             .font(.callout.weight(.semibold))
             .padding(.horizontal, 14).frame(height: 30)
@@ -1110,6 +1151,7 @@ struct InstalledView: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .help(followed ? "" : "Not on this Mac: this Mac does not follow this profile")
     }
 
     private var filtersActive: Bool {
