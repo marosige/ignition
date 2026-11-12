@@ -380,6 +380,8 @@ struct LoginAppsView: View {
     @State private var showPicker = false
     /// Apps System Settings opens at login (nil: not read yet).
     @State private var systemItems: [String]?
+    /// Ignition's own launch agent is installed and matches what this Mac's profiles plan.
+    @State private var agentCurrent = false
 
     /// One list: every app that a profile opens at login or that System Settings opens, A to Z.
     /// Adding to or removing from a profile changes a row's pills, never the layout of the page.
@@ -390,6 +392,11 @@ struct LoginAppsView: View {
             for name in profile.startup.apps { byKey[name.lowercased()] = name }
         }
         return byKey.values.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// Planned for this Mac by a profile it follows.
+    private func plannedHere(_ name: String) -> Bool {
+        state.effective.startup.apps.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
     }
 
     private func inSystem(_ name: String) -> Bool {
@@ -413,7 +420,7 @@ struct LoginAppsView: View {
                 HStack {
                     Text("Open at login, A to Z").listTitle()
                     Spacer()
-                    Text("Profile pills: where it is planned. System Settings: set on this Mac.")
+                    Text("Pills: planned in a profile. Tag: how it opens on this Mac.")
                         .font(.caption).foregroundStyle(.tertiary).padding(.top, 6)
                 }
             } footer: {
@@ -474,12 +481,8 @@ struct LoginAppsView: View {
             Group {
                 if inSystem(name) {
                     HStack(spacing: 6) {
-                        Label("On this Mac", systemImage: "laptopcomputer")
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(Color.secondary.opacity(0.15), in: .capsule)
-                            .foregroundStyle(.secondary)
-                            .help("A login item in System Settings on this Mac")
+                        sourceTag("System Settings", "gearshape", .secondary,
+                                  help: "A login item in System Settings on this Mac")
                         Button {
                             Task {
                                 let failure = await Task.detached { Setup.removeSystemLoginItem(name) }.value
@@ -495,11 +498,18 @@ struct LoginAppsView: View {
                         .buttonStyle(.borderless)
                         .help("Remove from the Login Items in System Settings on this Mac")
                     }
+                } else if plannedHere(name) {
+                    // Opened by Ignition's own launch agent: that is how a profile's login apps work.
+                    if agentCurrent {
+                        sourceTag("Ignition", "flame.fill", .orange, help: "Opened at login by Ignition's launch agent")
+                    } else {
+                        sourceTag("Not applied", "exclamationmark.circle", .orange, help: "Apply sets it up on this Mac")
+                    }
                 } else {
                     Color.clear
                 }
             }
-            .frame(width: 130, alignment: .trailing)
+            .frame(width: 150, alignment: .trailing)
         }
         .cardRow()
     }
@@ -515,7 +525,18 @@ struct LoginAppsView: View {
         }
     }
 
+    private func sourceTag(_ title: String, _ symbol: String, _ color: Color, help: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(color.opacity(0.15), in: .capsule)
+            .foregroundStyle(color)
+            .help(help)
+    }
+
     private func loadSystemItems() async {
+        let startup = state.effective.startup
+        agentCurrent = await Task.detached { Setup.startupIsCurrent(startup) }.value
         systemItems = await Task.detached { Setup.systemLoginItems() }.value
     }
 
