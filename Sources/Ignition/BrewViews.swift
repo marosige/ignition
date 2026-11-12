@@ -876,8 +876,8 @@ struct InstalledView: View {
     enum PlanFilter: String, CaseIterable, Identifiable {
         case all = "All", planned = "In a profile", open = "Not in a profile"
         /// Installed here, but no profile this Mac follows has it: in none, or only in a profile that is not on
-        /// this Mac (a candidate to move into Base, say).
-        case uncovered = "Not for this Mac"
+        /// this Mac (a candidate to move into Base, say). Shown as "Unmanaged".
+        case uncovered = "Unmanaged"
         var id: String { rawValue }
     }
     enum SourceFilter: String, CaseIterable, Identifiable {
@@ -1010,6 +1010,7 @@ struct InstalledView: View {
             }
             Spacer()
             Text("\(filtered.count) of \(items.count)").font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).fixedSize()
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 10)
