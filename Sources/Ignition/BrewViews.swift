@@ -1180,17 +1180,19 @@ struct InstalledView: View {
             switch item.ref {
             case .cask, .formula:
                 if let package = item.package {
-                    Button("Install") { Task { await store.install(package, addTo: nil, state: state) } }
-                        .buttonStyle(.glass).controlSize(.small)
+                    Button { Task { await store.install(package, addTo: nil, state: state) } } label: { Image(systemName: "arrow.down.to.line") }
+                        .buttonStyle(.borderless)
+                        .help("Install on this Mac")
                 }
             case .mas(let id, let name):
-                Button("Install") {
+                Button {
                     Task {
                         let result = await store.installFromAppStore(MasEntry(id: id, name: name))
                         if !result.ok, !Privileged.cancelledByUser { state.errorMessage = result.combined.isEmpty ? "Could not install \(name)." : result.combined }
                     }
-                }
-                .buttonStyle(.glass).controlSize(.small)
+                } label: { Image(systemName: "arrow.down.to.line") }
+                .buttonStyle(.borderless)
+                .help("Install from the App Store")
                 .disabled(!Mas.isInstalled)
             case .manual(let appName):
                 Button { openInstallerSearch(for: appName) } label: { Image(systemName: "magnifyingglass") }
@@ -1271,7 +1273,7 @@ struct InstalledView: View {
             .disabled(item.package == nil && !item.ref.isAppStore)
             Spacer()
             if !item.installed {
-                missingActions(item)
+                // The install button sits at the end of the row, where the uninstall button is for installed software.
             } else if store.updatingNow.contains(item.ref.key) || store.working.contains(item.ref.key) {
                 ProgressView().controlSize(.small)
             } else if store.updates[item.ref.key] != nil, !store.working.contains("all") {
@@ -1280,7 +1282,7 @@ struct InstalledView: View {
             }
             if item.installed, case .manual(let appName) = item.ref { otherActions(appName) }
             PackagePills(ref: item.ref, comment: item.desc)
-            if item.installed { UninstallButton(ref: item.ref, assumeInstalled: true) }
+            if item.installed { UninstallButton(ref: item.ref, assumeInstalled: true) } else { missingActions(item) }
         }
     }
 }
