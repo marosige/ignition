@@ -18,7 +18,7 @@ struct IgnitionApp: App {
                 .environmentObject(discoverMemory)
                 .environmentObject(installedMemory)
                 .environmentObject(settingsMemory)
-                .frame(minWidth: 940, minHeight: 620)
+                .frame(minWidth: 1040, minHeight: 620)
         }
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1080, height: 720)
@@ -45,9 +45,11 @@ struct ContentView: View {
     @EnvironmentObject var store: BrewStore
 
     var body: some View {
-        NavigationSplitView {
+        // The sidebar stays open at a fixed width: no collapsing, no squeezing it until the text is cut off.
+        NavigationSplitView(columnVisibility: .constant(.all)) {
             SidebarView(selection: Binding(get: { state.destination }, set: { state.navigate(to: $0) }))
-                .navigationSplitViewColumnWidth(min: 230, ideal: 250, max: 300)
+                .navigationSplitViewColumnWidth(260)
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             // Package pages replace the section instead of being pushed, so only the
             // toolbar's own back/forward buttons exist.
