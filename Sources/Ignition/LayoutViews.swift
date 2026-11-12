@@ -474,6 +474,12 @@ struct LoginAppsView: View {
                 Button { showPicker = true } label: { Label("Add", systemImage: "plus") }
                     .labelStyle(.titleAndIcon)
             }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                Button { openLoginItemsSettings() } label: { Label("System Settings", systemImage: "gearshape") }
+                    .labelStyle(.titleAndIcon)
+                    .help("Open Login Items & Extensions in System Settings")
+            }
         } }
         .sheet(isPresented: $showPicker) {
             AppPickerSheet { app in
