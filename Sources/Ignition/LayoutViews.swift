@@ -381,71 +381,44 @@ struct LoginAppsView: View {
     /// Apps System Settings opens at login (nil: not read yet).
     @State private var systemItems: [String]?
 
+    /// One list: every app that a profile opens at login or that System Settings opens, A to Z.
+    /// Adding to or removing from a profile changes a row's pills, never the layout of the page.
+    private var names: [String] {
+        var byKey: [String: String] = [:]
+        for name in systemItems ?? [] { byKey[name.lowercased()] = name }
+        for profile in state.profiles.values {
+            for name in profile.startup.apps { byKey[name.lowercased()] = name }
+        }
+        return byKey.values.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    private func inSystem(_ name: String) -> Bool {
+        (systemItems ?? []).contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
     var body: some View {
         List {
-            ProfileTargetPicker().profilePickerRow()
             Section {
-                ForEach(state.editing.startup.apps, id: \.self) { name in
-                    HStack(spacing: 12) {
-                        if let path = AppIconIndex.path(for: [name]) { AppIcon(path: path, size: 26) }
-                        Text(name)
-                        Spacer()
-                        ProfileMoveMenu(from: state.device.editingProfile) { target in move(name, to: target) }
-                        Button(role: .destructive) { update { $0.startup.apps.removeAll { $0 == name } } } label: {
-                            Image(systemName: "minus.circle")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Remove from this profile")
+                ForEach(names, id: \.self) { name in row(name) }
+                if names.isEmpty {
+                    if systemItems == nil {
+                        HStack { ProgressView().controlSize(.small); Text("Reading System Settings…").foregroundStyle(.secondary) }
+                            .cardRow()
+                    } else {
+                        EmptyRow(symbol: "power", title: "No login apps yet",
+                                 hint: "Add an app to open it when you log in.")
                     }
-                    .cardRow()
-                }
-                if state.editing.startup.apps.isEmpty {
-                    EmptyRow(symbol: "power", title: "No login apps in this profile yet",
-                             hint: "Add an app, or take one from the System Settings list below.")
                 }
             } header: {
-                Text("Open at login").listTitle()
-            } footer: {
-                Text("Ignition installs one launch agent that opens these apps in order a few seconds after login.").listCaption()
-            }
-
-            Section {
-                if let items = systemItems {
-                    ForEach(items, id: \.self) { name in
-                        HStack(spacing: 12) {
-                            if let path = AppIconIndex.path(for: [name]) { AppIcon(path: path, size: 26) }
-                            Text(name)
-                            Spacer()
-                            LoginAppPills(name: name)
-                            Button {
-                                Task {
-                                    let failure = await Task.detached { Setup.removeSystemLoginItem(name) }.value
-                                    await loadSystemItems()
-                                    // Still listed: macOS refused (permission for System Events, or an item that
-                                    // belongs to an app's own background setting). Send the user to System Settings.
-                                    if (systemItems ?? []).contains(name) {
-                                        state.errorMessage = "“\(name)” could not be removed here" + (failure.map { ": \($0)" } ?? ".")
-                                            + " Remove it in System Settings > General > Login Items & Extensions."
-                                    }
-                                }
-                            } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless)
-                            .help("Remove from the Login Items in System Settings")
-                        }
-                        .cardRow()
-                    }
-                    if items.isEmpty {
-                        EmptyRow(symbol: "checkmark.circle", title: "No login items are set in System Settings")
-                    }
-                } else {
-                    HStack { ProgressView().controlSize(.small); Text("Reading System Settings…").foregroundStyle(.secondary) }
-                        .cardRow()
+                HStack {
+                    Text("Open at login, A to Z").listTitle()
+                    Spacer()
+                    Text("Profile pills: where it is planned. System Settings: set on this Mac.")
+                        .font(.caption).foregroundStyle(.tertiary).padding(.top, 6)
                 }
-            } header: {
-                Text("Set on this Mac in System Settings").listTitle()
             } footer: {
                 HStack {
-                    Text("These open at login through macOS itself. Add them to a profile to get them on your other Macs.")
+                    Text("Profile apps are opened by one launch agent that Ignition installs, in order, a few seconds after login. System Settings items are opened by macOS itself.")
                     Spacer()
                     Button("Open Login Items Settings") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") { NSWorkspace.shared.open(url) }
@@ -456,10 +429,16 @@ struct LoginAppsView: View {
             }
 
             Section {
-                Toggle("Close Finder windows after login", isOn: Binding(
-                    get: { state.editing.startup.closeFinderWindows },
-                    set: { v in update { $0.startup.closeFinderWindows = v } }))
-                    .cardRow()
+                HStack(spacing: 12) {
+                    Toggle("Close Finder windows after login", isOn: Binding(
+                        get: { state.editing.startup.closeFinderWindows },
+                        set: { v in update { $0.startup.closeFinderWindows = v } }))
+                    Spacer()
+                    ProfileTargetPicker()
+                }
+                .cardRow()
+            } header: {
+                Text("Option").listTitle()
             }
         }
         .cardList()
@@ -472,8 +451,53 @@ struct LoginAppsView: View {
             }
         } }
         .sheet(isPresented: $showPicker) {
-            AppPickerSheet { app in update { if !$0.startup.apps.contains(app.name) { $0.startup.apps.append(app.name) } } }
+            AppPickerSheet { app in
+                // New apps go to the profile this Mac follows last; the pills move them elsewhere.
+                let target = state.layers.last ?? state.device.editingProfile
+                guard var profile = state.profiles[target] else { return }
+                if !profile.startup.apps.contains(where: { $0.caseInsensitiveCompare(app.name) == .orderedSame }) {
+                    profile.startup.apps.append(app.name)
+                    state.profiles[target] = profile
+                    state.persist(target)
+                }
+            }
         }
+    }
+
+    private func row(_ name: String) -> some View {
+        HStack(spacing: 12) {
+            if let path = AppIconIndex.path(for: [name]) { AppIcon(path: path, size: 26) }
+            else { Image(systemName: "app.dashed").foregroundStyle(.secondary).frame(width: 26, height: 26) }
+            Text(name)
+            Spacer()
+            LoginAppPills(name: name)
+            // Fixed column, so rows line up whether or not the app is also in System Settings.
+            Group {
+                if inSystem(name) {
+                    Button {
+                        Task {
+                            let failure = await Task.detached { Setup.removeSystemLoginItem(name) }.value
+                            await loadSystemItems()
+                            // Still listed: macOS refused (permission for System Events, or an item that
+                            // belongs to an app's own background setting).
+                            if inSystem(name) {
+                                state.errorMessage = "“\(name)” could not be removed here" + (failure.map { ": \($0)" } ?? ".")
+                                    + " Remove it in System Settings > General > Login Items & Extensions."
+                            }
+                        }
+                    } label: {
+                        Label("System Settings", systemImage: "minus.circle")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Set in System Settings – click to remove it there")
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: 128, alignment: .trailing)
+        }
+        .cardRow()
     }
 
     private func loadSystemItems() async {
@@ -484,14 +508,6 @@ struct LoginAppsView: View {
         var p = state.editing
         change(&p)
         state.editing = p
-    }
-
-    private func move(_ name: String, to target: String) {
-        guard var destination = state.profiles[target] else { return }
-        if !destination.startup.apps.contains(name) { destination.startup.apps.append(name) }
-        state.profiles[target] = destination
-        state.persist(target)
-        update { $0.startup.apps.removeAll { $0 == name } }
     }
 }
 
