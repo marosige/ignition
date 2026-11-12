@@ -584,8 +584,14 @@ struct BrewDiscoverView: View {
             guard old.isEmpty, !new.isEmpty, centerFocused else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                 toolbarFocused = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    NSApp.sendAction(#selector(NSResponder.moveToEndOfLine(_:)), to: nil, from: nil)
+                // The field selects everything when it gets focus, and does so a moment later than
+                // we can tell. Put the cursor at the end a few times so the next key adds, not replaces.
+                for delay in [0.05, 0.15, 0.3] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView,
+                              editor.selectedRange().length > 0 else { return }
+                        editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+                    }
                 }
             }
         }
