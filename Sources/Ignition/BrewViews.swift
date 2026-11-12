@@ -864,10 +864,13 @@ struct SoftwareItem: Identifiable {
     let desc: String
     let source: SoftwareSource
     var package: BrewPackage?
+    /// On this Mac now. False for what a profile lists but this Mac lacks.
+    var installed = true
     var id: PackageRef { ref }
 }
 
-/// Everything installed here – Homebrew apps and tools plus App Store apps – in one list.
+/// All the software of this Mac and of the profiles in one list: what is installed here, and what profiles list
+/// but this Mac lacks (marked "Not installed", with an Install button).
 struct InstalledView: View {
     @EnvironmentObject var store: BrewStore
     @EnvironmentObject var state: AppState
@@ -878,6 +881,11 @@ struct InstalledView: View {
         /// Installed here, but no profile this Mac follows has it: in none, or only in a profile that is not on
         /// this Mac (a candidate to move into Base, say). Shown as "Unmanaged".
         case uncovered = "Unmanaged"
+        var id: String { rawValue }
+    }
+    /// On this Mac or only in a profile.
+    enum StateFilter: String, CaseIterable, Identifiable {
+        case all = "Installed and missing", installed = "Installed", missing = "Not installed"
         var id: String { rawValue }
     }
     enum SourceFilter: String, CaseIterable, Identifiable {
@@ -899,7 +907,34 @@ struct InstalledView: View {
                          desc: store.otherMatches[app.name].map { "Installed from other sources · Homebrew has it as “\($0.token)”" } ?? "Installed from other sources",
                          source: .other, package: nil)
         }
-        return (brew + mas + other).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        var all = brew + mas + other
+        // What profiles list but this Mac does not have (also profiles this Mac does not follow).
+        var seen = Set(all.map { $0.ref.key })
+        func catalogEntry(_ kind: BrewPackage.Kind, _ token: String) -> BrewPackage {
+            store.catalog.first { $0.kind == kind && $0.token == token } ?? BrewPackage(kind: kind, token: token)
+        }
+        for profile in state.profiles.values {
+            let pk = profile.packages
+            for e in pk.casks where seen.insert(PackageRef.cask(e.name).key).inserted {
+                let p = catalogEntry(.cask, e.name)
+                all.append(SoftwareItem(ref: .cask(e.name), name: p.name, desc: p.desc.isEmpty ? (e.comment ?? "") : p.desc,
+                                        source: .cask, package: p, installed: false))
+            }
+            for e in pk.brews where seen.insert(PackageRef.formula(e.name).key).inserted {
+                let p = catalogEntry(.formula, e.name)
+                all.append(SoftwareItem(ref: .formula(e.name), name: p.name, desc: p.desc.isEmpty ? (e.comment ?? "") : p.desc,
+                                        source: .formula, package: p, installed: false))
+            }
+            for m in pk.mas where seen.insert(PackageRef.mas(m.id, m.name).key).inserted {
+                all.append(SoftwareItem(ref: .mas(m.id, m.name), name: m.name,
+                                        desc: store.masDescriptions[m.id] ?? "Mac App Store", source: .appStore, package: nil, installed: false))
+            }
+            for e in pk.manual where AppIconIndex.path(for: [e.name]) == nil && seen.insert(PackageRef.manual(e.name).key).inserted {
+                all.append(SoftwareItem(ref: .manual(e.name), name: e.name, desc: "Installed from other sources",
+                                        source: .other, package: nil, installed: false))
+            }
+        }
+        return all.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// Stable order: rows never jump when you add something to a profile.
@@ -907,6 +942,11 @@ struct InstalledView: View {
         items.filter { item in
             guard memory.query.isEmpty || item.name.localizedCaseInsensitiveContains(memory.query) || item.desc.localizedCaseInsensitiveContains(memory.query) else { return false }
             if memory.updatesOnly, store.updates[item.ref.key] == nil { return false }
+            switch memory.stateFilter {
+            case .all: break
+            case .installed: if !item.installed { return false }
+            case .missing: if item.installed { return false }
+            }
             switch memory.sourceFilter {
             case .all: break
             case .apps: if item.source != .cask { return false }
@@ -941,7 +981,7 @@ struct InstalledView: View {
             if items.isEmpty { ContentUnavailableView("Nothing installed yet", systemImage: "mug") }
             else if filtered.isEmpty { ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle") }
         }
-        .navigationTitle("Installed")
+        .navigationTitle("All Software")
         // The green "Updated to …" only lives while you stay here; later the description is back.
         .onDisappear { store.updatedTo = [:] }
         .alert("Update failed", isPresented: Binding(get: { store.updateError != nil }, set: { if !$0 { store.updateError = nil } })) {
@@ -964,7 +1004,7 @@ struct InstalledView: View {
     }
 
     private var filtersActive: Bool {
-        memory.sourceFilter != .all || memory.planFilter != .all || memory.profileFilter != nil || memory.updatesOnly
+        memory.sourceFilter != .all || memory.planFilter != .all || memory.profileFilter != nil || memory.updatesOnly || memory.stateFilter != .all
     }
 
     /// The main choice is the plan: everything, what a profile lists, or what none does. The profile and the
@@ -1001,9 +1041,19 @@ struct InstalledView: View {
             }
             .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
 
+            Menu {
+                ForEach(StateFilter.allCases) { option in
+                    choice(option.rawValue, checked: memory.stateFilter == option) { memory.stateFilter = option }
+                }
+            } label: {
+                Label(memory.stateFilter == .all ? "On this Mac" : memory.stateFilter.rawValue, systemImage: "laptopcomputer")
+                    .foregroundStyle(memory.stateFilter != .all ? Color.accentColor : Color.primary)
+            }
+            .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
+
             if filtersActive {
                 Button("Clear") {
-                    memory.sourceFilter = .all; memory.planFilter = .all
+                    memory.sourceFilter = .all; memory.planFilter = .all; memory.stateFilter = .all
                     memory.profileFilter = nil; memory.updatesOnly = false
                 }
                 .buttonStyle(.link)
@@ -1070,6 +1120,38 @@ struct InstalledView: View {
         }
     }
 
+    /// What a profile lists but this Mac lacks: install it here (or look for the installer of an app from the web).
+    @ViewBuilder
+    private func missingActions(_ item: SoftwareItem) -> some View {
+        let busy = store.working.contains(item.ref.key) || store.working.contains(item.package?.id ?? "")
+        if busy {
+            ProgressView().controlSize(.small)
+        } else {
+            switch item.ref {
+            case .cask, .formula:
+                if let package = item.package {
+                    Button("Install") { Task { await store.install(package, addTo: nil, state: state) } }
+                        .buttonStyle(.glass).controlSize(.small)
+                }
+            case .mas(let id, let name):
+                Button("Install") {
+                    Task {
+                        let result = await store.installFromAppStore(MasEntry(id: id, name: name))
+                        if !result.ok, !Privileged.cancelledByUser { state.errorMessage = result.combined.isEmpty ? "Could not install \(name)." : result.combined }
+                    }
+                }
+                .buttonStyle(.glass).controlSize(.small)
+                .disabled(!Mas.isInstalled)
+            case .manual(let appName):
+                Button { openInstallerSearch(for: appName) } label: { Image(systemName: "magnifyingglass") }
+                    .buttonStyle(.borderless)
+                    .help("Search the web for the installer")
+            case .vscode, .plugin:
+                EmptyView()
+            }
+        }
+    }
+
     /// For an app installed from the web: let Homebrew take it over when it has a cask, or look for its installer.
     @ViewBuilder
     private func otherActions(_ appName: String) -> some View {
@@ -1110,7 +1192,13 @@ struct InstalledView: View {
                     HStack(spacing: 8) {
                         Text(item.name).font(.headline)
                         // What is happening to it sits next to the name in a pill; the description stays below.
-                        if store.updatingNow.contains(key) || store.working.contains(key) {
+                        if !item.installed {
+                            if store.working.contains(key) || store.working.contains(item.package?.id ?? "") {
+                                statusPill("Installing…", color: .orange)
+                            } else {
+                                statusPill("Not installed", symbol: "arrow.down.circle.dashed", color: .orange)
+                            }
+                        } else if store.updatingNow.contains(key) || store.working.contains(key) {
                             statusPill("Updating…", color: .orange)
                         } else if let info = store.updates[key] {
                             let waiting = store.working.contains("all")
@@ -1128,15 +1216,17 @@ struct InstalledView: View {
             .buttonStyle(.plain)
             .disabled(item.package == nil && !item.ref.isAppStore)
             Spacer()
-            if store.updatingNow.contains(item.ref.key) || store.working.contains(item.ref.key) {
+            if !item.installed {
+                missingActions(item)
+            } else if store.updatingNow.contains(item.ref.key) || store.working.contains(item.ref.key) {
                 ProgressView().controlSize(.small)
             } else if store.updates[item.ref.key] != nil, !store.working.contains("all") {
                 Button("Update") { Task { await store.upgrade(item.ref, brew: item.package) } }
                     .buttonStyle(.glass).controlSize(.small)
             }
-            if case .manual(let appName) = item.ref { otherActions(appName) }
+            if item.installed, case .manual(let appName) = item.ref { otherActions(appName) }
             PackagePills(ref: item.ref, comment: item.desc)
-            UninstallButton(ref: item.ref, assumeInstalled: true)
+            if item.installed { UninstallButton(ref: item.ref, assumeInstalled: true) }
         }
     }
 }

@@ -18,7 +18,7 @@ Shared building blocks so the screens feel like one app. Individual screens may 
   (`ProfileMoveMenu`), then state / primary action (Link, Install).
 - Folders and dotfiles are sorted A to Z; the Dock and Finder lists are ordered by dragging.
 
-## Software pages (Installed, Install Software, Extensions)
+## Software pages (All Software, Install Software, Extensions)
 - Grouped `Form` lists; the profile membership is shown with `PackagePills` and the uninstall button comes last.
 - Detail pages use `DetailCard`, `DetailRow` and `ProfilesCard`; the header shows the source logo and name.
 

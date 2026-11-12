@@ -224,7 +224,7 @@ struct SidebarView: View {
                 Label("Dotfiles", systemImage: "doc.text").tag(Destination.dotfiles)
             }
             Section("Software") {
-                Label("Installed", systemImage: "checkmark.circle")
+                Label("All Software", systemImage: "square.grid.2x2")
                     .badge(state.unplannedCount(store: store))
                     .tag(Destination.brewInstalled)
                 if !store.relevantTools(state: state).isEmpty {

@@ -19,6 +19,7 @@ final class InstalledMemory: ObservableObject {
     @Published var profileFilter: String?
     @Published var sourceFilter: InstalledView.SourceFilter = .all
     @Published var updatesOnly = false
+    @Published var stateFilter: InstalledView.StateFilter = .all
 }
 
 /// The "All / In a profile / Not in a profile" choice of each settings page.
