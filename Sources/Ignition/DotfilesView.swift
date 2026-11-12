@@ -30,6 +30,8 @@ struct DotfilesView: View {
                         placementMenu(entry)
                         Button { NSWorkspace.shared.open(entry.source) } label: { Image(systemName: "square.and.pencil") }
                             .buttonStyle(.borderless).help("Open in your editor")
+                        Button { NSWorkspace.shared.activateFileViewerSelecting([entry.source]) } label: { Image(systemName: "folder") }
+                            .buttonStyle(.borderless).help("Show in Finder")
                         Button(role: .destructive) {
                             run {
                                 try Dotfiles.remove(entry)
@@ -50,6 +52,14 @@ struct DotfilesView: View {
                         HStack {
                             Text("~/" + rel).font(.body.monospaced())
                             Spacer()
+                            Button { NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory() + "/" + rel)) } label: {
+                                Image(systemName: "square.and.pencil")
+                            }
+                            .buttonStyle(.borderless).help("Open in your editor to see what it is")
+                            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: NSHomeDirectory() + "/" + rel)]) } label: {
+                                Image(systemName: "folder")
+                            }
+                            .buttonStyle(.borderless).help("Show in Finder")
                             Button("Track") { track(URL(fileURLWithPath: NSHomeDirectory() + "/" + rel)) }.buttonStyle(.glass)
                         }
                     }
