@@ -114,8 +114,11 @@ struct DotfilesView: View {
         let own = state.profiles[name]?.copyFiles ?? []
         entries = Dotfiles.scan(profiles: [name], copyFiles: own)
             .sorted { $0.relativePath.localizedCaseInsensitiveCompare($1.relativePath) == .orderedAscending }
-        // Already tracked in any profile (whichever one is chosen up top), so it is not suggested again.
-        let tracked = Dotfiles.scan(profiles: state.profileNames, copyFiles: []).map(\.relativePath)
+        // Not suggested when it is already tracked by a profile this Mac follows or by the one being edited.
+        // A profile this Mac does not follow (say Work on a private Mac) does not count: the file here may be
+        // a different one (another git email) and is worth tracking for the profiles that are used here.
+        let followed = Array(Set(state.layers + [name]))
+        let tracked = Dotfiles.scan(profiles: followed, copyFiles: []).map(\.relativePath)
         suggestions = Dotfiles.suggestions(tracked: Set(tracked))
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
