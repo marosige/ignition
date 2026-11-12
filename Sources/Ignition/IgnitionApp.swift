@@ -154,6 +154,7 @@ extension ContentView {
 }
 
 struct DetailRouter: View {
+    @EnvironmentObject var state: AppState
     let destination: Destination
 
     var body: some View {
