@@ -13,6 +13,8 @@ on:
 jobs:
   build:
     runs-on: macos-26
+    # A stuck step should fail with a log instead of hanging until someone cancels it.
+    timeout-minutes: 25
     permissions:
       contents: write
     env:
@@ -25,6 +27,7 @@ jobs:
           xcodebuild -version
           swift --version
       - name: Test
+        timeout-minutes: 10
         run: swift test
       - name: Build app
         run: |
@@ -34,17 +37,14 @@ jobs:
       - name: Zip (used by the installer script and in-app updates)
         run: ditto -c -k --keepParent build/Ignition.app Ignition.zip
       - name: Disk image (drag Ignition into Applications)
+        timeout-minutes: 5
         run: |
-          brew install create-dmg
-          rm -f Ignition.dmg
-          # The Finder layout needs a GUI session; if the runner cannot do it, fall back to a plain image.
-          create-dmg --volname "Ignition" \
-            --window-pos 200 120 --window-size 540 360 --icon-size 110 \
-            --icon "Ignition.app" 140 170 --app-drop-link 400 170 \
-            --hide-extension "Ignition.app" --no-internet-enable \
-            Ignition.dmg build/Ignition.app \
-          || { rm -rf dmg-root Ignition.dmg; mkdir dmg-root; cp -R build/Ignition.app dmg-root/; ln -s /Applications dmg-root/Applications; \
-               hdiutil create -volname Ignition -srcfolder dmg-root -ov -format UDZO Ignition.dmg; }
+          # A plain image with an Applications shortcut: no Finder scripting, which can hang on a CI runner.
+          rm -rf dmg-root Ignition.dmg
+          mkdir dmg-root
+          cp -R build/Ignition.app dmg-root/
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname Ignition -srcfolder dmg-root -ov -format UDZO Ignition.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: Ignition
