@@ -86,6 +86,12 @@ struct ContentView: View {
             get: { state.errorMessage != nil },
             set: { if !$0 { state.errorMessage = nil } })
         ) {
+            // When macOS blocked something for lack of permission, offer to open the place where it is granted.
+            if let pane = state.errorMessage.flatMap(Self.settingsPane(for:)) {
+                Button("Open Settings") {
+                    if let url = URL(string: pane) { NSWorkspace.shared.open(url) }
+                }
+            }
             Button("OK", role: .cancel) {}
         } message: {
             Text(state.errorMessage ?? "")
@@ -128,6 +134,17 @@ struct ApplySyncToolbarItems: ToolbarContent {
             ApplyButton()
             SyncButton()
         }
+    }
+}
+
+extension ContentView {
+    /// The System Settings page that fixes the permission problem the message talks about (nil: none).
+    static func settingsPane(for message: String) -> String? {
+        let text = message.lowercased()
+        if text.contains("app management") { return "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles" }
+        if text.contains("full disk access") { return "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles" }
+        if text.contains("automation") { return "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation" }
+        return nil
     }
 }
 
