@@ -108,6 +108,7 @@ struct ApplyView: View {
     @State private var plan: [ApplyAction]?
     @State private var results: [ApplyStep: Bool] = [:]
     @State private var draft: Set<ApplyStep> = Set(ApplyStep.allCases)
+    @State private var showOptions = false
 
     private var firstRun: Bool { state.device.lastApplied == nil }
 
@@ -118,7 +119,6 @@ struct ApplyView: View {
                     optionsSection(first: true)
                 } else {
                     headerSection
-                    optionsSection(first: false)
                     planSections
                     reminderSection
                 }
@@ -129,6 +129,19 @@ struct ApplyView: View {
             if running || !output.isEmpty { logView }
         }
         .navigationTitle("Apply to this Mac")
+        .toolbar {
+            if state.applyConfigured {
+                ToolbarItem(placement: .secondaryAction) {
+                    Button { showOptions = true } label: { Label("Apply handles", systemImage: "gearshape") }
+                        .help("Choose which parts Apply handles on this Mac")
+                        .popover(isPresented: $showOptions, arrowEdge: .bottom) {
+                            Form { optionsSection(first: false) }
+                                .formStyle(.grouped)
+                                .frame(width: 380, height: 520)
+                        }
+                }
+            }
+        }
         .onAppear { if state.applyConfigured { draft = state.enabledSteps } }
         .task(id: "\(state.applyConfigured)|\(state.planFingerprint)|\(state.enabledSteps.count)") { await refreshPlan() }
     }
