@@ -80,6 +80,23 @@ public enum Privileged {
         try? FileManager.default.removeItem(at: secretFile)
     }
 
+    /// Set when the user turned the password prompt down (or no password could be obtained).
+    public static var cancelledByUser = false
+
+    /// Like `withAskpass`, but does not run `body` at all when no password is available: a change that
+    /// needs administrator rights is not started half way. Returns `cancelled` instead.
+    public static func withRequiredAskpass<T>(_ needed: Bool, cancelled: @autoclosure () -> T,
+                                               _ body: ([String: String]) -> T) -> T {
+        guard needed else { return body([:]) }
+        cancelledByUser = false
+        guard let env = askpassEnvironment() else {
+            cancelledByUser = true
+            return cancelled()
+        }
+        defer { clearAskpass() }
+        return body(env)
+    }
+
     /// Runs `body` with the askpass environment (empty when not needed or no password), then removes the secret.
     public static func withAskpass<T>(_ needed: Bool = true, _ body: ([String: String]) -> T) -> T {
         let env = needed ? (askpassEnvironment() ?? [:]) : [:]

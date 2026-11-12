@@ -237,9 +237,14 @@ final class BrewStore: ObservableObject {
         working.remove(key)
         updatingNow = []
         if !ok {
-            logs[key, default: []].append("✗ the update did not finish")
             let tail = (logs[key] ?? []).suffix(12).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            updateError = "Could not update \(ref?.title ?? "everything")." + (tail.isEmpty ? "" : "\n\n" + String(tail.suffix(700)))
+            if Privileged.cancelledByUser || tail.contains("no password was provided") {
+                // The user said no to the password: nothing went wrong, so no error dialog.
+                logs[key, default: []].append("Cancelled: no password, nothing was changed.")
+            } else {
+                logs[key, default: []].append("✗ the update did not finish")
+                updateError = "Could not update \(ref?.title ?? "everything")." + (tail.isEmpty ? "" : "\n\n" + String(tail.suffix(700)))
+            }
         }
         await refreshEverything()
         await checkUpdates(refresh: false)
@@ -268,9 +273,13 @@ final class BrewStore: ObservableObject {
                 updatedTo[key] = info.to
                 updates[key] = nil
             } else if !ok {
-                logs["all", default: []].append("✗ \(item.ref.title) did not update")
                 let tail = (logs["all"] ?? []).suffix(12).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-                updateError = "Could not update \(item.ref.title)." + (tail.isEmpty ? "" : "\n\n" + String(tail.suffix(700)))
+                if Privileged.cancelledByUser || tail.contains("no password was provided") {
+                    logs["all", default: []].append("Cancelled: no password, \(item.ref.title) was not changed.")
+                } else {
+                    logs["all", default: []].append("✗ \(item.ref.title) did not update")
+                    updateError = "Could not update \(item.ref.title)." + (tail.isEmpty ? "" : "\n\n" + String(tail.suffix(700)))
+                }
             }
         }
         working.remove("all")

@@ -185,7 +185,8 @@ public enum Brew {
         guard let package else {
             return Privileged.withAskpass { Shell.run("brew", ["upgrade"], env: $0, onLine: log) }
         }
-        return Privileged.withAskpass(package.kind == .cask) { env in
+        return Privileged.withRequiredAskpass(package.kind == .cask,
+                                              cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
             let first = Shell.run("brew", ["upgrade"] + (package.kind == .cask ? ["--cask"] : []) + [package.token],
                                   env: env, onLine: log)
             // An app that was installed by hand (or by an installer) blocks `brew upgrade`:
@@ -204,7 +205,7 @@ public enum Brew {
 
     @discardableResult
     public static func install(_ p: BrewPackage, log: @escaping (String) -> Void) -> ShellResult {
-        Privileged.withAskpass(p.kind == .cask) { env in
+        Privileged.withRequiredAskpass(p.kind == .cask, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
             Shell.run("brew", ["install"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], env: env, onLine: log)
         }
     }
@@ -213,7 +214,7 @@ public enum Brew {
     public static func uninstall(_ p: BrewPackage, log: @escaping (String) -> Void) -> ShellResult {
         // Apps (casks) often touch system files, so Homebrew runs `sudo` for them. There is no terminal
         // here, so give it the password the app asked for.
-        Privileged.withAskpass(p.kind == .cask) { env in
+        Privileged.withRequiredAskpass(p.kind == .cask, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
             Shell.run("brew", ["uninstall"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], env: env, onLine: log)
         }
     }
