@@ -497,9 +497,15 @@ struct LoginAppsView: View {
 
     private func row(_ name: String) -> some View {
         HStack(spacing: 12) {
+            let installedHere = AppIconIndex.path(for: [name]) != nil
             if let path = AppIconIndex.path(for: [name]) { AppIcon(path: path, size: 26) }
             else { Image(systemName: "app.dashed").foregroundStyle(.secondary).frame(width: 26, height: 26) }
-            Text(name)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name)
+                if !installedHere {
+                    Text("Not installed on this Mac").font(.caption).foregroundStyle(.orange)
+                }
+            }
             Spacer()
             LoginAppPills(name: name)
             // Fixed column, so rows line up whether or not the app is also in System Settings:
