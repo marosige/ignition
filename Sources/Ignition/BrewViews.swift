@@ -1059,7 +1059,7 @@ struct InstalledView: View {
             Section("Show") {
                 if memory.scope == nil {
                     choice("All", checked: !memory.needsProfileOnly) { memory.needsProfileOnly = false }
-                    choice("Needs a profile on this Mac", checked: memory.needsProfileOnly) { memory.needsProfileOnly = true }
+                    choice("Not in a profile", checked: memory.needsProfileOnly) { memory.needsProfileOnly = true }
                 } else {
                     ForEach(StateFilter.allCases) { option in
                         choice(option.rawValue, checked: memory.stateFilter == option) { memory.stateFilter = option }
@@ -1259,7 +1259,7 @@ struct InstalledView: View {
                         }
                         // On this Mac, installed but in none of the profiles it follows: worth putting in one.
                         if memory.scope == nil, item.installed, needsProfile(item) {
-                            statusPill("Not in your profiles", symbol: "exclamationmark.circle", color: .secondary)
+                            statusPill("Not in a profile", symbol: "exclamationmark.circle", color: .secondary)
                         }
                     }
                     Text(item.desc).font(.caption).foregroundStyle(.secondary).lineLimit(2)
