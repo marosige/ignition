@@ -636,7 +636,6 @@ struct DirectoriesView: View {
     @State private var editingID: UUID?
     @State private var draft = ""
     @State private var draftComment = ""
-    @FocusState private var fieldFocused: Bool
     /// A renamed folder that has sub-folders listed: waiting for the answer whether they follow.
     @State private var pendingRename: PendingRename?
 
@@ -710,8 +709,7 @@ struct DirectoriesView: View {
                 editingID = dir.id
                 draft = dir.path
                 draftComment = dir.comment ?? ""
-                focusField()
-            } label: { Image(systemName: "pencil") }
+                    } label: { Image(systemName: "pencil") }
             .buttonStyle(.borderless)
             .help("Edit the path")
             Button(role: .destructive) {
@@ -729,20 +727,14 @@ struct DirectoriesView: View {
         HStack(spacing: 10) {
             Image(systemName: "folder.badge.plus").foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {
-                TextField("", text: $draft, prompt: Text("~/workspace/work"))
-                    .font(.body.monospaced())
-                    .textFieldStyle(.plain)
-                    .multilineTextAlignment(.leading)
-                    .focused($fieldFocused)
-                    .onSubmit { commit(id) }
-                    .onExitCommand { cancel() }
-                TextField("", text: $draftComment, prompt: Text("Description (optional)"))
-                    .font(.caption)
-                    .textFieldStyle(.plain)
-                    .multilineTextAlignment(.leading)
-                    .foregroundStyle(.secondary)
-                    .onSubmit { commit(id) }
-                    .onExitCommand { cancel() }
+                LeftTextField(text: $draft, prompt: "~/workspace/work", focusOnAppear: true,
+                              onSubmit: { commit(id) }, onCancel: { cancel() })
+                    .frame(height: 20)
+                LeftTextField(text: $draftComment, prompt: "Description (optional)",
+                              font: .systemFont(ofSize: NSFont.smallSystemFontSize),
+                              color: .secondaryLabelColor,
+                              onSubmit: { commit(id) }, onCancel: { cancel() })
+                    .frame(height: 16)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button { commit(id) } label: { Image(systemName: "checkmark.circle.fill") }
@@ -762,11 +754,6 @@ struct DirectoriesView: View {
         draft = ""
         draftComment = ""
         adding = true
-        focusField()
-    }
-
-    private func focusField() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { fieldFocused = true }
     }
 
     private func cancel() {
