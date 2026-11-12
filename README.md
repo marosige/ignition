@@ -15,7 +15,7 @@ to a private GitHub repo, and on any other Mac you connect the repo, press **App
 | **Finder sidebar** | Favorites list. |
 | **Folders** | The directory structure you want (`~/workspace/work`, …). |
 | **Dotfiles** | Files are moved into the repo and symlinked back (or copied, for apps that ignore symlinks). Suggestions for files found on the Mac, backups of anything replaced. |
-| **Software** | One place for Homebrew, the Mac App Store and VS Code extensions: search and install, an Installed list with one-click updates, and a Profile Software page that shows what each profile wants and what is missing on this Mac. |
+| **Software** | One place for Homebrew, the Mac App Store and VS Code extensions: search and install, an Installed list with one-click updates and filters by profile, and an Extensions page. What a profile wants that this Mac still lacks shows up in Apply. |
 | **GitHub sync** | Fine-grained token + `owner/repo`; optional config folder and branch. Green / orange / red status, one smart button (save, pull or sync), diff viewer and a conflict resolver. Commits are tagged with the device (`[Mac mini] Update base (settings)`). |
 
 ## Profiles: base + personal / work

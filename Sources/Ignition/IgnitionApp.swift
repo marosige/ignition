@@ -32,7 +32,7 @@ enum Destination: Hashable {
     case overview, profiles, sync, apply
     case pref(PrefCategory)
     case dock, loginApps, finderSidebar, directories, dotfiles
-    case brewDiscover, brewInstalled, brewfile, extensions
+    case brewDiscover, brewInstalled, extensions
 }
 
 struct ContentView: View {
@@ -148,7 +148,6 @@ struct DetailRouter: View {
         case .dotfiles: DotfilesView()
         case .brewDiscover: BrewDiscoverView()
         case .brewInstalled: InstalledView()
-        case .brewfile: BrewfileView()
         case .extensions: ExtensionsView()
         }
     }
@@ -203,7 +202,6 @@ struct SidebarView: View {
                 if !store.relevantTools(state: state).isEmpty {
                     Label("Extensions", systemImage: "puzzlepiece.extension").tag(Destination.extensions)
                 }
-                Label("Profile Software", systemImage: "list.bullet.rectangle").tag(Destination.brewfile)
             }
         }
         .listStyle(.sidebar)
