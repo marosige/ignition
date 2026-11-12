@@ -588,6 +588,15 @@ struct DirectoriesView: View {
     @State private var editingID: UUID?
     @State private var draft = ""
     @FocusState private var fieldFocused: Bool
+    /// A renamed folder that has sub-folders listed: waiting for the answer whether they follow.
+    @State private var pendingRename: PendingRename?
+
+    struct PendingRename: Identifiable {
+        let id: UUID
+        let old: String
+        let new: String
+        let children: Int
+    }
 
     /// Alphabetical, so the list is easy to scan.
     private var sorted: [DirectorySpec] {
@@ -611,6 +620,17 @@ struct DirectoriesView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Folder Structure")
+        .confirmationDialog(
+            "Rename inside the other paths too?",
+            isPresented: Binding(get: { pendingRename != nil }, set: { if !$0 { pendingRename = nil } }),
+            presenting: pendingRename
+        ) { rename in
+            Button("Rename \(rename.children) other folder\(rename.children == 1 ? "" : "s") too") { applyRename(rename, children: true) }
+            Button("Only This Folder") { applyRename(rename, children: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: { rename in
+            Text("\(rename.children) other folder\(rename.children == 1 ? " is" : "s are") inside “\(rename.old)”. Change that part to “\(rename.new)” as well?")
+        }
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -696,12 +716,31 @@ struct DirectoriesView: View {
         guard !path.isEmpty else { cancel(); return }
         var p = state.editing
         if let id, let index = p.directories.firstIndex(where: { $0.id == id }) {
+            let old = p.directories[index].path
+            let children = p.directories.filter { $0.id != id && $0.path.hasPrefix(old + "/") }.count
+            if old != path, children > 0 {
+                pendingRename = PendingRename(id: id, old: old, new: path, children: children)
+                cancel()
+                return
+            }
             p.directories[index].path = path
         } else if !p.directories.contains(where: { $0.path == path }) {
             p.directories.append(DirectorySpec(path: path, comment: nil))
         }
         state.editing = p
         cancel()
+    }
+
+    private func applyRename(_ rename: PendingRename, children: Bool) {
+        var p = state.editing
+        for index in p.directories.indices {
+            if p.directories[index].id == rename.id {
+                p.directories[index].path = rename.new
+            } else if children, p.directories[index].path.hasPrefix(rename.old + "/") {
+                p.directories[index].path = rename.new + p.directories[index].path.dropFirst(rename.old.count)
+            }
+        }
+        state.editing = p
     }
 
     private func browse() {
