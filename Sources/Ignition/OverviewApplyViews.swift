@@ -162,20 +162,29 @@ struct ApplyView: View {
     }
 
     private var headerSection: some View {
-        Section {
-            HStack(spacing: 12) {
+        let done = plan?.isEmpty == true
+        let color: Color = plan == nil ? .secondary : (done ? .green : .orange)
+        let symbol = plan == nil ? "arrow.triangle.2.circlepath" : (done ? "checkmark.circle.fill" : "play.circle.fill")
+        return Section {
+            HStack(alignment: .center, spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.system(size: 26))
+                    .foregroundStyle(color)
+                    .frame(width: 52, height: 52)
+                    .glassEffect(.regular.tint(color.opacity(0.25)), in: .circle)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    Text(title).font(.title3.bold())
+                    Text(subtitle).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button { Task { await run() } } label: {
                     if running { ProgressView().controlSize(.small) }
-                    else { Label(firstRun ? "Set up this Mac" : "Apply all", systemImage: "play.fill") }
+                    else { Text(firstRun ? "Set up this Mac" : "Apply all") }
                 }
-                .buttonStyle(.glassProminent).controlSize(.large)
+                .buttonStyle(.glassProminent)
                 .disabled(running || (plan?.isEmpty ?? true) || !state.hasConfig)
             }
+            .padding(.vertical, 6)
         }
     }
 
