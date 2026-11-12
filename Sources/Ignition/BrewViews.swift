@@ -1258,7 +1258,6 @@ struct BrewfileView: View {
             if onThisMac {
                 if installed {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Installed on this Mac")
-                    UninstallButton(ref: ref, assumeInstalled: true)
                 } else if let pkg = brewPackage(ref) {
                     Button("Install") { Task { await store.install(pkg, addTo: nil, state: state) } }
                         .buttonStyle(.glass).controlSize(.small)
@@ -1267,6 +1266,8 @@ struct BrewfileView: View {
                 }
             }
             PackagePills(ref: ref, comment: comment)
+            // Last, like in the Installed list.
+            if onThisMac, installed { UninstallButton(ref: ref, assumeInstalled: true) }
         }
     }
 
