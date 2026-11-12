@@ -209,8 +209,12 @@ public enum Setup {
         var merged = packages
         for e in own.brews where !merged.brews.contains(where: { $0.name == e.name }) { merged.brews.append(e) }
         for e in own.casks where !merged.casks.contains(where: { $0.name == e.name }) { merged.casks.append(e) }
+        // App Store apps are installed below, one by one: `brew bundle` runs `mas`, which calls a plain `sudo`
+        // that cannot ask for the password here.
+        var forBundle = merged
+        forBundle.mas = []
         do {
-            try Brew.brewfile(for: merged).write(to: AppPaths.generatedBrewfile, atomically: true, encoding: .utf8)
+            try Brew.brewfile(for: forBundle).write(to: AppPaths.generatedBrewfile, atomically: true, encoding: .utf8)
         } catch {
             log("Cannot write Brewfile: \(error.localizedDescription)")
             return false
@@ -220,6 +224,24 @@ public enum Setup {
             Shell.run("brew", ["bundle", "--file=\(AppPaths.generatedBrewfile.path)"], env: sudo, onLine: log)
         }
         var ok = r.ok
+        // App Store apps, with the sudo helper so the password can be given.
+        if !merged.mas.isEmpty {
+            if !Mas.isInstalled {
+                log("mas is not installed – skipping the App Store apps")
+                ok = false
+            } else {
+                let have = Set(Mas.installed().map(\.id))
+                for m in merged.mas where !have.contains(m.id) {
+                    log("App Store: installing \(m.name)")
+                    let result = Mas.install(m.id, log: log)
+                    if !result.ok {
+                        ok = false
+                        log("✗ \(m.name) did not install" + (Privileged.cancelledByUser ? " (no password)" : ""))
+                        if Privileged.cancelledByUser { break }
+                    }
+                }
+            }
+        }
         // Extensions of the other tools (VS Code's go through the Brewfile above).
         for tool in ExtensionTool.all where tool.id != "vscode" {
             let wanted = merged.extensions[tool.id] ?? []
