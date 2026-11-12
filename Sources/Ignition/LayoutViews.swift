@@ -635,6 +635,7 @@ struct DirectoriesView: View {
     /// The existing folder whose path is being edited.
     @State private var editingID: UUID?
     @State private var draft = ""
+    @State private var draftComment = ""
     @FocusState private var fieldFocused: Bool
     /// A renamed folder that has sub-folders listed: waiting for the answer whether they follow.
     @State private var pendingRename: PendingRename?
@@ -708,6 +709,7 @@ struct DirectoriesView: View {
                 adding = false
                 editingID = dir.id
                 draft = dir.path
+                draftComment = dir.comment ?? ""
                 focusField()
             } label: { Image(systemName: "pencil") }
             .buttonStyle(.borderless)
@@ -726,12 +728,23 @@ struct DirectoriesView: View {
     private func editRow(id: UUID?) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "folder.badge.plus").foregroundStyle(.secondary)
-            TextField("", text: $draft, prompt: Text("~/workspace/work"))
-                .font(.body.monospaced())
-                .textFieldStyle(.plain)
-                .focused($fieldFocused)
-                .onSubmit { commit(id) }
-                .onExitCommand { cancel() }
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("", text: $draft, prompt: Text("~/workspace/work"))
+                    .font(.body.monospaced())
+                    .textFieldStyle(.plain)
+                    .multilineTextAlignment(.leading)
+                    .focused($fieldFocused)
+                    .onSubmit { commit(id) }
+                    .onExitCommand { cancel() }
+                TextField("", text: $draftComment, prompt: Text("Description (optional)"))
+                    .font(.caption)
+                    .textFieldStyle(.plain)
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(.secondary)
+                    .onSubmit { commit(id) }
+                    .onExitCommand { cancel() }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Button { commit(id) } label: { Image(systemName: "checkmark.circle.fill") }
                 .buttonStyle(.borderless).foregroundStyle(.green)
                 .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -747,6 +760,7 @@ struct DirectoriesView: View {
     private func startAdding() {
         editingID = nil
         draft = ""
+        draftComment = ""
         adding = true
         focusField()
     }
@@ -756,14 +770,16 @@ struct DirectoriesView: View {
     }
 
     private func cancel() {
-        adding = false; editingID = nil; draft = ""
+        adding = false; editingID = nil; draft = ""; draftComment = ""
     }
 
     private func commit(_ id: UUID?) {
         let path = draft.trimmingCharacters(in: .whitespaces)
         guard !path.isEmpty else { cancel(); return }
+        let note = draftComment.trimmingCharacters(in: .whitespaces)
         var p = state.editing
         if let id, let index = p.directories.firstIndex(where: { $0.id == id }) {
+            p.directories[index].comment = note.isEmpty ? nil : note
             let old = p.directories[index].path
             let children = p.directories.filter { $0.id != id && $0.path.hasPrefix(old + "/") }.count
             if old != path, children > 0 {
@@ -773,7 +789,7 @@ struct DirectoriesView: View {
             }
             p.directories[index].path = path
         } else if !p.directories.contains(where: { $0.path == path }) {
-            p.directories.append(DirectorySpec(path: path, comment: nil))
+            p.directories.append(DirectorySpec(path: path, comment: note.isEmpty ? nil : note))
         }
         state.editing = p
         cancel()
