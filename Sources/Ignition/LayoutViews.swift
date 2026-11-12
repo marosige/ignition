@@ -179,6 +179,11 @@ struct DockEditorView: View {
         }
         .cardList()
         .navigationTitle("Dock Layout")
+        // Open on the layout this Mac actually uses: the last switched-on profile that has one.
+        .onAppear {
+            if let current = state.layers.last(where: { !(state.profiles[$0]?.dock ?? []).isEmpty }),
+               current != state.device.editingProfile { state.device.editingProfile = current }
+        }
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -475,6 +480,10 @@ struct FinderSidebarView: View {
         }
         .cardList()
         .navigationTitle("Finder Favorites")
+        .onAppear {
+            if let current = state.layers.last(where: { !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }),
+               current != state.device.editingProfile { state.device.editingProfile = current }
+        }
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
