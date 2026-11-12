@@ -204,7 +204,15 @@ final class BrewStore: ObservableObject {
             for m in Mas.outdated() { out["mas:\(m.id)"] = UpdateInfo(from: m.from, to: m.to) }
             return out
         }.value
-        updates = found
+        // Pure dependencies (libraries pulled in by other tools) are hidden from the Installed list, so they
+        // are not counted either: otherwise "1 update" would point at nothing you can see. `brew upgrade`
+        // still brings them along.
+        if installed.isEmpty {
+            updates = found
+        } else {
+            let shown = Set(installed.map { $0.ref.key } + masEntries.map { "mas:\($0.id)" })
+            updates = found.filter { shown.contains($0.key) }
+        }
         lastUpdateCheck = Date()
     }
 
