@@ -59,8 +59,8 @@ struct DotfilesView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Dotfiles")
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     let panel = NSOpenPanel()
                     panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
@@ -71,7 +71,7 @@ struct DotfilesView: View {
                 } label: { Label("Track File or Folder…", systemImage: "plus") }
                 .labelStyle(.titleAndIcon)
             }
-        }
+        } }
         .onAppear(perform: reload)
     }
 

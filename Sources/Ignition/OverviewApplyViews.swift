@@ -129,9 +129,9 @@ struct ApplyView: View {
             if running || !output.isEmpty { logView }
         }
         .navigationTitle("Apply to this Mac")
-        .toolbar {
+        .toolbar { PageToolbar {
             if state.applyConfigured {
-                ToolbarItem(placement: .secondaryAction) {
+                ToolbarItem(placement: .primaryAction) {
                     Button { showOptions = true } label: { Label("Apply handles", systemImage: "gearshape") }
                         .help("Choose which parts Apply handles on this Mac")
                         .popover(isPresented: $showOptions, arrowEdge: .bottom) {
@@ -141,7 +141,7 @@ struct ApplyView: View {
                         }
                 }
             }
-        }
+        } }
         .onAppear { if state.applyConfigured { draft = state.enabledSteps } }
         .task(id: "\(state.applyConfigured)|\(state.planFingerprint)|\(state.enabledSteps.count)") { await refreshPlan() }
     }

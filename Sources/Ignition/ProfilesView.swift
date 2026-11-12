@@ -40,12 +40,12 @@ struct ProfilesView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Profiles")
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
                 Button { creating = true } label: { Label("New Profile", systemImage: "plus") }
                     .help("New profile")
             }
-        }
+        } }
         .sheet(isPresented: $creating) { NewProfileSheet() }
         .sheet(item: Binding(get: { editing.map(EditTarget.init) }, set: { editing = $0?.name })) { target in
             EditProfileSheet(name: target.name)

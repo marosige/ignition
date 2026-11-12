@@ -42,24 +42,24 @@ struct SyncView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("GitHub Sync")
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
                 Button { Task { await state.checkSync() } } label: {
                     Image(systemName: "arrow.clockwise").symbolEffect(.rotate, isActive: state.checking)
                 }
                 .help("Check GitHub now")
                 .disabled(state.busy || !state.connected)
             }
-            ToolbarItem(placement: .secondaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 Button { showInfo = true } label: { Image(systemName: "info") }
                     .help("Details and history")
                     .popover(isPresented: $showInfo, arrowEdge: .bottom) { SyncInfoPopover() }
             }
-            ToolbarItem(placement: .secondaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 Button { state.showConnection = true } label: { Image(systemName: "gearshape") }
                     .help("Connection settings")
             }
-        }
+        } }
         .task { await state.checkSync() }
         .task(id: info?.conflicts ?? []) { if info?.kind == .conflict { await state.loadConflicts() } }
     }

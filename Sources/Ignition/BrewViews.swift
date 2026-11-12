@@ -579,12 +579,12 @@ struct BrewDiscoverView: View {
                 }
             }
         }
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
                 Picker("Source", selection: $memory.kind) { ForEach(KindFilter.allCases) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented)
             }
-        }
+        } }
         .task {
             await store.loadCatalog()
             await store.refreshEverything()
@@ -825,9 +825,11 @@ struct InstalledView: View {
         .navigationTitle("Installed")
         .rememberScroll("installed")
         .searchable(text: $memory.query, placement: .toolbar)
-        .toolbar {
-            Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-        }
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+            }
+        } }
         .task {
             await store.refreshEverything()
             await store.checkUpdates(refresh: false)
@@ -1154,7 +1156,8 @@ struct BrewfileView: View {
         .formStyle(.grouped)
         .navigationTitle("Profile Software")
         .task { await store.refreshEverything() }
-        .toolbar {
+        .toolbar { PageToolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
             Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
             Button {
                 let panel = NSSavePanel()
@@ -1163,7 +1166,8 @@ struct BrewfileView: View {
                     try? Brew.brewfile(for: state.effective.packages).write(to: url, atomically: true, encoding: .utf8)
                 }
             } label: { Label("Export Brewfile", systemImage: "square.and.arrow.up") }
-        }
+            }
+        } }
     }
 
     @ViewBuilder

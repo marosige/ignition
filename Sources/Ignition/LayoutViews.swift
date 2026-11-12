@@ -123,8 +123,8 @@ struct DockEditorView: View {
         }
         .listStyle(.inset)
         .navigationTitle("Dock Layout")
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("App…") { showPicker = true }
                     Button("Small spacer") { update { $0.append(DockItem(kind: .spacer)) } }
@@ -134,8 +134,8 @@ struct DockEditorView: View {
                 .labelStyle(.titleAndIcon)
                 .menuIndicator(.hidden)
             }
-            ToolbarSpacer(.fixed, placement: .secondaryAction)
-            ToolbarItemGroup(placement: .secondaryAction) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItemGroup(placement: .primaryAction) {
                 Button {
                     if importConfirmed { importDock() } else { confirmImport = true }
                 } label: {
@@ -144,7 +144,7 @@ struct DockEditorView: View {
                 .labelStyle(.titleAndIcon)
                 .help("Replace this layout with the Dock as it is on this Mac right now")
             }
-        }
+        } }
         .confirmationDialog("Replace this layout with your current Dock?", isPresented: $confirmImport, titleVisibility: .visible) {
             Button("Import", role: .destructive) { importConfirmed = true; importDock() }
             Button("Cancel", role: .cancel) {}
@@ -336,8 +336,8 @@ struct FinderSidebarView: View {
         }
         .listStyle(.inset)
         .navigationTitle("Finder Sidebar")
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     let panel = NSOpenPanel()
                     panel.canChooseDirectories = true
@@ -348,7 +348,7 @@ struct FinderSidebarView: View {
                 } label: { Label("Add Folder", systemImage: "plus") }
                 .labelStyle(.titleAndIcon)
             }
-        }
+        } }
     }
 
     private func update(_ change: (inout [SidebarItem]) -> Void) {
@@ -416,12 +416,12 @@ struct DirectoriesView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Folder Structure")
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
                 Button(action: chooseAndAddFolder) { Label("Add Folder…", systemImage: "plus") }
                     .labelStyle(.titleAndIcon)
             }
-        }
+        } }
     }
 
     private func addFolder() {

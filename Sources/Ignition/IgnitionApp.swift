@@ -49,8 +49,8 @@ struct ContentView: View {
             Group {
                 if let page = state.path.last {
                     switch page {
-                    case .brew(let package): PackageDetailView(package: package)
-                    case .appStore(let entry): AppStoreDetailView(entry: entry)
+                    case .brew(let package): PackageDetailView(package: package).toolbar { BarePageToolbar() }
+                    case .appStore(let entry): AppStoreDetailView(entry: entry).toolbar { BarePageToolbar() }
                     }
                 } else {
                     DetailRouter(destination: state.destination ?? .overview)
@@ -63,13 +63,6 @@ struct ContentView: View {
                     .disabled(!state.canGoBack)
                 Button { state.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
                     .disabled(!state.canGoForward)
-            }
-            // Apply/Sync: always the rightmost pill, and nothing else shares it. Page buttons use
-            // `.secondaryAction`, which sits to its left.
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItemGroup(placement: .primaryAction) {
-                ApplyButton()
-                SyncButton()
             }
         }
         .sheet(isPresented: $state.showDiff) { DiffSheet() }
@@ -109,18 +102,45 @@ struct ContentView: View {
     }
 }
 
+/// Every page's toolbar ends with the Apply/Sync pill, flush with the right edge of the window.
+/// The page's own buttons come first, each in its own pill, to the left of it.
+struct PageToolbar<Content: ToolbarContent>: ToolbarContent {
+    @ToolbarContentBuilder var content: Content
+    var body: some ToolbarContent {
+        content
+        ToolbarSpacer(.flexible, placement: .primaryAction)
+        ApplySyncToolbarItems()
+    }
+}
+
+struct BarePageToolbar: ToolbarContent {
+    var body: some ToolbarContent {
+        ToolbarSpacer(.flexible, placement: .primaryAction)
+        ApplySyncToolbarItems()
+    }
+}
+
+struct ApplySyncToolbarItems: ToolbarContent {
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            ApplyButton()
+            SyncButton()
+        }
+    }
+}
+
 struct DetailRouter: View {
     let destination: Destination
 
     var body: some View {
         switch destination {
-        case .overview: OverviewView()
+        case .overview: OverviewView().toolbar { BarePageToolbar() }
         case .profiles: ProfilesView()
         case .sync: SyncView()
         case .apply: ApplyView()
-        case .pref(let category): PreferencesView(category: category)
+        case .pref(let category): PreferencesView(category: category).toolbar { BarePageToolbar() }
         case .dock: DockEditorView()
-        case .loginApps: LoginAppsView()
+        case .loginApps: LoginAppsView().toolbar { BarePageToolbar() }
         case .finderSidebar: FinderSidebarView()
         case .directories: DirectoriesView()
         case .dotfiles: DotfilesView()
