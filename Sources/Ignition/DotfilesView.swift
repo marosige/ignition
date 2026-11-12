@@ -89,7 +89,7 @@ struct DotfilesView: View {
                     panel.canChooseDirectories = true
                     panel.showsHiddenFiles = true
                     if panel.runModal() == .OK, let url = panel.url { track(url) }
-                } label: { Label("Track File or Folder…", systemImage: "plus") }
+                } label: { Label("Track…", systemImage: "plus") }
                 .labelStyle(.titleAndIcon)
             }
         } }

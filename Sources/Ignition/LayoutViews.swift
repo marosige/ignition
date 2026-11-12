@@ -133,7 +133,7 @@ struct CopyFromProfileMenu: View {
                     Label("\(source.name.capitalized) · \(source.summary)", systemImage: state.icon(of: source.name) ?? "square.stack.3d.up")
                 }
             }
-        } label: { Label("Copy from Profile", systemImage: "doc.on.doc") }
+        } label: { Label("Copy from…", systemImage: "doc.on.doc") }
         .labelStyle(.titleAndIcon)
         .menuIndicator(.hidden)
         .disabled(sources.isEmpty)
@@ -263,7 +263,7 @@ struct DockEditorView: View {
                     Button("Small spacer") { update { $0.append(DockItem(kind: .spacer)) } }
                     Button("Large spacer") { update { $0.append(DockItem(kind: .largeSpacer)) } }
                     Button("Folder…") { pickFolder() }
-                } label: { Label("Add Item", systemImage: "plus") }
+                } label: { Label("Add", systemImage: "plus") }
                 .labelStyle(.titleAndIcon)
                 .menuIndicator(.hidden)
             }
@@ -272,7 +272,7 @@ struct DockEditorView: View {
                 Button {
                     if importConfirmed { importDock() } else { confirmImport = true }
                 } label: {
-                    Label("Import from this Mac", systemImage: "square.and.arrow.down")
+                    Label("Import", systemImage: "square.and.arrow.down")
                 }
                 .labelStyle(.titleAndIcon)
                 .help("Replace this layout with the Dock as it is on this Mac right now")
@@ -446,7 +446,7 @@ struct LoginAppsView: View {
         .task { await loadSystemItems() }
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { showPicker = true } label: { Label("Add App", systemImage: "plus") }
+                Button { showPicker = true } label: { Label("Add", systemImage: "plus") }
                     .labelStyle(.titleAndIcon)
             }
         } }
@@ -626,7 +626,7 @@ struct FinderSidebarView: View {
                     if panel.runModal() == .OK, let url = panel.url {
                         update { $0.append(SidebarItem(name: url.lastPathComponent, path: collapseTilde(url.path))) }
                     }
-                } label: { Label("Add Favorite", systemImage: "plus") }
+                } label: { Label("Add", systemImage: "plus") }
                 .labelStyle(.titleAndIcon)
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -634,7 +634,7 @@ struct FinderSidebarView: View {
                 Button {
                     if let current = Setup.currentSidebar() { update { $0 = current } }
                     else { state.errorMessage = "Install the mysides tool first (it is in the Software list)." }
-                } label: { Label("Import from this Mac", systemImage: "square.and.arrow.down") }
+                } label: { Label("Import", systemImage: "square.and.arrow.down") }
                 .labelStyle(.titleAndIcon)
                 .help("Replace this list with the Finder favorites as they are on this Mac right now")
             }
@@ -737,7 +737,7 @@ struct DirectoriesView: View {
                 Menu {
                     Button("Browse for an Existing Folder…", systemImage: "folder") { browse() }
                     Button("Type a Folder Path…", systemImage: "character.cursor.ibeam") { startAdding() }
-                } label: { Label("Add Folder", systemImage: "plus") }
+                } label: { Label("Add", systemImage: "plus") }
                 .labelStyle(.titleAndIcon)
                 .menuIndicator(.hidden)
             }

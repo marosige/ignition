@@ -5,8 +5,9 @@ Shared building blocks so the screens feel like one app. Individual screens may 
 ## Toolbar
 - Every page ends with the Apply/Sync pill at the right edge (`PageToolbar` / `BarePageToolbar`).
 - The page's own buttons come first, each in its own pill, left of it. The add action comes first and is named
-  "Add …" with a plus icon (`Add Item`, `Add Favorite`, `Add Folder`, `Add App`, `Track File or Folder…`).
-- Secondary page actions follow it: Import from this Mac, Copy from Profile, Refresh.
+  "Add" with a plus icon (`Track…` on Dotfiles). Labels stay short so the buttons fit a narrow window; the tooltip
+  says the rest.
+- Secondary page actions follow it: Import, Copy from…, Refresh.
 
 ## Profile pages (Dock, Finder Favorites, Login Apps, Folder Structure, Dotfiles)
 - `List` with `.cardList()`; the top row is `ProfileTargetPicker().profilePickerRow()` ("Edit for").
