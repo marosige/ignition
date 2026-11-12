@@ -12,6 +12,7 @@ func ago(_ date: Date) -> String { relative.localizedString(for: date, relativeT
 
 struct SyncView: View {
     @EnvironmentObject var state: AppState
+    @State private var showInfo = false
 
     var body: some View {
         let info = state.syncInfo
@@ -41,6 +42,24 @@ struct SyncView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("GitHub Sync")
+        .toolbar {
+            ToolbarItem(placement: .secondaryAction) {
+                Button { Task { await state.checkSync() } } label: {
+                    Image(systemName: "arrow.clockwise").symbolEffect(.rotate, isActive: state.checking)
+                }
+                .help("Check GitHub now")
+                .disabled(state.busy || !state.connected)
+            }
+            ToolbarItem(placement: .secondaryAction) {
+                Button { showInfo = true } label: { Image(systemName: "info") }
+                    .help("Details and history")
+                    .popover(isPresented: $showInfo, arrowEdge: .bottom) { SyncInfoPopover() }
+            }
+            ToolbarItem(placement: .secondaryAction) {
+                Button { state.showConnection = true } label: { Image(systemName: "gearshape") }
+                    .help("Connection settings")
+            }
+        }
         .task { await state.checkSync() }
         .task(id: info?.conflicts ?? []) { if info?.kind == .conflict { await state.loadConflicts() } }
     }
@@ -298,7 +317,6 @@ struct SyncInfoPopover: View {
 
 struct StatusCard: View {
     @EnvironmentObject var state: AppState
-    @State private var showInfo = false
 
     var body: some View {
         let kind = state.syncKind
@@ -315,22 +333,6 @@ struct StatusCard: View {
                     Text(kind.summary).foregroundStyle(.secondary)
                     if let info { detail(info) }
                 }
-                Spacer()
-                HStack(spacing: 6) {
-                    Button { Task { await state.checkSync() } } label: {
-                        Image(systemName: "arrow.clockwise").symbolEffect(.rotate, isActive: state.checking)
-                    }
-                    .help("Check GitHub now")
-                    .disabled(state.busy || !state.connected)
-                    Button { showInfo = true } label: { Image(systemName: "info") }
-                        .help("Details and history")
-                        .popover(isPresented: $showInfo, arrowEdge: .bottom) { SyncInfoPopover() }
-                    Button { state.showConnection = true } label: { Image(systemName: "gearshape") }
-                        .help("Connection settings")
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .controlSize(.large)
             }
             if let info, kind != .unconfigured, kind != .notConnected { versions(info) }
             HStack {
