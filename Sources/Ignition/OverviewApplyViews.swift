@@ -154,10 +154,17 @@ struct ApplyView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button { showOptions = true } label: { Label("Apply handles", systemImage: "gearshape") }
                         .help("Choose which parts Apply handles on this Mac")
-                        .popover(isPresented: $showOptions, arrowEdge: .bottom) {
-                            Form { optionsSection(first: false) }
-                                .formStyle(.grouped)
-                                .frame(width: 380, height: 520)
+                        .sheet(isPresented: $showOptions) {
+                            VStack(spacing: 0) {
+                                Form { optionsSection(first: false) }
+                                    .formStyle(.grouped)
+                                HStack {
+                                    Spacer()
+                                    Button("Done") { showOptions = false }.buttonStyle(.glass)
+                                }
+                                .padding()
+                            }
+                            .frame(width: 460, height: 560)
                         }
                 }
             }
