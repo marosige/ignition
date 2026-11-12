@@ -139,7 +139,12 @@ extension AppState {
             func key(_ d: DockItem) -> String {
                 "\(d.kind.rawValue)|\(d.path ?? "")|\(d.kind == .folder ? "\(d.folderDisplay.rawValue)/\(d.folderView.rawValue)/\(d.folderSort.rawValue)" : "")"
             }
-            if oldDock.map(key) != newDock.map(key) {
+            if oldDock.map(key) != newDock.map(key), oldDock.isEmpty || newDock.isEmpty {
+                // A whole layout appeared or went away: one line, not one per item.
+                let count = newDock.filter { $0.kind == .app || $0.kind == .folder }.count
+                if newDock.isEmpty { add(.removed, "dock.rectangle", "Dock layout", detail: "removed") { $0.dock = old.dock } }
+                else { add(.added, "dock.rectangle", "Dock layout", detail: "\(count) item\(count == 1 ? "" : "s")") { $0.dock = old.dock } }
+            } else if oldDock.map(key) != newDock.map(key) {
                 let oldPaths = oldDock.compactMap(\.path), newPaths = newDock.compactMap(\.path)
                 let added = newDock.filter { $0.path != nil && !oldPaths.contains($0.path!) }
                 let removed = oldDock.filter { $0.path != nil && !newPaths.contains($0.path!) }
@@ -177,8 +182,21 @@ extension AppState {
                     if let i = $0.directories.firstIndex(where: { $0.path == d.path }) { $0.directories[i].comment = before.comment }
                 }
             }
-            if (old.finderSidebar ?? []) != (new.finderSidebar ?? []) {
-                add(.changed, "sidebar.left", "Finder sidebar", detail: "\((new.finderSidebar ?? []).count) items") { $0.finderSidebar = old.finderSidebar }
+            // Finder favorites, itemized like the Dock (one line when a whole list appears or goes away).
+            let oldSide = old.finderSidebar ?? [], newSide = new.finderSidebar ?? []
+            func sideKey(_ i: SidebarItem) -> String { "\(i.name)|\(i.path)" }
+            if oldSide.map(sideKey) != newSide.map(sideKey) {
+                if oldSide.isEmpty || newSide.isEmpty {
+                    if newSide.isEmpty { add(.removed, "sidebar.left", "Finder favorites", detail: "removed") { $0.finderSidebar = old.finderSidebar } }
+                    else { add(.added, "sidebar.left", "Finder favorites", detail: "\(newSide.count) item\(newSide.count == 1 ? "" : "s")") { $0.finderSidebar = old.finderSidebar } }
+                } else {
+                    let oldPaths = Set(oldSide.map(\.path)), newPaths = Set(newSide.map(\.path))
+                    for i in newSide where !oldPaths.contains(i.path) { add(.added, "sidebar.left", i.name, detail: "Finder favorite") { $0.finderSidebar = old.finderSidebar } }
+                    for i in oldSide where !newPaths.contains(i.path) { add(.removed, "sidebar.left", i.name, detail: "Finder favorite") { $0.finderSidebar = old.finderSidebar } }
+                    let keptOld = oldSide.filter { newPaths.contains($0.path) }.map(sideKey)
+                    let keptNew = newSide.filter { oldPaths.contains($0.path) }.map(sideKey)
+                    if keptOld != keptNew { add(.changed, "sidebar.left", "Finder favorites order", detail: "Finder favorites") { $0.finderSidebar = old.finderSidebar } }
+                }
             }
             // Menu bar and looks
             for app in Set(old.menuBarApps.keys).union(new.menuBarApps.keys).sorted() where old.menuBarApps[app] != new.menuBarApps[app] {
