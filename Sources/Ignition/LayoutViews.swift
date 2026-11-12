@@ -456,7 +456,7 @@ struct DirectoriesView: View {
                     Text("No folders in this profile yet.").foregroundStyle(.secondary)
                 }
             } header: {
-                Text("Folders to create")
+                Text("Folder structure")
             } footer: {
                 Text("Apply creates these folders on every Mac that follows this profile, if they do not exist yet. Existing folders are left alone.")
             }
@@ -477,7 +477,7 @@ struct DirectoriesView: View {
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("Folders")
+        .navigationTitle("Folder Structure")
         .toolbar {
             ToolbarItem {
                 Button(action: chooseAndAddFolder) { Label("Add Folder…", systemImage: "plus") }

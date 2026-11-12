@@ -8,7 +8,7 @@ enum ApplyStep: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .folders: return "Folders"
+        case .folders: return "Folder structure"
         case .packages: return "Software"
         case .dotfiles: return "Dotfiles"
         case .preferences: return "Settings"

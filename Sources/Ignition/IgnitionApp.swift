@@ -64,8 +64,11 @@ struct ContentView: View {
                 Button { state.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
                     .disabled(!state.canGoForward)
             }
-            ToolbarItem(placement: .automatic) { ApplyButton() }
-            ToolbarItem(placement: .automatic) { SyncButton() }
+            ToolbarSpacer(.fixed, placement: .automatic)
+            ToolbarItemGroup(placement: .automatic) {
+                ApplyButton()
+                SyncButton()
+            }
         }
         .sheet(isPresented: $state.showDiff) { DiffSheet() }
         .sheet(isPresented: $state.showConnection) { ConnectionSheet() }
@@ -162,7 +165,7 @@ struct SidebarView: View {
                 Label("Dock Layout", systemImage: "dock.rectangle").tag(Destination.dock)
                 Label("Login Apps", systemImage: "power").tag(Destination.loginApps)
                 Label("Finder Sidebar", systemImage: "sidebar.left").tag(Destination.finderSidebar)
-                Label("Folders", systemImage: "folder.badge.plus").tag(Destination.directories)
+                Label("Folder Structure", systemImage: "folder.badge.plus").tag(Destination.directories)
                 Label("Dotfiles", systemImage: "doc.text").tag(Destination.dotfiles)
             }
             Section("Software") {
