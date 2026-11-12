@@ -375,6 +375,9 @@ final class BrewStore: ObservableObject {
 
     /// Uninstalls anything Ignition manages from this Mac; `removeFrom` profiles forget it too.
     func uninstall(_ ref: PackageRef, removeFrom: [String], state: AppState) async {
+        // An app from the web: look up where it is now (on the main actor), then move it to the Trash.
+        var manualPath: String?
+        if case .manual(let name) = ref { manualPath = AppIconIndex.path(for: [name]) }
         let result = await Task.detached { () -> ShellResult in
             switch ref {
             case .cask(let t): return Brew.uninstall(BrewPackage(kind: .cask, token: t)) { _ in }
@@ -383,7 +386,14 @@ final class BrewStore: ObservableObject {
             case .vscode(let t): return Shell.run("code", ["--uninstall-extension", t])
             case .plugin(let tool, let t):
                 return ExtensionTool.tool(tool)?.uninstall(t) ?? ShellResult(status: 1, out: "", err: "Remove it inside the app.")
-            case .manual: return ShellResult(status: 1, out: "", err: "Drag the app to the Trash to remove it.")
+            case .manual:
+                guard let manualPath else { return ShellResult(status: 1, out: "", err: "The app was not found in Applications.") }
+                do {
+                    try FileManager.default.trashItem(at: URL(fileURLWithPath: manualPath), resultingItemURL: nil)
+                    return ShellResult(status: 0, out: "", err: "")
+                } catch {
+                    return ShellResult(status: 1, out: "", err: error.localizedDescription)
+                }
             }
         }.value
         await refreshEverything()
@@ -543,9 +553,7 @@ struct UninstallButton: View {
     @State private var confirm = false
 
     var body: some View {
-        // Apps from the web are dragged to the Trash by hand, so they get no uninstall button.
-        let removable: Bool = { if case .manual = ref { return false } else { return !ref.isIgnitionTool } }()
-        let installed = (assumeInstalled || store.isInstalled(ref)) && removable
+        let installed = (assumeInstalled || store.isInstalled(ref)) && !ref.isIgnitionTool
         let activeHave = store.profiles(containing: ref, state: state).filter { state.layers.contains($0) }
         if installed {
             Button { confirm = true } label: { Image(systemName: "trash") }
