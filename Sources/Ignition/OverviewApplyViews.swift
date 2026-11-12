@@ -107,7 +107,6 @@ struct ApplyView: View {
     @State private var output: [String] = []
     @State private var plan: [ApplyAction]?
     @State private var results: [ApplyStep: Bool] = [:]
-    @State private var showOptions = false
     @State private var draft: Set<ApplyStep> = Set(ApplyStep.allCases)
 
     private var firstRun: Bool { state.device.lastApplied == nil }
@@ -119,6 +118,7 @@ struct ApplyView: View {
                     optionsSection(first: true)
                 } else {
                     headerSection
+                    optionsSection(first: false)
                     planSections
                     reminderSection
                 }
@@ -129,26 +129,7 @@ struct ApplyView: View {
             if running || !output.isEmpty { logView }
         }
         .navigationTitle("Apply to this Mac")
-        .toolbar {
-            if state.applyConfigured {
-                ToolbarItem {
-                    Button { draft = state.enabledSteps; showOptions = true } label: { Label("Options", systemImage: "gearshape") }
-                        .help("Choose what Apply handles on this Mac")
-                }
-            }
-        }
-        .sheet(isPresented: $showOptions) {
-            VStack(spacing: 0) {
-                Form { optionsSection(first: false) }.formStyle(.grouped)
-                HStack {
-                    Button("Cancel") { showOptions = false }.buttonStyle(.glass)
-                    Spacer()
-                    Button("Save") { saveOptions(); showOptions = false }.buttonStyle(.glassProminent)
-                }
-                .padding()
-            }
-            .frame(width: 520, height: 520)
-        }
+        .onAppear { if state.applyConfigured { draft = state.enabledSteps } }
         .task(id: "\(state.applyConfigured)|\(state.planFingerprint)|\(state.enabledSteps.count)") { await refreshPlan() }
     }
 
@@ -158,7 +139,8 @@ struct ApplyView: View {
         Section {
             ForEach(ApplyStep.allCases) { step in
                 Toggle(isOn: Binding(get: { draft.contains(step) }, set: { on in
-                    if on { draft.insert(step) } else { draft.remove(step) }
+                    if on { draft.insert(step) } else if draft.count > 1 || first { draft.remove(step) }
+                    if !first { saveOptions() }
                 })) {
                     VStack(alignment: .leading, spacing: 1) {
                         Label(step.title, systemImage: step.symbol)
@@ -174,8 +156,8 @@ struct ApplyView: View {
         } header: {
             Text(first ? "What should Apply do on \(state.device.deviceName)?" : "Apply handles")
         } footer: {
-            Text(first ? "Choose once – Ignition remembers it for this Mac. You can change it later from the gear in the toolbar."
-                       : "Parts you switch off are never touched by Apply on this Mac.")
+            Text(first ? "Choose once – Ignition remembers it for this Mac. You can change it later on this screen."
+                       : "Parts you switch off are never touched by Apply on this Mac. Changes are saved right away.")
         }
     }
 
