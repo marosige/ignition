@@ -106,6 +106,9 @@ extension AppState {
             entries("app", "app.fill", \.casks)
             entries("command line tool", "terminal.fill", \.brews)
             entries("VS Code extension", "chevron.left.forwardslash.chevron.right", \.vscode)
+            for tool in ExtensionTool.all where tool.id != "vscode" {
+                entries("\(tool.title) extension", tool.symbol, \.extensions[tool.id, default: []])
+            }
             for m in new.packages.mas where !old.packages.mas.contains(where: { $0.id == m.id }) {
                 add(.added, "app.badge", m.name, detail: "App Store") { $0.packages.mas.removeAll { $0.id == m.id } }
             }

@@ -135,6 +135,17 @@ extension AppState {
             }
         }
 
+        if steps.contains(.packages) {
+            // Cursor, VSCodium: the tool can list what it has. (JetBrains IDEs cannot, so they are not planned.)
+            for tool in ExtensionTool.all where tool.id != "vscode" && tool.canListInstalled {
+                let wanted = profile.packages.extensions[tool.id] ?? []
+                guard !wanted.isEmpty, let have = tool.listInstalled() else { continue }
+                for e in wanted where !have.contains(e.name.lowercased()) {
+                    out.append(ApplyAction(step: .packages, title: e.name, detail: "\(tool.title) extension", symbol: tool.symbol))
+                }
+            }
+        }
+
         if steps.contains(.dotfiles) {
             for entry in Dotfiles.scan(profiles: layers, copyFiles: profile.copyFiles) {
                 switch entry.state {

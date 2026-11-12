@@ -12,10 +12,12 @@ enum PackagePage: Hashable {
 
 enum PackageRef: Hashable {
     case cask(String), formula(String), mas(Int, String), vscode(String)
+    /// An extension or plugin of another tool (tool id from `ExtensionTool`, extension id).
+    case plugin(String, String)
 
     var title: String {
         switch self {
-        case .cask(let t), .formula(let t), .vscode(let t): return t
+        case .cask(let t), .formula(let t), .vscode(let t), .plugin(_, let t): return t
         case .mas(_, let name): return name
         }
     }
@@ -26,6 +28,7 @@ enum PackageRef: Hashable {
         case .formula(let t): return p.brews.contains { $0.name == t }
         case .mas(let id, _): return p.mas.contains { $0.id == id }
         case .vscode(let t): return p.vscode.contains { $0.name == t }
+        case .plugin(let tool, let t): return (p.extensions[tool] ?? []).contains { $0.name == t }
         }
     }
 
@@ -36,6 +39,7 @@ enum PackageRef: Hashable {
         case .formula(let t): p.brews.append(PackageEntry(name: t, comment: comment))
         case .mas(let id, let name): p.mas.append(MasEntry(id: id, name: name))
         case .vscode(let t): p.vscode.append(PackageEntry(name: t, comment: comment))
+        case .plugin(let tool, let t): p.extensions[tool, default: []].append(PackageEntry(name: t, comment: comment))
         }
     }
 
@@ -45,6 +49,9 @@ enum PackageRef: Hashable {
         case .formula(let t): p.brews.removeAll { $0.name == t }
         case .mas(let id, _): p.mas.removeAll { $0.id == id }
         case .vscode(let t): p.vscode.removeAll { $0.name == t }
+        case .plugin(let tool, let t):
+            p.extensions[tool]?.removeAll { $0.name == t }
+            if p.extensions[tool]?.isEmpty == true { p.extensions[tool] = nil }
         }
     }
 }
@@ -72,6 +79,7 @@ extension PackageRef {
         case .formula(let t): return "formula:\(t)"
         case .mas(let id, _): return "mas:\(id)"
         case .vscode(let t): return "vscode:\(t)"
+        case .plugin(let tool, let t): return "plugin:\(tool):\(t)"
         }
     }
 }
@@ -96,6 +104,10 @@ final class BrewStore: ObservableObject {
     @Published var vscodeInstalled: Set<String> = []
     /// The `code` command (or the app) exists on this Mac.
     @Published var vscodeAvailable = false
+    /// Installed extensions per tool id, lowercased (only tools that can say).
+    @Published var pluginsInstalled: [String: Set<String>] = [:]
+    /// Tools (by id) that are on this Mac.
+    @Published var toolsInstalled: Set<String> = []
     @Published var loading = false
     @Published var loadError: String?
     @Published var logs: [String: [String]] = [:]
@@ -147,6 +159,17 @@ final class BrewStore: ObservableObject {
         masInstalled = Set(result.0.map(\.id))
         vscodeInstalled = result.1.filter { !$0.isEmpty }
         vscodeAvailable = Shell.which("code") || FileManager.default.fileExists(atPath: "/Applications/Visual Studio Code.app")
+        let tools = await Task.detached { () -> ([String], [String: Set<String>]) in
+            var present: [String] = []
+            var lists: [String: Set<String>] = [:]
+            for tool in ExtensionTool.all where tool.isInstalled {
+                present.append(tool.id)
+                if tool.id != "vscode", let list = tool.listInstalled() { lists[tool.id] = list }
+            }
+            return (present, lists)
+        }.value
+        toolsInstalled = Set(tools.0)
+        pluginsInstalled = tools.1
     }
 
     func isInstalled(_ ref: PackageRef) -> Bool {
@@ -155,6 +178,7 @@ final class BrewStore: ObservableObject {
         case .formula(let t): return installedIDs.contains("formula:\(t)")
         case .mas(let id, _): return masInstalled.contains(id)
         case .vscode(let t): return vscodeInstalled.contains(t.lowercased())
+        case .plugin(let tool, let t): return pluginsInstalled[tool]?.contains(t.lowercased()) ?? false
         }
     }
 
@@ -200,7 +224,7 @@ final class BrewStore: ObservableObject {
             switch ref {
             case .cask, .formula: return Brew.upgrade(brew, log: log).ok
             case .mas(let id, _): return Mas.upgrade(id, log: log).ok
-            case .vscode: return true
+            case .vscode, .plugin: return true
             }
         }.value
         working.remove(key)
@@ -226,7 +250,7 @@ final class BrewStore: ObservableObject {
                 switch item.ref {
                 case .cask, .formula: return Brew.upgrade(item.brew, log: log).ok
                 case .mas(let id, _): return Mas.upgrade(id, log: log).ok
-                case .vscode: return true
+                case .vscode, .plugin: return true
                 }
             }.value
             if ok, let info = updates[key] {
@@ -314,6 +338,8 @@ final class BrewStore: ObservableObject {
             case .formula(let t): return Brew.uninstall(BrewPackage(kind: .formula, token: t)) { _ in }
             case .mas(let id, _): return Mas.uninstall(id)
             case .vscode(let t): return Shell.run("code", ["--uninstall-extension", t])
+            case .plugin(let tool, let t):
+                return ExtensionTool.tool(tool)?.uninstall(t) ?? ShellResult(status: 1, out: "", err: "Remove it inside the app.")
             }
         }.value
         await refreshEverything()
@@ -1279,7 +1305,7 @@ struct BrewfileView: View {
         case .cask: return "app.fill"
         case .formula: return "terminal.fill"
         case .mas: return "app.badge"
-        case .vscode: return "chevron.left.forwardslash.chevron.right"
+        case .vscode, .plugin: return "chevron.left.forwardslash.chevron.right"
         }
     }
 }

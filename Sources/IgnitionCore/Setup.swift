@@ -218,7 +218,19 @@ public enum Setup {
         log("brew bundle…")
         let sudo = merged.casks.isEmpty ? [:] : (Privileged.askpassEnvironment() ?? [:])
         let r = Shell.run("brew", ["bundle", "--file=\(AppPaths.generatedBrewfile.path)"], env: sudo, onLine: log)
-        return r.ok
+        var ok = r.ok
+        // Extensions of the other tools (VS Code's go through the Brewfile above).
+        for tool in ExtensionTool.all where tool.id != "vscode" {
+            let wanted = merged.extensions[tool.id] ?? []
+            guard !wanted.isEmpty else { continue }
+            guard tool.command != nil else { log("\(tool.title) is not installed here – skipping its extensions"); continue }
+            let have = tool.listInstalled()
+            for e in wanted where !(have?.contains(e.name.lowercased()) ?? false) {
+                log("\(tool.title): installing \(e.name)")
+                if !tool.install(e.name, log: log).ok { ok = false; log("✗ \(tool.title): \(e.name) did not install") }
+            }
+        }
+        return ok
     }
 
     // MARK: Preferences

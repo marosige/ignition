@@ -32,7 +32,7 @@ enum Destination: Hashable {
     case overview, profiles, sync, apply
     case pref(PrefCategory)
     case dock, loginApps, finderSidebar, directories, dotfiles
-    case brewDiscover, brewInstalled, brewfile, vscodeExtensions
+    case brewDiscover, brewInstalled, brewfile, extensions
 }
 
 struct ContentView: View {
@@ -147,7 +147,7 @@ struct DetailRouter: View {
         case .brewDiscover: BrewDiscoverView()
         case .brewInstalled: InstalledView()
         case .brewfile: BrewfileView()
-        case .vscodeExtensions: VSCodeExtensionsView()
+        case .extensions: ExtensionsView()
         }
     }
 }
@@ -199,8 +199,8 @@ struct SidebarView: View {
                     .badge(state.unplannedCount(store: store))
                     .tag(Destination.brewInstalled)
                 Label("Install Software", systemImage: "arrow.down.app").tag(Destination.brewDiscover)
-                if store.vscodeRelevant(state: state) {
-                    Label("VS Code Extensions", systemImage: "chevron.left.forwardslash.chevron.right").tag(Destination.vscodeExtensions)
+                if !store.relevantTools(state: state).isEmpty {
+                    Label("Extensions", systemImage: "puzzlepiece.extension").tag(Destination.extensions)
                 }
             }
         }

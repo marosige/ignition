@@ -203,10 +203,12 @@ public struct Packages: Codable, Equatable {
     public var casks: [PackageEntry] = []
     public var mas: [MasEntry] = []
     public var vscode: [PackageEntry] = []
+    /// Extensions and plugins of other tools (Cursor, IntelliJ IDEA, Android Studio…), by tool id.
+    public var extensions: [String: [PackageEntry]] = [:]
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case taps, brews, casks, mas, vscode }
+    enum CodingKeys: String, CodingKey { case taps, brews, casks, mas, vscode, extensions }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -215,10 +217,22 @@ public struct Packages: Codable, Equatable {
         casks = try c.decodeIfPresent([PackageEntry].self, forKey: .casks) ?? []
         mas = try c.decodeIfPresent([MasEntry].self, forKey: .mas) ?? []
         vscode = try c.decodeIfPresent([PackageEntry].self, forKey: .vscode) ?? []
+        extensions = try c.decodeIfPresent([String: [PackageEntry]].self, forKey: .extensions) ?? [:]
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(taps, forKey: .taps)
+        try c.encode(brews, forKey: .brews)
+        try c.encode(casks, forKey: .casks)
+        try c.encode(mas, forKey: .mas)
+        try c.encode(vscode, forKey: .vscode)
+        let used = extensions.filter { !$0.value.isEmpty }
+        if !used.isEmpty { try c.encode(used, forKey: .extensions) }
     }
 
     public var isEmpty: Bool {
-        taps.isEmpty && brews.isEmpty && casks.isEmpty && mas.isEmpty && vscode.isEmpty
+        taps.isEmpty && brews.isEmpty && casks.isEmpty && mas.isEmpty && vscode.isEmpty && extensions.values.allSatisfy(\.isEmpty)
     }
 }
 
@@ -332,6 +346,9 @@ public struct Profile: Codable, Equatable {
             result.packages.brews = uniqueEntries(result.packages.brews + layer.packages.brews)
             result.packages.casks = uniqueEntries(result.packages.casks + layer.packages.casks)
             result.packages.vscode = uniqueEntries(result.packages.vscode + layer.packages.vscode)
+            for (tool, list) in layer.packages.extensions {
+                result.packages.extensions[tool] = uniqueEntries((result.packages.extensions[tool] ?? []) + list)
+            }
             for m in layer.packages.mas where !result.packages.mas.contains(where: { $0.id == m.id }) {
                 result.packages.mas.append(m)
             }
