@@ -843,10 +843,14 @@ struct DirectoriesView: View {
 
     private func row(_ dir: DirectorySpec) -> some View {
         HStack(spacing: 10) {
+            // Only a folder that is missing gets a mark; existing is the normal case.
             let exists = FileManager.default.fileExists(atPath: expandTilde(dir.path))
-            Image(systemName: exists ? "checkmark.circle.fill" : "plus.circle.dashed")
-                .foregroundStyle(exists ? Color.green : Color.orange)
-                .help(exists ? "Exists on this Mac" : "Apply creates it")
+            Group {
+                if exists { Color.clear } else {
+                    Image(systemName: "plus.circle.dashed").foregroundStyle(.orange).help("Does not exist on this Mac yet: Apply creates it")
+                }
+            }
+            .frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(dir.path).font(.body.monospaced())
                 if let c = dir.comment, !c.isEmpty { Text(c).font(.caption).foregroundStyle(.secondary) }

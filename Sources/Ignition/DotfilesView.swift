@@ -18,7 +18,12 @@ struct DotfilesView: View {
                 }
                 ForEach(entries) { entry in
                     HStack(spacing: 10) {
-                        Image(systemName: icon(entry.state)).foregroundStyle(color(entry.state))
+                        // Only a file that needs attention gets a mark; linked or copied is the normal case.
+                        Group {
+                            if entry.state == .linked || entry.state == .copied { Color.clear }
+                            else { Image(systemName: icon(entry.state)).foregroundStyle(color(entry.state)).help(label(entry)) }
+                        }
+                        .frame(width: 18)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("~/" + entry.relativePath).font(.body.monospaced())
                             Text("\(entry.profile.capitalized) · \(label(entry))").font(.caption).foregroundStyle(.secondary)
