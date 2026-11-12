@@ -15,8 +15,10 @@ final class DiscoverMemory: ObservableObject {
 @MainActor
 final class InstalledMemory: ObservableObject {
     @Published var query = ""
-    @Published var planFilter: InstalledView.PlanFilter = .all
-    @Published var profileFilter: String?
+    /// nil: what is installed on this Mac; a profile name: what that profile lists.
+    @Published var scope: String?
+    /// On "This Mac": only software that none of this Mac's profiles has.
+    @Published var needsProfileOnly = false
     @Published var sourceFilter: InstalledView.SourceFilter = .all
     @Published var updatesOnly = false
     @Published var stateFilter: InstalledView.StateFilter = .all

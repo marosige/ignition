@@ -876,24 +876,9 @@ struct InstalledView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var memory: InstalledMemory
 
-    enum PlanFilter: String, CaseIterable, Identifiable {
-        case all = "All", planned = "In a profile", open = "Not in a profile"
-        /// Installed here, but no profile this Mac follows has it: in none, or only in a profile that is not on
-        /// this Mac (a candidate to move into Base, say). Shown as "Unmanaged".
-        case uncovered = "Unmanaged"
-        var id: String { rawValue }
-        var shortTitle: String {
-            switch self {
-            case .all: return "All"
-            case .planned: return "In profile"
-            case .open: return "No profile"
-            case .uncovered: return "Unmanaged"
-            }
-        }
-    }
-    /// On this Mac or only in a profile.
+    /// Which installed or listed state to show on a profile's page.
     enum StateFilter: String, CaseIterable, Identifiable {
-        case all = "Installed and missing", installed = "Installed", missing = "Not installed"
+        case all = "All", installed = "Installed", missing = "Not installed"
         var id: String { rawValue }
     }
     enum SourceFilter: String, CaseIterable, Identifiable {
@@ -902,7 +887,10 @@ struct InstalledView: View {
         var title: String { self == .all ? "All" : rawValue }
     }
 
-    private var items: [SoftwareItem] {
+    // MARK: Items
+
+    /// Everything installed on this Mac (Homebrew, App Store, apps from other sources).
+    private var thisMacItems: [SoftwareItem] {
         let brew = store.installed.map {
             SoftwareItem(ref: $0.ref, name: $0.name, desc: $0.desc, source: $0.kind == .cask ? .cask : .formula, package: $0)
         }
@@ -915,34 +903,55 @@ struct InstalledView: View {
                          desc: store.otherMatches[app.name].map { "Installed from other sources · Homebrew has it as “\($0.token)”" } ?? "Installed from other sources",
                          source: .other, package: nil)
         }
-        var all = brew + mas + other
-        // What profiles list but this Mac does not have (also profiles this Mac does not follow).
-        var seen = Set(all.map { $0.ref.key })
+        return (brew + mas + other).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// What one profile lists, installed here or not.
+    private func profileItems(_ name: String) -> [SoftwareItem] {
+        guard let pk = state.profiles[name]?.packages else { return [] }
         func catalogEntry(_ kind: BrewPackage.Kind, _ token: String) -> BrewPackage {
-            store.catalog.first { $0.kind == kind && $0.token == token } ?? BrewPackage(kind: kind, token: token)
+            store.catalog.first { $0.kind == kind && $0.token == token }
+                ?? store.installed.first { $0.kind == kind && $0.token == token }
+                ?? BrewPackage(kind: kind, token: token)
         }
-        for profile in state.profiles.values {
-            let pk = profile.packages
-            for e in pk.casks where seen.insert(PackageRef.cask(e.name).key).inserted {
-                let p = catalogEntry(.cask, e.name)
-                all.append(SoftwareItem(ref: .cask(e.name), name: p.name, desc: p.desc.isEmpty ? (e.comment ?? "") : p.desc,
-                                        source: .cask, package: p, installed: false))
-            }
-            for e in pk.brews where seen.insert(PackageRef.formula(e.name).key).inserted {
-                let p = catalogEntry(.formula, e.name)
-                all.append(SoftwareItem(ref: .formula(e.name), name: p.name, desc: p.desc.isEmpty ? (e.comment ?? "") : p.desc,
-                                        source: .formula, package: p, installed: false))
-            }
-            for m in pk.mas where seen.insert(PackageRef.mas(m.id, m.name).key).inserted {
-                all.append(SoftwareItem(ref: .mas(m.id, m.name), name: m.name,
-                                        desc: store.masDescriptions[m.id] ?? "Mac App Store", source: .appStore, package: nil, installed: false))
-            }
-            for e in pk.manual where AppIconIndex.path(for: [e.name]) == nil && seen.insert(PackageRef.manual(e.name).key).inserted {
-                all.append(SoftwareItem(ref: .manual(e.name), name: e.name, desc: "Installed from other sources",
-                                        source: .other, package: nil, installed: false))
-            }
+        var out: [SoftwareItem] = []
+        for e in pk.casks {
+            let p = catalogEntry(.cask, e.name)
+            out.append(SoftwareItem(ref: .cask(e.name), name: p.name, desc: p.desc.isEmpty ? (e.comment ?? "") : p.desc,
+                                    source: .cask, package: p, installed: store.isInstalled(.cask(e.name))))
         }
-        return all.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        for e in pk.brews {
+            let p = catalogEntry(.formula, e.name)
+            out.append(SoftwareItem(ref: .formula(e.name), name: p.name, desc: p.desc.isEmpty ? (e.comment ?? "") : p.desc,
+                                    source: .formula, package: p, installed: store.isInstalled(.formula(e.name))))
+        }
+        for m in pk.mas {
+            out.append(SoftwareItem(ref: .mas(m.id, m.name), name: m.name,
+                                    desc: store.masDescriptions[m.id] ?? "Mac App Store", source: .appStore, package: nil,
+                                    installed: store.masInstalled.contains(m.id)))
+        }
+        for e in pk.manual {
+            out.append(SoftwareItem(ref: .manual(e.name), name: e.name, desc: "Installed from other sources",
+                                    source: .other, package: nil, installed: AppIconIndex.path(for: [e.name]) != nil))
+        }
+        return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private func itemCount(_ profile: String) -> Int {
+        guard let pk = state.profiles[profile]?.packages else { return 0 }
+        return pk.casks.count + pk.brews.count + pk.mas.count + pk.manual.count
+    }
+
+    private var items: [SoftwareItem] {
+        if let scope = memory.scope { return profileItems(scope) }
+        return thisMacItems
+    }
+
+    /// Installed here, but none of the profiles this Mac follows has it (in no profile at all, or only in a
+    /// profile that is not on this Mac).
+    private func needsProfile(_ item: SoftwareItem) -> Bool {
+        guard !item.ref.isIgnitionTool else { return false }
+        return !store.profiles(containing: item.ref, state: state).contains { state.layers.contains($0) }
     }
 
     /// Stable order: rows never jump when you add something to a profile.
@@ -950,11 +959,6 @@ struct InstalledView: View {
         items.filter { item in
             guard memory.query.isEmpty || item.name.localizedCaseInsensitiveContains(memory.query) || item.desc.localizedCaseInsensitiveContains(memory.query) else { return false }
             if memory.updatesOnly, store.updates[item.ref.key] == nil { return false }
-            switch memory.stateFilter {
-            case .all: break
-            case .installed: if !item.installed { return false }
-            case .missing: if item.installed { return false }
-            }
             switch memory.sourceFilter {
             case .all: break
             case .apps: if item.source != .cask { return false }
@@ -962,32 +966,45 @@ struct InstalledView: View {
             case .appStore: if item.source != .appStore { return false }
             case .other: if item.source != .other { return false }
             }
-            let have = store.profiles(containing: item.ref, state: state)
-            if let profileFilter = memory.profileFilter { return have.contains(profileFilter) }
-            switch memory.planFilter {
+            if memory.scope == nil {
+                return !memory.needsProfileOnly || needsProfile(item)
+            }
+            switch memory.stateFilter {
             case .all: return true
-            case .planned: return !have.isEmpty
-            case .open: return have.isEmpty && !item.ref.isIgnitionTool
-            case .uncovered:
-                return !item.ref.isIgnitionTool && !have.contains { state.layers.contains($0) }
+            case .installed: return item.installed
+            case .missing: return !item.installed
             }
         }
     }
 
     var body: some View {
         Form {
-            Section { updatesBar }
+            if memory.scope == nil { Section { updatesBar } }
             Section {
                 ForEach(filtered) { row($0) }
             }
         }
         .formStyle(.grouped)
-        // The filters sit above the list instead of inside it: a grouped form turns pickers
+        // The scope and the filters sit above the list instead of inside it: a grouped form turns pickers
         // into labelled rows and pulled the bar apart.
-        .safeAreaInset(edge: .top, spacing: 0) { filterBar }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                scopePicker
+                filterBar
+            }
+            .background(.bar)
+        }
         .overlay {
-            if items.isEmpty { ContentUnavailableView("Nothing installed yet", systemImage: "mug") }
-            else if filtered.isEmpty { ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle") }
+            if items.isEmpty {
+                if let scope = memory.scope {
+                    ContentUnavailableView("\(scope.capitalized) has no software yet", systemImage: "shippingbox",
+                                           description: Text("Add software from This Mac with the profile pills, or install something new."))
+                } else {
+                    ContentUnavailableView("Nothing installed yet", systemImage: "mug")
+                }
+            } else if filtered.isEmpty {
+                ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle")
+            }
         }
         .navigationTitle("All Software")
         // The green "Updated to …" only lives while you stay here; later the description is back.
@@ -1011,14 +1028,58 @@ struct InstalledView: View {
         }
     }
 
-    private var filtersActive: Bool {
-        memory.sourceFilter != .all || memory.planFilter != .all || memory.profileFilter != nil || memory.updatesOnly || memory.stateFilter != .all
+    // MARK: Scope picker ("Show: This Mac / Base / Personal / Work")
+
+    private var scopePicker: some View {
+        HStack(spacing: 10) {
+            Text("Show").font(.callout).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                scopeButton(title: "This Mac", symbol: "laptopcomputer", color: .accentColor, count: thisMacItems.count,
+                            selected: memory.scope == nil) { memory.scope = nil }
+                ForEach(state.profileNames, id: \.self) { name in
+                    scopeButton(title: name.capitalized, symbol: state.icon(of: name), color: state.color(of: name),
+                                count: itemCount(name), selected: memory.scope == name) { memory.scope = name }
+                }
+            }
+            .padding(3)
+            .background(Color.primary.opacity(0.06), in: .capsule)
+            if let scope = memory.scope, !state.layers.contains(scope) {
+                Text("not on this Mac").font(.caption).foregroundStyle(.orange)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 10)
     }
 
-    /// The main choice is the plan: everything, what a profile lists, or what none does. The profile and the
-    /// source (Homebrew, App Store…) are narrower filters next to it.
-    /// Full bar when it fits; a compact one (shorter names, icon-only menus) in a narrow window, so the page never
-    /// grows wider than the window.
+    private func scopeButton(title: String, symbol: String?, color: Color, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let symbol { Image(systemName: symbol) }
+                Text(title)
+                Text("\(count)")
+                    .font(.caption2.weight(.bold))
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(color.opacity(count > 0 ? 0.25 : 0.08), in: .capsule)
+                    .opacity(count > 0 ? 1 : 0.55)
+            }
+            .font(.callout.weight(.semibold))
+            .padding(.horizontal, 14).frame(height: 30)
+            .background(color.opacity(selected ? 0.28 : 0), in: .capsule)
+            .overlay(Capsule().stroke(color.opacity(selected ? 0.9 : 0), lineWidth: 1.5))
+            .foregroundStyle(color.opacity(selected ? 1 : 0.75))
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var filtersActive: Bool {
+        memory.sourceFilter != .all || memory.updatesOnly
+            || (memory.scope == nil ? memory.needsProfileOnly : memory.stateFilter != .all)
+    }
+
+    /// Full bar when it fits; a compact one (icon-only menu) in a narrow window, so the page never grows wider
+    /// than the window.
     private var filterBar: some View {
         ViewThatFits(in: .horizontal) {
             filterBarContent(compact: false)
@@ -1027,31 +1088,23 @@ struct InstalledView: View {
         .padding(.horizontal, 24)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.bar)
     }
 
     private func filterBarContent(compact: Bool) -> some View {
         HStack(spacing: 10) {
-            // Picking a profile means "in a profile", so the switch shows that.
-            Picker("Plan", selection: Binding(
-                get: { memory.profileFilter != nil ? .planned : memory.planFilter },
-                set: { memory.planFilter = $0; memory.profileFilter = nil })) {
-                ForEach(PlanFilter.allCases) { Text(compact ? $0.shortTitle : $0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-
-            Menu {
-                choice("Any profile", checked: memory.profileFilter == nil) { memory.profileFilter = nil }
-                Divider()
-                ForEach(state.profileNames, id: \.self) { name in
-                    choice(name.capitalized, checked: memory.profileFilter == name) { memory.profileFilter = name; memory.planFilter = .planned }
+            if memory.scope == nil {
+                // On this Mac: everything, or only what none of this Mac's profiles has yet.
+                Picker("Show", selection: $memory.needsProfileOnly) {
+                    Text("All").tag(false)
+                    Text(compact ? "Needs a profile" : "Needs a profile on this Mac").tag(true)
                 }
-            } label: {
-                Label(memory.profileFilter?.capitalized ?? "Profile", systemImage: "square.stack.3d.up")
-                    .labelStyle(CompactLabelStyle(compact: compact && memory.profileFilter == nil))
-                    .foregroundStyle(memory.profileFilter != nil ? Color.accentColor : Color.primary)
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            } else {
+                Picker("Show", selection: $memory.stateFilter) {
+                    ForEach(StateFilter.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
 
             Menu {
                 ForEach(SourceFilter.allCases) { source in
@@ -1064,21 +1117,10 @@ struct InstalledView: View {
             }
             .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
 
-            Menu {
-                ForEach(StateFilter.allCases) { option in
-                    choice(option.rawValue, checked: memory.stateFilter == option) { memory.stateFilter = option }
-                }
-            } label: {
-                Label(memory.stateFilter == .all ? "On this Mac" : memory.stateFilter.rawValue, systemImage: "laptopcomputer")
-                    .labelStyle(CompactLabelStyle(compact: compact && memory.stateFilter == .all))
-                    .foregroundStyle(memory.stateFilter != .all ? Color.accentColor : Color.primary)
-            }
-            .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
-
             if filtersActive {
                 Button("Clear") {
-                    memory.sourceFilter = .all; memory.planFilter = .all; memory.stateFilter = .all
-                    memory.profileFilter = nil; memory.updatesOnly = false
+                    memory.sourceFilter = .all; memory.needsProfileOnly = false
+                    memory.stateFilter = .all; memory.updatesOnly = false
                 }
                 .buttonStyle(.link)
             }
@@ -1227,6 +1269,10 @@ struct InstalledView: View {
                                        color: waiting ? .secondary : .orange)
                         } else if let to = store.updatedTo[key] {
                             statusPill("Updated to \(shortVersion(to))", symbol: "checkmark.circle.fill", color: .green)
+                        }
+                        // On this Mac, installed but in none of the profiles it follows: worth putting in one.
+                        if memory.scope == nil, item.installed, needsProfile(item) {
+                            statusPill("Not in your profiles", symbol: "exclamationmark.circle", color: .secondary)
                         }
                     }
                     Text(item.desc).font(.caption).foregroundStyle(.secondary).lineLimit(2)
