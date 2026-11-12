@@ -114,6 +114,9 @@ struct DotfilesView: View {
         do { try body() } catch { state.errorMessage = error.localizedDescription }
         reload()
         state.refreshChanges()
+        // Dotfiles live outside the profile data, so the Apply pill would not notice them on its own:
+        // look at what this Mac still needs again.
+        Task { if state.applyConfigured { _ = await state.computeApplyPlan() } }
     }
 
     private func track(_ url: URL) {

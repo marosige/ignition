@@ -77,6 +77,8 @@ struct ContentView: View {
             Task {
                 await state.checkSync()
                 await store.refreshInstalled()   // picks up what you installed from the terminal
+                // Files may have changed outside the app (a dotfile link removed, an app deleted).
+                if state.applyConfigured { _ = await state.computeApplyPlan() }
             }
             state.refreshLive()
         }
