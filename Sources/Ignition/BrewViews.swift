@@ -988,11 +988,9 @@ struct InstalledView: View {
         // The scope and the filters sit above the list instead of inside it: a grouped form turns pickers
         // into labelled rows and pulled the bar apart.
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                scopePicker
-                filterBar
-            }
-            .background(.bar)
+            scopePicker
+                .padding(.bottom, 10)
+                .background(.bar)
         }
         .overlay {
             if items.isEmpty {
@@ -1047,9 +1045,50 @@ struct InstalledView: View {
                 Text("not on this Mac").font(.caption).foregroundStyle(.orange)
             }
             Spacer()
+            Text("\(filtered.count) of \(items.count)").font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).fixedSize()
+            filterMenu
         }
         .padding(.horizontal, 24)
         .padding(.top, 10)
+    }
+
+    /// The narrowing filters in one menu next to the scope picker, so there is a single bar.
+    private var filterMenu: some View {
+        Menu {
+            Section("Show") {
+                if memory.scope == nil {
+                    choice("All", checked: !memory.needsProfileOnly) { memory.needsProfileOnly = false }
+                    choice("Needs a profile on this Mac", checked: memory.needsProfileOnly) { memory.needsProfileOnly = true }
+                } else {
+                    ForEach(StateFilter.allCases) { option in
+                        choice(option.rawValue, checked: memory.stateFilter == option) { memory.stateFilter = option }
+                    }
+                }
+            }
+            Section("Source") {
+                ForEach(SourceFilter.allCases) { source in
+                    choice(source.title, checked: memory.sourceFilter == source) { memory.sourceFilter = source }
+                }
+            }
+            if memory.scope == nil {
+                Section {
+                    choice("Only with updates", checked: memory.updatesOnly) { memory.updatesOnly.toggle() }
+                }
+            }
+            if filtersActive {
+                Divider()
+                Button("Clear Filters") {
+                    memory.sourceFilter = .all; memory.needsProfileOnly = false
+                    memory.stateFilter = .all; memory.updatesOnly = false
+                }
+            }
+        } label: {
+            Label("Filter", systemImage: filtersActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                .foregroundStyle(filtersActive ? Color.accentColor : Color.primary)
+        }
+        .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
+        .help("Filter the list")
     }
 
     private func scopeButton(title: String, symbol: String?, color: Color, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -1076,58 +1115,6 @@ struct InstalledView: View {
     private var filtersActive: Bool {
         memory.sourceFilter != .all || memory.updatesOnly
             || (memory.scope == nil ? memory.needsProfileOnly : memory.stateFilter != .all)
-    }
-
-    /// Full bar when it fits; a compact one (icon-only menu) in a narrow window, so the page never grows wider
-    /// than the window.
-    private var filterBar: some View {
-        ViewThatFits(in: .horizontal) {
-            filterBarContent(compact: false)
-            filterBarContent(compact: true)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func filterBarContent(compact: Bool) -> some View {
-        HStack(spacing: 10) {
-            if memory.scope == nil {
-                // On this Mac: everything, or only what none of this Mac's profiles has yet.
-                Picker("Show", selection: $memory.needsProfileOnly) {
-                    Text("All").tag(false)
-                    Text(compact ? "Needs a profile" : "Needs a profile on this Mac").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-            } else {
-                Picker("Show", selection: $memory.stateFilter) {
-                    ForEach(StateFilter.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
-
-            Menu {
-                ForEach(SourceFilter.allCases) { source in
-                    choice(source.title, checked: memory.sourceFilter == source) { memory.sourceFilter = source }
-                }
-            } label: {
-                Label(memory.sourceFilter == .all ? "Source" : memory.sourceFilter.title, systemImage: "shippingbox")
-                    .labelStyle(CompactLabelStyle(compact: compact && memory.sourceFilter == .all))
-                    .foregroundStyle(memory.sourceFilter != .all ? Color.accentColor : Color.primary)
-            }
-            .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
-
-            if filtersActive {
-                Button("Clear") {
-                    memory.sourceFilter = .all; memory.needsProfileOnly = false
-                    memory.stateFilter = .all; memory.updatesOnly = false
-                }
-                .buttonStyle(.link)
-            }
-            Spacer()
-            Text("\(filtered.count) of \(items.count)").font(.caption).foregroundStyle(.secondary)
-                .lineLimit(1).fixedSize()
-        }
     }
 
     private func choice(_ title: String, checked: Bool, action: @escaping () -> Void) -> some View {
