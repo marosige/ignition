@@ -94,19 +94,17 @@ struct ChangeList: View {
             } else if rows.isEmpty {
                 Text(side == .mine ? "Nothing changed on this Mac" : "Nothing new on GitHub").foregroundStyle(.secondary)
             } else {
-                if undoableCount > 1 {
-                    HStack {
-                        Spacer()
-                        Button {
-                            undoAll()
-                        } label: { Label("Undo all", systemImage: "arrow.uturn.backward") }
-                        .buttonStyle(.glass).controlSize(.small)
-                        .help("Put every change back the way it is on GitHub")
-                    }
-                }
                 ForEach(profileNames, id: \.self) { name in
                     HStack(spacing: 6) {
                         ProfileChip(name: name, showName: true)
+                        Spacer()
+                        if undoableCount(in: name) > 1 {
+                            Button {
+                                undoAll(in: name)
+                            } label: { Label("Undo all", systemImage: "arrow.uturn.backward") }
+                            .buttonStyle(.glass).controlSize(.small)
+                            .help("Put every change in this profile back the way it is on GitHub")
+                        }
                     }
                     ForEach(rows.filter { $0.change.profile == name }, id: \.change.id) { row($0.change, undone: $0.undone) }
                 }
@@ -149,12 +147,12 @@ struct ChangeList: View {
         }
     }
 
-    private var undoableCount: Int {
-        side == .mine ? changes.filter { $0.undo != nil }.count : 0
+    private func undoableCount(in profile: String) -> Int {
+        side == .mine ? changes.filter { $0.profile == profile && $0.undo != nil }.count : 0
     }
 
-    private func undoAll() {
-        for change in changes where change.undo != nil { undo(change) }
+    private func undoAll(in profile: String) {
+        for change in changes where change.profile == profile && change.undo != nil { undo(change) }
     }
 
     private func undo(_ change: PlanChange) {
