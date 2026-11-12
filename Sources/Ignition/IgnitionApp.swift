@@ -192,6 +192,12 @@ struct SidebarView: View {
     @EnvironmentObject var store: BrewStore
     @Binding var selection: Destination?
 
+    /// What the Apply page lists (all parts, not only settings), when it has looked at the current plan.
+    private var applyCount: Int {
+        if let check = state.planCheck, check.fingerprint == state.planFingerprint { return check.count }
+        return state.pending.count
+    }
+
     var body: some View {
         List(selection: $selection) {
             Section {
@@ -207,7 +213,7 @@ struct SidebarView: View {
                     .badge(state.changeCount)
                     .tag(Destination.sync)
                 Label("Apply to this Mac", systemImage: "play.circle")
-                    .badge(state.pending.count)
+                    .badge(applyCount)
                     .tag(Destination.apply)
             }
             Section("Settings") {

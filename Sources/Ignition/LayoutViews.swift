@@ -858,12 +858,15 @@ struct DirectoriesView: View {
         HStack(spacing: 10) {
             // Only a folder that is missing gets a mark; existing is the normal case.
             let exists = FileManager.default.fileExists(atPath: expandTilde(dir.path))
-            Group {
-                if exists { Color.clear } else {
-                    Image(systemName: "plus.circle.dashed").foregroundStyle(.orange).help("Does not exist on this Mac yet: Apply creates it")
+            // The column exists only while some folder is missing, so a complete list starts at the left edge.
+            if sorted.contains(where: { !FileManager.default.fileExists(atPath: expandTilde($0.path)) }) {
+                Group {
+                    if exists { Color.clear } else {
+                        Image(systemName: "plus.circle.dashed").foregroundStyle(.orange).help("Does not exist on this Mac yet: Apply creates it")
+                    }
                 }
+                .frame(width: 18)
             }
-            .frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(dir.path).font(.body.monospaced())
                 if let c = dir.comment, !c.isEmpty { Text(c).font(.caption).foregroundStyle(.secondary) }

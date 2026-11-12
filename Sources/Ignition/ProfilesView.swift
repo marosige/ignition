@@ -201,10 +201,10 @@ struct ProfileCard: View {
                     Text(profile.extends.map { "Builds on \($0.capitalized)" } ?? "Stand-alone")
                         .font(.callout).foregroundStyle(.secondary)
                     HStack(spacing: 14) {
-                        stat("slider.horizontal.3", "\(profile.preferences.count)", "settings")
-                        stat("shippingbox", "\(packages)", "packages")
+                        stat("slider.horizontal.3", "\(profile.preferences.count)", profile.preferences.count == 1 ? "setting" : "settings")
+                        stat("shippingbox", "\(packages)", packages == 1 ? "package" : "packages")
                         stat("macwindow", "\(desktop)", desktop == 1 ? "desktop change" : "desktop changes")
-                        stat("folder", "\(files)", files == 1 ? "files change" : "files changes")
+                        stat("folder", "\(files)", files == 1 ? "file change" : "file changes")
                     }
                     .padding(.top, 2)
                 }
