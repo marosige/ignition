@@ -4,6 +4,11 @@ public struct ShellResult {
     public let status: Int32
     public let out: String
     public let err: String
+    public init(status: Int32, out: String, err: String) {
+        self.status = status
+        self.out = out
+        self.err = err
+    }
     public var ok: Bool { status == 0 }
     public var combined: String { [out, err].filter { !$0.isEmpty }.joined(separator: "\n") }
 }
