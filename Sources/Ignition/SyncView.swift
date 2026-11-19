@@ -305,8 +305,12 @@ struct ConnectionSheet: View {
         }
     }
 
-    private func step(_ number: Int, _ title: String, _ text: String, link: String?, url: String?,
-                      @ViewBuilder extra: () -> some View = { EmptyView() }) -> some View {
+    private func step(_ number: Int, _ title: String, _ text: String, link: String?, url: String?) -> some View {
+        step(number, title, text, link: link, url: url) { EmptyView() }
+    }
+
+    private func step<Extra: View>(_ number: Int, _ title: String, _ text: String, link: String?, url: String?,
+                                   @ViewBuilder extra: () -> Extra) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
                 .font(.caption.weight(.bold))
