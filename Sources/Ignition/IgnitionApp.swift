@@ -37,7 +37,7 @@ enum Destination: Hashable {
     case overview, profiles, sync, apply
     case pref(PrefCategory)
     case dock, loginApps, finderSidebar, directories, dotfiles
-    case brewDiscover, brewInstalled, extensions, settings
+    case brewDiscover, brewInstalled, extensions, settings, backup
 }
 
 struct ContentView: View {
@@ -181,6 +181,7 @@ struct DetailRouter: View {
         case .brewInstalled: InstalledView()
         case .extensions: ExtensionsView()
         case .settings: IgnitionSettingsView().toolbar { BarePageToolbar() }
+        case .backup: BackupView().toolbar { BarePageToolbar() }
         }
     }
 }
@@ -209,9 +210,12 @@ struct SidebarView: View {
             Section {
                 Label("Overview", systemImage: "flame").tag(Destination.overview)
                 Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
-                Label("GitHub Sync", systemImage: "arrow.triangle.2.circlepath.icloud")
-                    .badge(state.changeCount)
-                    .tag(Destination.sync)
+                if state.usesGitHub {
+                    Label("GitHub Sync", systemImage: "arrow.triangle.2.circlepath.icloud")
+                        .badge(state.changeCount)
+                        .tag(Destination.sync)
+                }
+                Label("Backup", systemImage: "archivebox").tag(Destination.backup)
                 Label("Apply to this Mac", systemImage: "play.circle")
                     .badge(applyCount)
                     .tag(Destination.apply)
@@ -351,8 +355,12 @@ struct SyncButton: View {
     @EnvironmentObject var state: AppState
 
     var body: some View {
+        if state.usesGitHub { button } else { EmptyView() }
+    }
+
+    private var button: some View {
         let kind = state.syncKind
-        Button {
+        return Button {
             Task { await state.syncPrimary() }
         } label: {
             Label {

@@ -213,13 +213,30 @@ struct ConnectionSheet: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var showAdvanced = false
+    @State private var showGuide = false
+    @State private var copied = false
+
+    /// A name to suggest for the repository.
+    private let suggestedRepoName = "ignition-data"
 
     var body: some View {
         VStack(spacing: 0) {
             Form {
                 Section {
+                    DisclosureGroup(isExpanded: $showGuide) {
+                        guide.padding(.vertical, 6)
+                    } label: {
+                        Label("How do I set this up?", systemImage: "questionmark.circle")
+                            .font(.headline)
+                    }
+                }
+                Section {
+                    // The content types let a password manager (Apple Passwords, 1Password…) offer the saved
+                    // credentials: repository as the username, token as the password.
                     TextField("Repository", text: $state.device.repository, prompt: Text("owner/repo or GitHub URL"))
+                        .textContentType(.username)
                     SecureField("Fine-grained personal access token", text: $state.token)
+                        .textContentType(.password)
                     TextField("Device name", text: $state.device.deviceName, prompt: Text("Mac mini"))
                     DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
                         TextField("Config folder in the repo", text: $state.device.configFolder, prompt: Text("ignition"))
@@ -231,8 +248,8 @@ struct ConnectionSheet: View {
                     Text("GitHub connection")
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("The token needs access to this one repository with Contents: Read and write. It is stored in your Keychain. The device name appears in every commit, so you can see which Mac changed what.")
-                        Text("Tip: save it in your password manager (username = repository, password = token) so it autofills on every device.")
+                        Text("The token is stored in your Keychain, never in the plan or the uploaded files.")
+                        Text("Tip: save the repository as the username and the token as the password in Apple Passwords (or your password manager). Then every Mac can fill them in for you.")
                     }
                 }
             }
@@ -251,7 +268,68 @@ struct ConnectionSheet: View {
             }
             .padding()
         }
-        .frame(width: 520, height: 480)
+        .frame(width: 560, height: 640)
+        .onAppear { showGuide = state.device.repository.isEmpty || state.token.isEmpty }
+    }
+
+    // MARK: Guide
+
+    /// Three steps to get a private repository and a token, and what each field means.
+    private var guide: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Your setup is saved to a private repository in your own GitHub account. You need an account, a repository and a key (token) that lets Ignition write to it.")
+                .font(.callout).foregroundStyle(.secondary)
+            step(1, "Create a GitHub account", "Free. Skip this if you already have one.",
+                 link: "Create an account", url: "https://github.com/signup")
+            step(2, "Create a private repository", "Choose Private and tick “Add a README”.",
+                 link: "Create a repository", url: "https://github.com/new") {
+                HStack(spacing: 8) {
+                    Text("Name, for example").font(.caption).foregroundStyle(.secondary)
+                    Text(suggestedRepoName).font(.caption.monospaced())
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(suggestedRepoName, forType: .string)
+                        copied = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+                    } label: { Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") }
+                    .buttonStyle(.borderless).font(.caption)
+                }
+            }
+            step(3, "Create an access token", "A fine-grained token for that one repository only, with the permission Contents: Read and write. GitHub shows it once, so copy it right away.",
+                 link: "Create a token", url: "https://github.com/settings/personal-access-tokens/new")
+            step(4, "Paste them below", "The repository as owner/name (for example you/\(suggestedRepoName)) and the token. Press Connect.", link: nil, url: nil)
+            Divider()
+            term("Repository", "the private storage space on GitHub where Ignition keeps your setup, written as owner/name.")
+            term("Token", "the key that lets Ignition write to that repository. It only works for that one repository and it expires: when it does, create a new one and paste it here.")
+            term("Device name", "shows up in the save history, so you can see which Mac made a change.")
+        }
+    }
+
+    private func step(_ number: Int, _ title: String, _ text: String, link: String?, url: String?,
+                      @ViewBuilder extra: () -> some View = { EmptyView() }) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(number)")
+                .font(.caption.weight(.bold))
+                .frame(width: 22, height: 22)
+                .background(Color.accentColor.opacity(0.2), in: .circle)
+                .foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                extra()
+                if let link, let url, let destination = URL(string: url) {
+                    Link(destination: destination) { Label(link, systemImage: "arrow.up.right.square") }
+                        .font(.caption)
+                }
+            }
+        }
+    }
+
+    private func term(_ name: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name).font(.subheadline.weight(.semibold))
+            Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

@@ -23,16 +23,8 @@ struct OverviewView: View {
                     }
                 }
 
-                if !state.connected {
-                    card("1  Connect your private config repo", "Paste the repository and a fine-grained access token (Contents: read & write). Your whole setup lives in a folder of that repo (default `ignition/`).", "icloud.and.arrow.down", goTo: .sync)
-                } else if !state.hasConfig {
-                    VStack(alignment: .leading, spacing: 10) {
-                        card("2  Start from a configuration", "The repo has no Ignition data yet. Begin with the bundled starter (the original author’s Base, Personal and Work profiles) or an empty Base profile.", "square.and.arrow.down")
-                        HStack {
-                            Button("Load starter configuration") { state.loadStarterConfig() }.buttonStyle(.glassProminent)
-                            Button("Empty Base profile") { state.createProfile("base"); state.reloadProfiles() }.buttonStyle(.glass)
-                        }
-                    }
+                if !state.hasConfig {
+                    startSection
                 } else {
                     statusList
                 }
@@ -43,6 +35,46 @@ struct OverviewView: View {
         }
         .navigationTitle("Overview")
         .task { await updater.check() }
+    }
+
+    /// First launch (no profiles yet): the ways to begin. GitHub is one of them, not a requirement.
+    private var startSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("How do you want to start?").font(.title3.weight(.semibold))
+            startCard("Use the starter setup", "The original author’s Base, Personal and Work profiles to build on.",
+                      symbol: "wand.and.stars") { state.loadStarterConfig() }
+            startCard("Start empty", "An empty Base profile; add your own settings, software and files.",
+                      symbol: "square.dashed") { state.createProfile("base"); state.reloadProfiles() }
+            startCard("Load a backup", "Pick a ZIP file you saved before, for example from another Mac.",
+                      symbol: "archivebox") {
+                if let file = state.chooseBackupFile() { state.restoreBackup(from: file.url) }
+            }
+            startCard("Connect GitHub", "Sync through your own private repository, and load your setup on every Mac.",
+                      symbol: "icloud.and.arrow.down") {
+                state.setSyncMode("github")
+                state.navigate(to: .sync)
+                state.showConnection = true
+            }
+        }
+    }
+
+    private func startCard(_ title: String, _ text: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).font(.title2).frame(width: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline)
+                    Text(text).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+            .contentShape(.rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
     }
 
     /// What needs attention on this Mac, most important first. Each row opens the place to deal with it.
@@ -66,8 +98,14 @@ struct OverviewView: View {
                           : (needsApply ? (applyCount > 0 ? "\(applyCount) change\(applyCount == 1 ? "" : "s") to apply" : "Changes to apply") : "This Mac matches your profiles"),
                       detail: needsApply ? "Review and apply what differs on this Mac." : (state.device.lastApplied.map { "Last applied \(ago($0))" } ?? ""),
                       goTo: .apply)
-            statusRow(symbol: sync.symbol, color: sync.color, title: sync.summary,
-                      detail: "", goTo: .sync)
+            if state.usesGitHub {
+                statusRow(symbol: sync.symbol, color: sync.color, title: sync.summary,
+                          detail: "", goTo: .sync)
+            } else {
+                statusRow(symbol: "archivebox", color: state.lastBackup == nil ? .orange : .secondary,
+                          title: state.lastBackup.map { "Last backup \(ago($0))" } ?? "No backup yet",
+                          detail: "Save your setup to a ZIP file you can keep anywhere.", goTo: .backup)
+            }
             if updates > 0 {
                 statusRow(symbol: "arrow.down.circle.fill", color: .orange,
                           title: "\(updates) app update\(updates == 1 ? "" : "s") available", detail: "Homebrew and App Store apps.", goTo: .brewInstalled)

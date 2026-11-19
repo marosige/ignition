@@ -395,11 +395,13 @@ public struct DeviceConfig: Codable, Equatable {
     public var lastAppliedPlan: String?
     /// Which parts Apply should handle on this Mac (nil: not chosen yet).
     public var applySteps: [String]?
+    /// "github" (sync with a GitHub repository, the default) or "local" (no GitHub: ZIP backups only).
+    public var syncMode: String?
 
     public init(deviceName: String) { self.deviceName = deviceName }
 
     enum CodingKeys: String, CodingKey {
-        case deviceName, repository, configFolder, branch, activeProfiles, editingProfile, lastApplied, lastAppliedPlan, applySteps
+        case deviceName, repository, configFolder, branch, activeProfiles, editingProfile, lastApplied, lastAppliedPlan, applySteps, syncMode
     }
 
     public init(from decoder: Decoder) throws {
@@ -413,5 +415,6 @@ public struct DeviceConfig: Codable, Equatable {
         lastApplied = try c.decodeIfPresent(Date.self, forKey: .lastApplied)
         lastAppliedPlan = try c.decodeIfPresent(String.self, forKey: .lastAppliedPlan)
         applySteps = try c.decodeIfPresent([String].self, forKey: .applySteps)
+        syncMode = try c.decodeIfPresent(String.self, forKey: .syncMode)
     }
 }

@@ -103,6 +103,9 @@ final class AppState: ObservableObject {
     @Published var status: String?
     @Published var errorMessage: String?
     @Published var connected = false
+    /// When the profiles were last saved to a ZIP file, and what that or the last load said.
+    @Published var lastBackup: Date? = UserDefaults.standard.object(forKey: "lastBackupDate") as? Date
+    @Published var backupMessage: String?
 
     private var lastWritten: [String: (PrefValue, Date)] = [:]
     private var liveTask: Task<Void, Never>?
