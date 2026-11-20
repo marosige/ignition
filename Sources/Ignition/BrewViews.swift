@@ -990,7 +990,6 @@ struct InstalledView: View {
 
     var body: some View {
         Form {
-            if memory.scope == nil { Section { updatesBar } }
             Section {
                 ForEach(filtered) { row($0) }
             }
@@ -1018,15 +1017,13 @@ struct InstalledView: View {
             Text(store.updateError ?? "")
         }
         .rememberScroll("installed")
-        .searchable(text: $memory.query, placement: .toolbar, prompt: "Search")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) { scopePicker }
             if memory.scope == nil, memory.needsProfileOnly, !filtered.isEmpty {
                 ToolbarItem(placement: .primaryAction) { saveAllButton }
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                    .help("Check again what is installed on this Mac")
+            if !store.updates.isEmpty {
+                ToolbarItem(placement: .primaryAction) { updateAllButton }
             }
         } }
         .task {
@@ -1100,6 +1097,23 @@ struct InstalledView: View {
     /// The listed items that have an update: what the bar counts when a filter is on.
     private var visibleUpdates: [SoftwareItem] { filtered.filter { store.updates[$0.ref.key] != nil } }
     private var isFiltered: Bool { visibleUpdates.count != store.updates.count }
+
+    @ViewBuilder
+    private var updateAllButton: some View {
+        if store.working.contains("all") {
+            ProgressView().controlSize(.small)
+        } else {
+            let items = visibleUpdates.map { (ref: $0.ref, brew: $0.package) }
+            Button {
+                if memory.updatesOnly { Task { await store.upgrade(items: items) } }
+                else { Task { await store.upgrade(nil, brew: nil) } }
+            } label: {
+                Label("Update All (\(memory.updatesOnly ? items.count : store.updates.count))", systemImage: "arrow.down.circle")
+            }
+            .labelStyle(.titleAndIcon)
+            .help("Update every app that has a newer version")
+        }
+    }
 
     private var updatesBar: some View {
         HStack(spacing: 12) {
