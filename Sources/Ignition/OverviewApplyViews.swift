@@ -144,8 +144,8 @@ struct OverviewView: View {
             })
         }
         if state.effective.startup.apps.isEmpty {
-            out.append(Todo(id: "login", signature: "unsaved", symbol: "power", color: .secondary,
-                            title: "No login apps are saved", detail: "Apps that should open when you log in.") {
+            out.append(Todo(id: "login", signature: "unsaved", symbol: "power", color: .orange,
+                            title: "Your login apps are not saved", detail: "Apps that should open when you log in.") {
                 state.navigate(to: .loginApps)
             })
         }
