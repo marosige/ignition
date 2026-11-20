@@ -180,6 +180,7 @@ struct ApplyView: View {
         VStack(spacing: 0) {
             Form {
                 headerSection
+                if firstRun, plan?.isEmpty == false { beforeYouStart }
                 planSections
                 manualAppsSection
                 reminderSection
@@ -269,6 +270,17 @@ struct ApplyView: View {
         }
     }
 
+    /// Shown until the first Apply: what setting up a new Mac involves, so nothing comes as a surprise.
+    private var beforeYouStart: some View {
+        Section {
+            Label("Sign in to the App Store first, so App Store apps can be installed.", systemImage: "bag")
+            Label("If Homebrew is missing, its installer opens in Terminal and asks for your Mac password. Ignition waits for it.", systemImage: "terminal")
+            Label("Keep the Mac connected to power and the internet. Installing many apps can take a while.", systemImage: "powerplug")
+        } header: {
+            Text("Before You Start")
+        }
+    }
+
     private var title: String {
         guard let plan else { return "Checking this Mac…" }
         if plan.isEmpty { return "Everything is in place" }
@@ -280,7 +292,7 @@ struct ApplyView: View {
         if plan?.isEmpty == true {
             return state.device.lastApplied.map { "Last applied \(ago($0)). Nothing differs from your profiles." } ?? "Nothing differs from your profiles."
         }
-        return "Not applied yet. Apply everything, or one section at a time. Right-click a row for more."
+        return "Apply everything, or one section at a time. Right-click a row for more options."
     }
 
     @ViewBuilder
