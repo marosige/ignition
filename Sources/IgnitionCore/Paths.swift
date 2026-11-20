@@ -39,16 +39,4 @@ public enum AppPaths {
     public static func dotfilesDir(_ name: String) -> URL {
         profileDir(name).appendingPathComponent("dotfiles", isDirectory: true)
     }
-
-    /// Bundled starter configuration (the author's own setup).
-    public static var seed: URL? {
-        let fm = FileManager.default
-        var candidates: [URL] = []
-        if let env = ProcessInfo.processInfo.environment["IGNITION_SEED"] {
-            candidates.append(URL(fileURLWithPath: env))
-        }
-        if let res = Bundle.main.resourceURL { candidates.append(res.appendingPathComponent("Seed")) }
-        candidates.append(URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("seed"))
-        return candidates.first { fm.fileExists(atPath: $0.appendingPathComponent("ignition").path) }
-    }
 }

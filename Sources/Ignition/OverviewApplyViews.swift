@@ -41,9 +41,7 @@ struct OverviewView: View {
     private var startSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("How do you want to start?").font(.title3.weight(.semibold))
-            startCard("Use the starter setup", "The original author’s Base, Personal and Work profiles to build on.",
-                      symbol: "wand.and.stars") { state.loadStarterConfig() }
-            startCard("Start empty", "An empty Base profile; add your own settings, software and files.",
+            startCard("Start from scratch", "Begin with an empty Base profile and add your own settings, software and files.",
                       symbol: "square.dashed") { state.createProfile("base"); state.reloadProfiles() }
             startCard("Load a backup", "Pick a ZIP file you saved before, for example from another Mac.",
                       symbol: "archivebox") {

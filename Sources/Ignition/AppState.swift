@@ -665,13 +665,6 @@ final class AppState: ObservableObject {
         await checkSync(fetch: false)
     }
 
-    func loadStarterConfig() {
-        do {
-            try ConfigStore.installSeed()
-            reloadProfiles()
-        } catch { errorMessage = error.localizedDescription }
-    }
-
     var hasConfig: Bool { !profileNames.isEmpty }
 
     /// Runs blocking work off the main actor and reports errors.

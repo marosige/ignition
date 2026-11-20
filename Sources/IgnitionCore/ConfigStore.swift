@@ -57,16 +57,4 @@ public enum ConfigStore {
     public static func deleteProfile(_ name: String) throws {
         try FileManager.default.removeItem(at: AppPaths.profileDir(name))
     }
-
-    /// Copies the bundled starter config into the repo if there is none yet.
-    public static func installSeed() throws {
-        guard let seed = AppPaths.seed else {
-            throw NSError(domain: "Ignition", code: 1, userInfo: [NSLocalizedDescriptionKey: "Starter configuration not found in the app bundle."])
-        }
-        let fm = FileManager.default
-        let dest = AppPaths.configRoot
-        try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
-        try fm.copyItem(at: seed.appendingPathComponent("ignition"), to: dest)
-    }
 }

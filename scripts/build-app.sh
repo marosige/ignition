@@ -14,7 +14,6 @@ APP="build/Ignition.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Ignition"
-cp -R seed "$APP/Contents/Resources/Seed"
 
 # App icon: Resources/AppIcon.png (regenerate with scripts/make-icon.py) -> .icns
 ICONSET="$(mktemp -d)/AppIcon.iconset"

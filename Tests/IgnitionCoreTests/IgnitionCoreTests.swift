@@ -24,22 +24,6 @@ final class IgnitionCoreTests: XCTestCase {
         XCTAssertEqual(GitSync.normalize("https://github.com/a/b"), "https://github.com/a/b.git")
     }
 
-    func testSeedProfilesDecodeAndReferenceKnownPreferences() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("seed/ignition/profiles")
-        for name in ["base", "personal", "work"] {
-            let data = try Data(contentsOf: root.appendingPathComponent("\(name)/profile.json"))
-            let profile = try ConfigStore.profile(from: data)
-            for id in profile.preferences.keys {
-                XCTAssertNotNil(PreferenceCatalog.byID[id], "\(name): unknown preference \(id)")
-            }
-            // Saving what was read must not change the file: this is the exact on-disk format.
-            let written = try ConfigStore.encoder.encode(profile)
-            XCTAssertEqual(try ConfigStore.profile(from: written), profile, "\(name) does not survive a round trip")
-        }
-    }
-
     func testProfileRoundTripKeepsEverything() throws {
         var p = Profile()
         p.preferences = ["dock.tilesize": .int(32), "trackpad.speed": .double(1.5), "finder.pathbar": .bool(true), "shell.default": .string("fish")]

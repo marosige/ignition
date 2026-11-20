@@ -44,8 +44,8 @@ ignition/
     work/…
 ```
 
-`seed/ignition` in this repository is the author’s own configuration. Use **Overview → Load starter
-configuration** to start from it, then push it to your private repo.
+Ignition starts empty: on the first launch choose **Start from scratch**, load a ZIP backup, or connect
+your GitHub repository, and set everything up yourself.
 
 `profile.json` carries a `schema` number. A file written by a newer Ignition is refused with a clear
 message instead of being half-read and overwritten; a file that cannot be read is left untouched.
