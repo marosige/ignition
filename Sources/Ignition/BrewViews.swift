@@ -419,6 +419,34 @@ final class BrewStore: ObservableObject {
         }
     }
 
+    /// Saved in a profile this Mac follows. An app from the web counts as saved when its Homebrew cask is.
+    func isSaved(_ ref: PackageRef, state: AppState) -> Bool {
+        if profiles(containing: ref, state: state).contains(where: state.layers.contains) { return true }
+        if case .manual(let name) = ref, let cask = otherMatches[name] {
+            return profiles(containing: cask.ref, state: state).contains(where: state.layers.contains)
+        }
+        return false
+    }
+
+    /// Adds many items to a profile with one write. Apps from the web that Homebrew has go in as Homebrew apps.
+    func saveAll(_ refs: [PackageRef], to name: String, state: AppState) async {
+        await loadCatalog()
+        updateOtherMatches()
+        guard var profile = state.profiles[name] else { return }
+        for ref in refs where !ref.isIgnitionTool {
+            var target = ref
+            var comment: String?
+            if case .manual(let app) = ref, let cask = otherMatches[app] { target = cask.ref; comment = cask.desc }
+            if case .cask(let t) = ref { comment = installed.first { $0.token == t }?.desc }
+            if case .formula(let t) = ref { comment = installed.first { $0.token == t }?.desc }
+            if !target.contains(in: profile.packages) {
+                target.add(to: &profile.packages, comment: (comment?.isEmpty ?? true) ? nil : comment)
+            }
+        }
+        state.profiles[name] = profile
+        state.persist(name)
+    }
+
     func add(_ ref: PackageRef, comment: String? = nil, to name: String, state: AppState) {
         guard var profile = state.profiles[name] else { return }
         ref.add(to: &profile.packages, comment: (comment?.isEmpty ?? true) ? nil : comment)
@@ -546,12 +574,13 @@ struct UninstallButton: View {
                         Button("Uninstall and remove from \(activeHave.map(state.title(of:)).joined(separator: ", "))", role: .destructive) {
                             Task { await store.uninstall(ref, removeFrom: activeHave, state: state) }
                         }
-                        Button("Uninstall, keep in profiles", role: .destructive) {
+                        Button(state.simpleMode ? "Uninstall, keep it saved" : "Uninstall, keep in profiles", role: .destructive) {
                             Task { await store.uninstall(ref, removeFrom: [], state: state) }
                         }
                     }
                 } message: {
-                    Text(activeHave.isEmpty ? "It is not in any profile on this Mac." : "If it stays in a profile, the next Apply installs it again.")
+                    Text(activeHave.isEmpty ? (state.simpleMode ? "It is not saved in your setup." : "It is not in any profile on this Mac.")
+                         : (state.simpleMode ? "If it stays saved, the next Apply installs it again." : "If it stays in a profile, the next Apply installs it again."))
                 }
         }
     }
@@ -933,7 +962,7 @@ struct InstalledView: View {
     /// profile that is not on this Mac).
     private func needsProfile(_ item: SoftwareItem) -> Bool {
         guard !item.ref.isIgnitionTool else { return false }
-        return !store.profiles(containing: item.ref, state: state).contains { state.layers.contains($0) }
+        return !store.isSaved(item.ref, state: state)
     }
 
     /// Stable order: rows never jump when you add something to a profile.
@@ -1021,10 +1050,29 @@ struct InstalledView: View {
             Spacer(minLength: 8)
             Text("\(filtered.count) of \(items.count)").font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).fixedSize()
+            if memory.scope == nil, memory.needsProfileOnly, !filtered.isEmpty { saveAllButton }
             filterMenu
         }
         .padding(.horizontal, 24)
         .padding(.top, 10)
+    }
+
+    /// After looking the list over: save everything it shows, in one go.
+    @ViewBuilder
+    private var saveAllButton: some View {
+        let refs = filtered.map(\.ref)
+        if state.simpleMode {
+            Button("Save All \(refs.count)") { Task { await store.saveAll(refs, to: state.mainProfile, state: state) } }
+                .buttonStyle(.glassProminent).fixedSize()
+                .help("Save the apps shown below. Apps from the web that Homebrew has are saved as Homebrew apps, so they install by themselves.")
+        } else {
+            Menu("Add All \(refs.count) to…") {
+                ForEach(state.profileNames, id: \.self) { name in
+                    Button(state.label(of: name)) { Task { await store.saveAll(refs, to: name, state: state) } }
+                }
+            }
+            .menuStyle(.button).buttonStyle(.glass).fixedSize()
+        }
     }
 
     private var scopeStrip: some View {
@@ -1077,7 +1125,7 @@ struct InstalledView: View {
             Section("Show") {
                 if memory.scope == nil {
                     choice("All", checked: !memory.needsProfileOnly) { memory.needsProfileOnly = false }
-                    choice("Not in a profile", checked: memory.needsProfileOnly) { memory.needsProfileOnly = true }
+                    choice(state.simpleMode ? "Not saved" : "Not in a profile", checked: memory.needsProfileOnly) { memory.needsProfileOnly = true }
                 } else {
                     ForEach(StateFilter.allCases) { option in
                         choice(option.rawValue, checked: memory.stateFilter == option) { memory.stateFilter = option }
@@ -1294,7 +1342,7 @@ struct InstalledView: View {
                         }
                         // On this Mac, installed but in none of the profiles it follows: worth putting in one.
                         if memory.scope == nil, item.installed, needsProfile(item) {
-                            statusPill("Not in a profile", symbol: "exclamationmark.circle", color: .secondary)
+                            statusPill(state.simpleMode ? "Not saved" : "Not in a profile", symbol: "exclamationmark.circle", color: .secondary)
                         }
                     }
                     Text(item.desc).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -1395,7 +1443,8 @@ struct PackageDetailView: View {
                 Task { await store.install(package, addTo: nil, state: state) }
             }
         } message: {
-            Text("Ignition plans your Macs: put it in a profile so every Mac that uses it gets it. You can also add it to other profiles with the + pill without installing.")
+            Text(state.simpleMode ? "Save it to have it installed again when you restore your setup."
+                 : "Put it in a profile so every Mac that uses it gets it. You can also add it to other profiles with the + pill without installing.")
         }
         .confirmationDialog("Uninstall \(package.name) from this Mac?", isPresented: $confirmDelete) {
             if activeHave.isEmpty {
@@ -1406,14 +1455,13 @@ struct PackageDetailView: View {
                 Button("Uninstall and remove from \(activeHave.map(state.title(of:)).joined(separator: ", "))", role: .destructive) {
                     Task { await store.uninstall(package, removeFrom: activeHave, state: state) }
                 }
-                Button("Uninstall, keep in profiles", role: .destructive) {
+                Button(state.simpleMode ? "Uninstall, keep it saved" : "Uninstall, keep in profiles", role: .destructive) {
                     Task { await store.uninstall(package, removeFrom: [], state: state) }
                 }
             }
         } message: {
-            Text(activeHave.isEmpty
-                 ? "It is not in any profile on this Mac."
-                 : "If it stays in a profile, the next Apply installs it again.")
+            Text(activeHave.isEmpty ? (state.simpleMode ? "It is not saved in your setup." : "It is not in any profile on this Mac.")
+                 : (state.simpleMode ? "If it stays saved, the next Apply installs it again." : "If it stays in a profile, the next Apply installs it again."))
         }
     }
 

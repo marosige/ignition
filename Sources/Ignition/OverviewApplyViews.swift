@@ -4,19 +4,50 @@ import IgnitionCore
 
 // MARK: - Overview
 
+/// The home page: what is not saved or not applied yet, one row per part. Each row opens the page where you
+/// look it over and save it; rows you do not care about can be hidden until something changes.
 struct OverviewView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var store: BrewStore
+    @EnvironmentObject var settingsMemory: SettingsMemory
+    @EnvironmentObject var installedMemory: InstalledMemory
     @ObservedObject private var updater = AppUpdater.shared
+    /// Hidden rows: row id to the state it was hidden in (it comes back when that changes).
+    @State private var hidden: [String: String] = (AppPaths.defaults.dictionary(forKey: "hiddenTodos") as? [String: String]) ?? [:]
+    @State private var showHidden = false
+
+    struct Todo: Identifiable {
+        let id: String
+        /// What the row says now; hiding it lasts until this changes.
+        let signature: String
+        let symbol: String
+        let color: Color
+        let title: String
+        let detail: String
+        var hideable = true
+        let open: () -> Void
+    }
 
     var body: some View {
+        let all = todos
+        let visible = all.filter { !$0.hideable || hidden[$0.id] != $0.signature || showHidden }
+        let hiddenCount = all.count - all.filter { !$0.hideable || hidden[$0.id] != $0.signature }.count
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                if !state.hasConfig {
-                    welcome
-                } else {
-                    header
-                    statusList
+            VStack(alignment: .leading, spacing: 22) {
+                header
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(visible.isEmpty ? "All Done" : "To Do").font(.headline).foregroundStyle(.secondary)
+                    if visible.isEmpty {
+                        NavCard(symbol: "checkmark.circle.fill", color: .green, title: "Everything is saved and applied",
+                                detail: "Ignition shows here when something on this Mac is not saved yet.") {}
+                    }
+                    ForEach(visible) { todo in row(todo) }
+                    if hiddenCount > 0 {
+                        Button(showHidden ? "Hide dismissed items" : "Show \(hiddenCount) dismissed item\(hiddenCount == 1 ? "" : "s")") {
+                            showHidden.toggle()
+                        }
+                        .buttonStyle(.link).font(.callout)
+                    }
                 }
             }
             .padding(28)
@@ -40,148 +71,133 @@ struct OverviewView: View {
         }
     }
 
-    /// First launch: what Ignition does, and the two ways in. Everything else is one click further.
-    private var welcome: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            header
-            Text("Ignition keeps your Mac's setup: your apps, settings, Dock, login items and configuration files. Save it to a backup, and set up another Mac the same way in one step.")
-                .font(.title3).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            welcomeGroup("Save This Mac's Setup") {
-                WelcomeTile(symbol: "externaldrive.badge.plus", color: .accentColor, title: "Back Up to a File",
-                            detail: "Collect what makes this Mac yours and save it to a single file.") {
-                    state.setSyncMode("local")
-                    state.beginCapture()
-                }
-                WelcomeTile(symbol: "icloud.and.arrow.up", color: .purple, title: "Back Up to GitHub",
-                            detail: "Keep your setup in a private GitHub repository and sync it between Macs.") {
-                    connectGitHub(then: .capture)
-                }
-            }
-            welcomeGroup("Set Up This Mac") {
-                WelcomeTile(symbol: "arrow.down.doc", color: .green, title: "From a Backup File",
-                            detail: "Load a backup file and set this Mac up the same way.") {
-                    state.setSyncMode("local")
-                    state.restoreBackupInteractively()
-                }
-                WelcomeTile(symbol: "icloud.and.arrow.down", color: .purple, title: "From GitHub",
-                            detail: "Connect the repository that holds your setup.") {
-                    connectGitHub(then: .apply)
-                }
-                WelcomeTile(symbol: "square.dashed", color: .secondary, title: "Start Empty",
-                            detail: "Add apps, settings and files yourself, one by one.") {
-                    state.setSyncMode("local")
-                    state.createProfile("base")
-                    state.reloadProfiles()
-                }
-            }
-        }
-    }
-
-    private func welcomeGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.headline).foregroundStyle(.secondary)
-            HStack(alignment: .top, spacing: 12) { content() }
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func connectGitHub(then next: Destination) {
-        state.setSyncMode("github")
-        state.afterConnect = next
-        state.navigate(to: .sync)
-        state.showConnection = true
-    }
-
-    /// What needs attention on this Mac, most important first. Each row opens the place to deal with it.
-    private var statusList: some View {
-        let sync = state.syncKind
-        let applyCount = state.planCheck?.count ?? state.pending.count
-        let needsApply = state.needsApply
-        let updates = store.updates.count
-        let unplanned = state.unplannedCount(store: store)
-        let unplannedSettings = state.unplannedSettings
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(state.device.deviceName).font(.subheadline).foregroundStyle(.secondary)
-                if !state.simpleMode {
-                    ChipFlowLayout(spacing: 4) {
-                        ForEach(state.layers, id: \.self) { name in ProfileChip(name: name, showName: true) }
+    private func row(_ todo: Todo) -> some View {
+        NavCard(symbol: todo.symbol, color: todo.color, title: todo.title, detail: todo.detail, action: todo.open)
+            .overlay(alignment: .topTrailing) {
+                if todo.hideable {
+                    let isHidden = hidden[todo.id] == todo.signature
+                    Button {
+                        if isHidden { hidden[todo.id] = nil } else { hidden[todo.id] = todo.signature }
+                        AppPaths.defaults.set(hidden, forKey: "hiddenTodos")
+                    } label: {
+                        Image(systemName: isHidden ? "arrow.uturn.backward.circle.fill" : "xmark.circle.fill")
+                            .font(.title3).foregroundStyle(.tertiary)
                     }
+                    .buttonStyle(.plain)
+                    .padding(8)
+                    .help(isHidden ? "Show it again" : "Not needed: hide this until it changes")
                 }
             }
-            statusRow(symbol: needsApply ? "play.circle.fill" : "checkmark.circle.fill",
-                      color: needsApply ? .orange : .green,
-                      title: state.device.lastApplied == nil ? "Set up this Mac"
-                          : (needsApply ? (applyCount > 0 ? "\(applyCount) change\(applyCount == 1 ? "" : "s") to apply" : "Changes to apply") : "This Mac matches your profiles"),
-                      detail: needsApply ? "Review and apply what differs on this Mac." : (state.device.lastApplied.map { "Last applied \(ago($0))" } ?? ""),
-                      goTo: .apply)
-            if state.usesGitHub {
-                statusRow(symbol: sync.symbol, color: sync.color, title: sync.summary,
-                          detail: "", goTo: .sync)
-            } else {
-                statusRow(symbol: "externaldrive", color: state.lastBackup == nil ? .orange : .secondary,
-                          title: state.lastBackup.map { "Last backup \(ago($0))" } ?? "No backup yet",
-                          detail: "Save your setup to a file you can keep anywhere.", goTo: .sync)
-            }
-            if updates > 0 {
-                statusRow(symbol: "arrow.down.circle.fill", color: .orange,
-                          title: "\(updates) app update\(updates == 1 ? "" : "s") available", detail: "Homebrew and App Store apps.", goTo: .brewInstalled)
-            }
-            if case .available(let version) = updater.status {
-                statusRow(symbol: "arrow.down.circle.fill", color: .orange, title: "Ignition \(version) is available",
-                          detail: "Open Settings to update.", goTo: .settings)
-            }
-            if unplanned + unplannedSettings.count > 0 {
-                NavCard(symbol: "tray.and.arrow.down", color: .secondary,
-                           title: unsavedTitle(apps: unplanned, settings: unplannedSettings.count),
-                           detail: state.usesGitHub ? "Collect them into your setup." : "Collect them so your next backup includes them.") {
-                    state.beginCapture()
-                }
-            }
+    }
+
+    // MARK: What needs doing
+
+    /// Most important first; the backup comes last because it covers everything above it.
+    private var todos: [Todo] {
+        var out: [Todo] = []
+        // On a Mac set up from a backup: putting it in place comes first.
+        if let count = state.planCheck?.count, count > 0, state.planCheck?.fingerprint == state.planFingerprint {
+            out.append(Todo(id: "apply", signature: "\(count)", symbol: "play.circle.fill", color: .orange,
+                            title: state.device.lastApplied == nil ? "Set up this Mac: \(count) change\(count == 1 ? "" : "s")"
+                                : "\(count) change\(count == 1 ? "" : "s") to apply",
+                            detail: "Review what differs from your setup and apply it.", hideable: false) {
+                state.navigate(to: .apply)
+            })
         }
-    }
-
-    private func unsavedTitle(apps: Int, settings: Int) -> String {
-        var parts: [String] = []
-        if apps > 0 { parts.append("\(apps) app\(apps == 1 ? "" : "s")") }
-        if settings > 0 { parts.append("\(settings) setting\(settings == 1 ? "" : "s")") }
-        return parts.joined(separator: " and ") + " on this Mac \(apps + settings == 1 ? "is" : "are") not saved yet"
-    }
-
-    private func statusRow(symbol: String, color: Color, title: String, detail: String, goTo: Destination) -> some View {
-        NavCard(symbol: symbol, color: color, title: title, detail: detail) { state.navigate(to: goTo) }
-    }
-}
-
-/// A large choice on the welcome screen: a big icon, a title and a short explanation.
-struct WelcomeTile: View {
-    let symbol: String
-    var color: Color = .accentColor
-    let title: String
-    let detail: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.system(size: 30, weight: .regular))
-                    .foregroundStyle(color)
-                    .frame(width: 56, height: 56)
-                    .glassEffect(.regular.tint(color.opacity(0.18)), in: .rect(cornerRadius: 16))
-                Text(title).font(.headline)
-                Text(detail).font(.callout).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 20))
-            .contentShape(.rect(cornerRadius: 20))
+        let settings = state.unplannedSettings
+        if !settings.isEmpty {
+            let byCategory = Dictionary(grouping: settings, by: \.category)
+            let ordered = PrefCategory.allCases.filter { byCategory[$0] != nil }
+            let summary = ordered.sorted { byCategory[$0]!.count > byCategory[$1]!.count }.prefix(3)
+                .map { "\($0.title) \(byCategory[$0]!.count)" }.joined(separator: " · ")
+            out.append(Todo(id: "settings", signature: "\(settings.count)", symbol: "slider.horizontal.3", color: .orange,
+                            title: "\(settings.count) setting\(settings.count == 1 ? " is" : "s are") not saved",
+                            detail: summary + (ordered.count > 3 ? " · …" : "")) {
+                guard let first = ordered.first else { return }
+                for c in ordered { settingsMemory.filters[c] = .open; settingsMemory.profileFilters[c] = nil }
+                state.navigate(to: .pref(first))
+            })
         }
-        .buttonStyle(.plain)
+        let apps = state.unplannedCount(store: store)
+        if apps > 0 {
+            out.append(Todo(id: "apps", signature: "\(apps)", symbol: "square.grid.2x2", color: .orange,
+                            title: "\(apps) app\(apps == 1 ? " is" : "s are") not saved",
+                            detail: "Installed on this Mac. Saved apps are installed again when you restore.") {
+                installedMemory.scope = nil
+                installedMemory.needsProfileOnly = true
+                installedMemory.updatesOnly = false
+                installedMemory.sourceFilter = .all
+                installedMemory.query = ""
+                state.navigate(to: .brewInstalled)
+            })
+        }
+        if state.effective.dock == nil {
+            out.append(Todo(id: "dock", signature: "unsaved", symbol: "dock.rectangle", color: .orange,
+                            title: "Your Dock layout is not saved", detail: "The apps and folders in your Dock, in their order.") {
+                state.navigate(to: .dock)
+            })
+        }
+        if state.effective.finderSidebar == nil, Shell.which("mysides") {
+            out.append(Todo(id: "finder", signature: "unsaved", symbol: "sidebar.left", color: .orange,
+                            title: "Your Finder favorites are not saved", detail: "The folders in the Finder sidebar.") {
+                state.navigate(to: .finderSidebar)
+            })
+        }
+        if state.effective.startup.apps.isEmpty {
+            out.append(Todo(id: "login", signature: "unsaved", symbol: "power", color: .secondary,
+                            title: "No login apps are saved", detail: "Apps that should open when you log in.") {
+                state.navigate(to: .loginApps)
+            })
+        }
+        let files = Dotfiles.suggestions(tracked: Set(Dotfiles.trackedPaths(profiles: state.layers)))
+        if !files.isEmpty {
+            out.append(Todo(id: "dotfiles", signature: files.joined(separator: ","), symbol: "doc.text", color: .orange,
+                            title: "\(files.count) configuration file\(files.count == 1 ? " is" : "s are") not saved",
+                            detail: files.prefix(3).map { "~/" + $0 }.joined(separator: ", ") + (files.count > 3 ? "…" : "")) {
+                state.navigate(to: .dotfiles)
+            })
+        }
+        let updates = store.updates.count
+        if updates > 0 {
+            out.append(Todo(id: "updates", signature: "\(updates)", symbol: "arrow.down.circle.fill", color: .blue,
+                            title: "\(updates) app update\(updates == 1 ? "" : "s") available", detail: "Homebrew and App Store apps.") {
+                installedMemory.scope = nil
+                installedMemory.needsProfileOnly = false
+                installedMemory.updatesOnly = true
+                state.navigate(to: .brewInstalled)
+            })
+        }
+        if case .available(let version) = updater.status {
+            out.append(Todo(id: "ignition", signature: version, symbol: "flame.fill", color: .orange,
+                            title: "Ignition \(version) is available", detail: "Open Settings to update.") {
+                state.navigate(to: .settings)
+            })
+        }
+        out.append(contentsOf: backupTodo)
+        return out
+    }
+
+    /// Last: is the setup itself safe? (GitHub sync state, or the backup file.)
+    private var backupTodo: [Todo] {
+        if state.usesGitHub {
+            let sync = state.syncKind
+            guard sync != .upToDate else { return [] }
+            return [Todo(id: "sync", signature: sync.summary, symbol: sync.symbol, color: sync.color, title: sync.summary,
+                         detail: "Open Save & Sync.", hideable: false) { state.navigate(to: .sync) }]
+        }
+        if state.lastBackup == nil {
+            return [Todo(id: "backup", signature: "never", symbol: "externaldrive.badge.exclamationmark", color: .red,
+                         title: "Your setup is not backed up yet",
+                         detail: "Save what you chose above to a backup file.", hideable: false) { state.navigate(to: .sync) }]
+        }
+        if state.changedSinceBackup {
+            return [Todo(id: "backup", signature: "changed", symbol: "externaldrive.badge.timemachine", color: .orange,
+                         title: "Your setup changed since the last backup",
+                         detail: "Last backup \(ago(state.lastBackup!)). Back up again to keep the changes.", hideable: false) {
+                state.navigate(to: .sync)
+            }]
+        }
+        return []
     }
 }
 
@@ -530,7 +546,7 @@ struct ApplyView: View {
                 let log: Setup.Log = { live.send($0) }
                 switch step {
                 case .folders: return Setup.createDirectories(profile.directories, log: log)
-                case .packages: return Setup.installPackages(profile.packages, log: log)
+                case .packages: return Setup.installPackages(profile.packages, tools: .ignitionTools(for: profile), log: log)
                 case .dotfiles: return Setup.linkDotfiles(profiles: names, copyFiles: profile.copyFiles, log: log)
                 case .preferences: return Setup.applyPreferences(profile.preferences, log: log)
                 case .dock: return profile.dock.map { Setup.applyDock($0, log: log) } ?? true
@@ -559,10 +575,13 @@ final class LineSink: @unchecked Sendable {
 extension AppState {
     /// Settings this Mac has set to something other than the macOS default that no profile lists.
     var unplannedSettings: [PreferenceDef] {
-        PreferenceCatalog.all.filter { def in
-            guard let value = live[def.id], let standard = def.osDefault, value != standard else { return false }
-            return !isPlanned(def)
-        }
+        PreferenceCatalog.all.filter { isChangedHere($0) && !isPlanned($0) }
+    }
+
+    /// This Mac has a value other than the macOS default.
+    func isChangedHere(_ def: PreferenceDef) -> Bool {
+        guard let value = live[def.id], let standard = def.osDefault else { return false }
+        return value != standard
     }
 }
 

@@ -97,7 +97,7 @@ extension AppState {
         }
 
         if steps.contains(.packages) {
-            let own = Packages.ignitionTools
+            let own = Packages.ignitionTools(for: profile)
             var wantedCasks = profile.packages.casks.map(\.name)
             var wantedBrews = profile.packages.brews.map(\.name)
             for e in own.casks where !wantedCasks.contains(e.name) { wantedCasks.append(e.name) }
@@ -186,7 +186,9 @@ extension AppState {
             }
         }
 
-        if steps.contains(.startup), !Setup.startupIsCurrent(profile.startup) {
+        // No login apps saved means Ignition does not manage them: an existing login script is left alone.
+        let managesStartup = !profile.startup.apps.isEmpty || profile.startup.closeFinderWindows
+        if steps.contains(.startup), managesStartup, !Setup.startupIsCurrent(profile.startup) {
             out.append(ApplyAction(step: .startup, title: "Set login apps",
                                    detail: profile.startup.apps.isEmpty ? "none" : profile.startup.apps.joined(separator: ", ")))
         }

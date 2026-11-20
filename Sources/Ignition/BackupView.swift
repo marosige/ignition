@@ -42,6 +42,7 @@ extension AppState {
             let count = try BackupService.export(to: url)
             let now = Date()
             AppPaths.defaults.set(now, forKey: "lastBackupDate")
+            AppPaths.defaults.set(profilesFingerprint, forKey: "lastBackupFingerprint")
             AppPaths.defaults.set(url.deletingLastPathComponent().path, forKey: "lastBackupFolder")
             lastBackup = now
             backupMessage = "Saved to “\(url.lastPathComponent)”" + (simpleMode ? "." : " (\(count) profile\(count == 1 ? "" : "s")).")
@@ -86,6 +87,12 @@ extension AppState {
         do {
             let count = try BackupService.restore(from: url)
             reloadProfiles()
+            // The setup now is exactly that backup: it counts as backed up, as of the file's date.
+            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+            AppPaths.defaults.set(date, forKey: "lastBackupDate")
+            AppPaths.defaults.set(url.deletingLastPathComponent().path, forKey: "lastBackupFolder")
+            AppPaths.defaults.set(profilesFingerprint, forKey: "lastBackupFingerprint")
+            lastBackup = date
             refreshChanges()
             refreshLive()
             backupMessage = "Restored from “\(url.lastPathComponent)”" + (simpleMode ? "." : " (\(count) profile\(count == 1 ? "" : "s")).")
@@ -109,16 +116,6 @@ struct BackupView: View {
                 Text("Backup File")
             } footer: {
                 Text("Keep the file somewhere safe, such as iCloud Drive, a USB drive or a network share. Restoring replaces the setup on this Mac; nothing changes on the Mac itself until you apply it.")
-            }
-            Section {
-                LabeledContent {
-                    Button("Collect…") { state.beginCapture() }
-                } label: {
-                    Text("Collect from this Mac")
-                    Text("Adds apps, settings and files that are new on this Mac since the last time.")
-                }
-            } header: {
-                Text("Before You Back Up")
             }
             Section {
                 Label("Apps and tools, settings, Dock layout, Finder favorites, login items, folders and the configuration files you saved.",

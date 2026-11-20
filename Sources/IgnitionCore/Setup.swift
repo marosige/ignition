@@ -206,7 +206,8 @@ public enum Setup {
 
     // MARK: Packages
 
-    public static func installPackages(_ packages: Packages, log: @escaping Log) -> Bool {
+    /// `tools`: the helpers the rest of the plan needs (see `Packages.ignitionTools(for:)`).
+    public static func installPackages(_ packages: Packages, tools: Packages = Packages.ignitionTools, log: @escaping Log) -> Bool {
         if !Brew.isInstalled {
             log("Homebrew is not installed yet. The official installer opens in Terminal: follow it there (it asks for your Mac password).")
             let cmd = "/bin/bash -c \\\"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\\\""
@@ -226,7 +227,7 @@ public enum Setup {
         }
         #endif
         // Tools Ignition itself relies on.
-        let own = Packages.ignitionTools
+        let own = tools
         var merged = packages
         for e in own.brews where !merged.brews.contains(where: { $0.name == e.name }) { merged.brews.append(e) }
         for e in own.casks where !merged.casks.contains(where: { $0.name == e.name }) { merged.casks.append(e) }
@@ -340,6 +341,15 @@ public enum Setup {
 
 extension Packages {
     /// Dependencies of Ignition's own features.
+    /// Only the helpers this plan uses: mas for App Store apps, dockutil for a Dock layout, mysides for Finder favorites.
+    public static func ignitionTools(for profile: Profile) -> Packages {
+        let all = ignitionTools
+        var p = Packages()
+        p.brews = all.brews.filter { ($0.name == "mas" && !profile.packages.mas.isEmpty) || ($0.name == "dockutil" && profile.dock != nil) }
+        p.casks = all.casks.filter { $0.name == "mysides" && profile.finderSidebar != nil }
+        return p
+    }
+
     public static var ignitionTools: Packages {
         var p = Packages()
         p.brews = [PackageEntry(name: "mas", comment: "Mac App Store CLI"), PackageEntry(name: "dockutil", comment: "Dock layout")]

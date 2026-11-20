@@ -45,7 +45,6 @@ struct IgnitionApp: App {
                         .keyboardShortcut("s", modifiers: .command)
                         .disabled(!state.hasConfig)
                 }
-                Button("Collect from This Mac…") { state.beginCapture() }
                 Button("Restore from Backup…") { state.restoreBackupInteractively() }
                     .keyboardShortcut("o", modifiers: .command)
                 Divider()
@@ -65,7 +64,7 @@ enum Destination: Hashable {
     case overview, profiles, sync, apply
     case pref(PrefCategory)
     case dock, loginApps, finderSidebar, directories, dotfiles
-    case brewDiscover, brewInstalled, extensions, settings, capture
+    case brewDiscover, brewInstalled, extensions, settings
 }
 
 struct ContentView: View {
@@ -73,35 +72,9 @@ struct ContentView: View {
     @EnvironmentObject var store: BrewStore
 
     var body: some View {
-        // The sidebar stays open at a fixed width: no collapsing, no squeezing it until the text is cut off.
-        NavigationSplitView(columnVisibility: .constant(.all)) {
-            SidebarView(selection: Binding(get: { state.destination }, set: { state.navigate(to: $0) }))
-                .frame(minWidth: 250, idealWidth: 270)
-                .navigationSplitViewColumnWidth(min: 250, ideal: 270, max: 340)
-                .toolbar(removing: .sidebarToggle)
-        } detail: {
-            // Package pages replace the section instead of being pushed, so only the
-            // toolbar's own back/forward buttons exist.
-            Group {
-                if let page = state.path.last {
-                    switch page {
-                    case .brew(let package): PackageDetailView(package: package).toolbar { BarePageToolbar() }
-                    case .appStore(let entry): AppStoreDetailView(entry: entry).toolbar { BarePageToolbar() }
-                    }
-                } else {
-                    DetailRouter(destination: state.destination ?? .overview)
-                }
-            }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .navigation) {
-                Button { state.goBack() } label: { Label("Back", systemImage: "chevron.left") }
-                    .keyboardShortcut("[", modifiers: .command)
-                    .disabled(!state.canGoBack)
-                Button { state.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
-                    .keyboardShortcut("]", modifiers: .command)
-                    .disabled(!state.canGoForward)
-            }
+        Group {
+            // First launch: one question, without the sidebar. Everything else comes after it.
+            if state.hasConfig { main } else { StartView() }
         }
         .sheet(isPresented: $state.showDiff) { DiffSheet() }
         .sheet(isPresented: $state.showConnection) { ConnectionSheet() }
@@ -145,6 +118,42 @@ struct ContentView: View {
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .glassEffect(.regular, in: .capsule)
                 .padding(.bottom, 14)
+            }
+        }
+    }
+}
+
+extension ContentView {
+    /// The main window: sidebar and the page.
+    private var main: some View {
+    // The sidebar stays open at a fixed width: no collapsing, no squeezing it until the text is cut off.
+        NavigationSplitView(columnVisibility: .constant(.all)) {
+            SidebarView(selection: Binding(get: { state.destination }, set: { state.navigate(to: $0) }))
+                .frame(minWidth: 250, idealWidth: 270)
+                .navigationSplitViewColumnWidth(min: 250, ideal: 270, max: 340)
+                .toolbar(removing: .sidebarToggle)
+        } detail: {
+            // Package pages replace the section instead of being pushed, so only the
+            // toolbar's own back/forward buttons exist.
+            Group {
+                if let page = state.path.last {
+                    switch page {
+                    case .brew(let package): PackageDetailView(package: package).toolbar { BarePageToolbar() }
+                    case .appStore(let entry): AppStoreDetailView(entry: entry).toolbar { BarePageToolbar() }
+                    }
+                } else {
+                    DetailRouter(destination: state.destination ?? .overview)
+                }
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Button { state.goBack() } label: { Label("Back", systemImage: "chevron.left") }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .disabled(!state.canGoBack)
+                Button { state.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
+                    .keyboardShortcut("]", modifiers: .command)
+                    .disabled(!state.canGoForward)
             }
         }
     }
@@ -214,7 +223,6 @@ struct DetailRouter: View {
         case .brewInstalled: InstalledView()
         case .extensions: ExtensionsView()
         case .settings: IgnitionSettingsView().toolbar { BarePageToolbar() }
-        case .capture: CaptureView().toolbar { BarePageToolbar() }
         }
     }
 }
@@ -246,7 +254,7 @@ struct SidebarView: View {
                     Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
                 }
                 Label(state.usesGitHub ? "Save & Sync" : "Backup", systemImage: state.usesGitHub ? "arrow.triangle.2.circlepath.icloud" : "externaldrive")
-                    .badge(state.usesGitHub ? state.changeCount : (state.lastBackup == nil ? 1 : 0))
+                    .badge(state.usesGitHub ? state.changeCount : (state.lastBackup == nil || state.changedSinceBackup ? 1 : 0))
                     .tag(Destination.sync)
                 Label("Apply to this Mac", systemImage: "play.circle")
                     .badge(applyCount)
@@ -284,10 +292,11 @@ struct SidebarView: View {
 
 struct DeviceCard: View {
     @EnvironmentObject var state: AppState
+    @State private var showInfo = false
     private let hardware = HardwareInfo.current
 
     var body: some View {
-        Button { state.navigate(to: state.simpleMode ? .overview : .profiles) } label: {
+        Button { showInfo = true } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     Image(systemName: hardware.symbol(forName: state.device.deviceName))
@@ -300,12 +309,10 @@ struct DeviceCard: View {
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
+                // The profiles this Mac follows, as their icons; the names are in the details.
                 if !state.simpleMode {
                     ChipFlowLayout(spacing: 4) {
-                        ForEach(state.layers, id: \.self) { name in
-                            ProfileChip(name: name, showName: true)
-                                .help("\(state.title(of: name)) is configured on this Mac")
-                        }
+                        ForEach(state.layers, id: \.self) { name in ProfileChip(name: name) }
                     }
                 }
             }
@@ -315,8 +322,47 @@ struct DeviceCard: View {
             .contentShape(.rect(cornerRadius: 14))
         }
         .buttonStyle(.plain)
-        .help("\(hardware.marketingName ?? hardware.model), \(hardware.chip), \(hardware.memoryGB) GB memory"
-              + (hardware.storage.map { ", \($0) storage" } ?? "") + ", \(hardware.osVersion)")
+        .popover(isPresented: $showInfo, arrowEdge: .trailing) { details }
+    }
+
+    /// "About This Mac", plus the profiles it follows.
+    private var details: some View {
+        VStack(spacing: 14) {
+            Image(systemName: hardware.symbol(forName: state.device.deviceName))
+                .font(.system(size: 44)).foregroundStyle(.secondary)
+                .padding(.top, 6)
+            VStack(spacing: 2) {
+                Text(state.device.deviceName).font(.title2.bold()).multilineTextAlignment(.center)
+                Text(hardware.marketingName ?? hardware.model).foregroundStyle(.secondary)
+            }
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
+                info("Chip", hardware.chip)
+                info("Memory", "\(hardware.memoryGB) GB")
+                if let storage = hardware.storage { info("Storage", storage) }
+                info("macOS", hardware.osVersion)
+                info("Model", hardware.model)
+            }
+            .font(.callout)
+            if !state.simpleMode {
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Profiles on This Mac").font(.headline)
+                    ForEach(state.layers, id: \.self) { name in ProfileChip(name: name, showName: true) }
+                    Button("Manage Profiles…") { showInfo = false; state.navigate(to: .profiles) }
+                        .buttonStyle(.link)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(20)
+        .frame(width: 300)
+    }
+
+    private func info(_ label: String, _ value: String) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+            Text(value).textSelection(.enabled)
+        }
     }
 }
 

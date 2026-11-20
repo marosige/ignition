@@ -113,9 +113,9 @@ final class AppState: ObservableObject {
         self.token = AppPaths.isTestRun ? "" : (Keychain.load(account: "github-token") ?? "")
         self.connected = FileManager.default.fileExists(atPath: AppPaths.repo.appendingPathComponent(".git").path)
         reloadProfiles()
-        // Test runs only: IGNITION_OPEN=capture|settings|sync|apply opens that page first.
+        // Test runs only: IGNITION_OPEN=settings|sync|apply|software|dock opens that page first.
         if AppPaths.isTestRun, let page = ProcessInfo.processInfo.environment["IGNITION_OPEN"] {
-            let pages: [String: Destination] = ["capture": .capture, "settings": .settings, "sync": .sync, "apply": .apply]
+            let pages: [String: Destination] = ["settings": .settings, "sync": .sync, "apply": .apply, "software": .brewInstalled, "dock": .dock]
             if let d = pages[page] { destination = d; history = [d] }
         }
     }
@@ -388,6 +388,24 @@ final class AppState: ObservableObject {
     /// Stable fingerprint of everything the switched-on profiles plan for this Mac.
     var planFingerprint: String { cached("fingerprint") { makeFingerprint() } }
 
+    /// Fingerprint of every profile (not only the ones on this Mac): what a backup file holds.
+    var profilesFingerprint: String {
+        cached("profilesFingerprint") {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            var hash: UInt64 = 14_695_981_039_346_656_037
+            for name in profileNames {
+                for byte in Data(name.utf8) + ((try? encoder.encode(profiles[name])) ?? Data()) {
+                    hash ^= UInt64(byte); hash = hash &* 1_099_511_628_211
+                }
+            }
+            return String(hash, radix: 16)
+        }
+    }
+
+    /// The setup was edited after the last backup (or restore).
+    var changedSinceBackup: Bool { AppPaths.defaults.string(forKey: "lastBackupFingerprint") != profilesFingerprint }
+
     private func makeFingerprint() -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -407,9 +425,9 @@ final class AppState: ObservableObject {
 
     /// Installed things that no profile lists (shown as the badge on Installed).
     func unplannedCount(store: BrewStore) -> Int {
-        let brew = store.installed.filter { !$0.ref.isIgnitionTool && store.profiles(containing: $0.ref, state: self).isEmpty }.count
-        let mas = store.masEntries.filter { store.profiles(containing: .mas($0.id, $0.name), state: self).isEmpty }.count
-        let other = store.otherApps.filter { store.profiles(containing: .manual($0.name), state: self).isEmpty }.count
+        let brew = store.installed.filter { !$0.ref.isIgnitionTool && !store.isSaved($0.ref, state: self) }.count
+        let mas = store.masEntries.filter { !store.isSaved(.mas($0.id, $0.name), state: self) }.count
+        let other = store.otherApps.filter { !store.isSaved(.manual($0.name), state: self) }.count
         return brew + mas + other
     }
 
@@ -466,6 +484,14 @@ final class AppState: ObservableObject {
     func set(_ def: PreferenceDef, to value: PrefValue, in profileName: String) {
         guard var profile = profiles[profileName] else { return }
         profile.preferences[def.id] = value
+        profiles[profileName] = profile
+        persist(profileName)
+    }
+
+    /// Plans several values in one profile with a single write ("Save All").
+    func set(_ values: [(PreferenceDef, PrefValue)], in profileName: String) {
+        guard var profile = profiles[profileName], !values.isEmpty else { return }
+        for (def, value) in values { profile.preferences[def.id] = value }
         profiles[profileName] = profile
         persist(profileName)
     }

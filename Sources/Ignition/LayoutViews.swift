@@ -89,6 +89,28 @@ extension View {
     }
 }
 
+/// A notice at the top of a layout page whose part is not saved yet, with the button that saves this Mac's version.
+struct SaveFromMacRow: View {
+    let title: String
+    let detail: String
+    let button: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.circle.fill").font(.title3).foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(button, action: action).buttonStyle(.glassProminent)
+        }
+        .padding(.vertical, 6)
+        .cardRow()
+    }
+}
+
 /// The standard empty state inside a card list.
 struct EmptyRow: View {
     let symbol: String
@@ -211,6 +233,11 @@ struct DockEditorView: View {
     var body: some View {
         List {
             ProfileTargetPicker(count: { name in (state.profiles[name]?.dock ?? []).filter { $0.kind == .app || $0.kind == .folder }.count }).profilePickerRow()
+            if state.profiles[state.device.editingProfile]?.dock == nil {
+                SaveFromMacRow(title: "This Mac's Dock is not saved",
+                               detail: "Save it as it is now; you can rearrange it here afterwards.",
+                               button: "Save This Mac's Dock") { importDock() }
+            }
             Section {
                 fixedRow(name: "Finder", note: "always first") {
                     AppIcon(path: "/System/Library/CoreServices/Finder.app", size: 26)
@@ -251,7 +278,7 @@ struct DockEditorView: View {
             } header: {
                 Text("Dock, left to right").listTitle()
             } footer: {
-                Text("Drag to reorder. Layout is stored in the “\(state.title(of: state.device.editingProfile))” profile; a profile without a Dock layout leaves the Dock of lower layers untouched.")
+                Text(state.simpleMode ? "Drag to reorder." : "Drag to reorder. The layout is stored in the “\(state.title(of: state.device.editingProfile))” profile; a profile without a Dock layout leaves the Dock of lower layers untouched.")
                     .listCaption()
             }
         }
@@ -663,6 +690,14 @@ struct FinderSidebarView: View {
     var body: some View {
         List {
             ProfileTargetPicker(count: { name in state.profiles[name]?.finderSidebar?.count ?? 0 }).profilePickerRow()
+            if state.profiles[state.device.editingProfile]?.finderSidebar == nil {
+                SaveFromMacRow(title: "This Mac's Finder favorites are not saved",
+                               detail: "Save them as they are now; you can change the list here afterwards.",
+                               button: "Save Favorites") {
+                    if let current = Setup.currentSidebar() { update { $0 = current } }
+                    else { state.errorMessage = "Finder favorites can only be read with the mysides tool. Apply installs it." }
+                }
+            }
             Section {
                 ForEach(items) { item in
                     HStack(spacing: 12) {

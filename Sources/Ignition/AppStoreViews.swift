@@ -166,7 +166,8 @@ struct AppStoreDetailView: View {
             }
             Button("Install on this Mac only") { install(addTo: nil) }
         } message: {
-            Text("Ignition plans your Macs: put it in a profile so every Mac that uses it gets it. You can also add it to other profiles with the + pill without installing.")
+            Text(state.simpleMode ? "Save it to have it installed again when you restore your setup."
+                 : "Put it in a profile so every Mac that uses it gets it. You can also add it to other profiles with the + pill without installing.")
         }
     }
 
