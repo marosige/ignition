@@ -12,67 +12,61 @@ struct OverviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                HStack(spacing: 18) {
-                    Image(systemName: "flame.fill")
-                        .font(.system(size: 40)).foregroundStyle(.orange)
-                        .frame(width: 84, height: 84)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 24))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Ignition").font(.largeTitle.bold())
-                        Text("Ignite a reproducible Mac.").font(.title3).foregroundStyle(.secondary)
-                    }
-                }
-
                 if !state.hasConfig {
-                    startSection
+                    welcome
                 } else {
+                    header
                     statusList
                 }
-
             }
             .padding(28)
             .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle("Overview")
         .task { await updater.check() }
     }
 
-    /// First launch (no profiles yet): the ways to begin. GitHub is one of them, not a requirement.
-    private var startSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("How do you want to start?").font(.title3.weight(.semibold))
-            startCard("Start from scratch", "Begin with an empty Base profile and add your own settings, software and files.",
-                      symbol: "square.dashed") { state.createProfile("base"); state.reloadProfiles() }
-            startCard("Load a backup", "Pick a ZIP file you saved before, for example from another Mac.",
-                      symbol: "archivebox") {
-                if let file = state.chooseBackupFile() { state.restoreBackup(from: file.url) }
-            }
-            startCard("Connect GitHub", "Sync through your own private repository, and load your setup on every Mac.",
-                      symbol: "icloud.and.arrow.down") {
-                state.setSyncMode("github")
-                state.navigate(to: .sync)
-                state.showConnection = true
+    private var header: some View {
+        HStack(spacing: 18) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 40)).foregroundStyle(.orange)
+                .frame(width: 84, height: 84)
+                .glassEffect(.regular, in: .rect(cornerRadius: 24))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Ignition").font(.largeTitle.bold())
+                Text("Ignite a reproducible Mac.").font(.title3).foregroundStyle(.secondary)
             }
         }
     }
 
-    private func startCard(_ title: String, _ text: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: symbol).font(.title2).frame(width: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
-                    Text(text).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+    /// First launch: what Ignition does, and the two ways in. Everything else is one click further.
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            header
+            Text("Ignition keeps your Mac's setup: your apps, settings, Dock, login items and configuration files. Save it to a backup, and set up another Mac the same way in one step.")
+                .font(.title3).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 12) {
+                NavCard(symbol: "externaldrive.badge.plus", color: .accentColor, title: "Back Up This Mac",
+                           detail: "Collect what makes this Mac yours and save it to a backup file.", large: true) {
+                    state.beginCapture()
                 }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                NavCard(symbol: "arrow.down.doc", color: .green, title: "Set Up From a Backup",
+                           detail: "Load a backup file and set this Mac up the same way.", large: true) {
+                    state.restoreBackupInteractively()
+                }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 16))
-            .contentShape(.rect(cornerRadius: 16))
+            HStack(spacing: 18) {
+                Button("Start with an empty setup") { state.createProfile("base"); state.reloadProfiles() }
+                Button("Sync with GitHub instead") {
+                    state.setSyncMode("github")
+                    state.navigate(to: .sync)
+                    state.showConnection = true
+                }
+            }
+            .buttonStyle(.link)
         }
-        .buttonStyle(.plain)
     }
 
     /// What needs attention on this Mac, most important first. Each row opens the place to deal with it.
@@ -102,87 +96,70 @@ struct OverviewView: View {
                 statusRow(symbol: sync.symbol, color: sync.color, title: sync.summary,
                           detail: "", goTo: .sync)
             } else {
-                statusRow(symbol: "archivebox", color: state.lastBackup == nil ? .orange : .secondary,
+                statusRow(symbol: "externaldrive", color: state.lastBackup == nil ? .orange : .secondary,
                           title: state.lastBackup.map { "Last backup \(ago($0))" } ?? "No backup yet",
-                          detail: "Save your setup to a ZIP file you can keep anywhere.", goTo: .sync)
+                          detail: "Save your setup to a file you can keep anywhere.", goTo: .sync)
             }
             if updates > 0 {
                 statusRow(symbol: "arrow.down.circle.fill", color: .orange,
                           title: "\(updates) app update\(updates == 1 ? "" : "s") available", detail: "Homebrew and App Store apps.", goTo: .brewInstalled)
             }
             if case .available(let version) = updater.status {
-                Button { state.navigate(to: .settings) } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundStyle(.orange).frame(width: 30)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Ignition \(version) is available").font(.headline)
-                            Text("Open Settings to update.").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
-                    .contentShape(.rect(cornerRadius: 16))
+                statusRow(symbol: "arrow.down.circle.fill", color: .orange, title: "Ignition \(version) is available",
+                          detail: "Open Settings to update.", goTo: .settings)
+            }
+            if unplanned + unplannedSettings.count > 0 {
+                NavCard(symbol: "tray.and.arrow.down", color: .secondary,
+                           title: unsavedTitle(apps: unplanned, settings: unplannedSettings.count),
+                           detail: state.usesGitHub ? "Collect them into your setup." : "Collect them so your next backup includes them.") {
+                    state.beginCapture()
                 }
-                .buttonStyle(.plain)
-            }
-            if let first = unplannedSettings.first {
-                statusRow(symbol: "slider.horizontal.3", color: .secondary,
-                          title: "\(unplannedSettings.count) setting\(unplannedSettings.count == 1 ? "" : "s") changed here, not in any profile",
-                          detail: "Add them to a profile to get them on your other Macs.", goTo: .pref(first.category))
-            }
-            if unplanned > 0 {
-                statusRow(symbol: "square.stack.3d.up", color: .secondary,
-                          title: "\(unplanned) installed here, not in any profile", detail: "Add them to a profile to get them on your other Macs.", goTo: .brewInstalled)
             }
         }
+    }
+
+    private func unsavedTitle(apps: Int, settings: Int) -> String {
+        var parts: [String] = []
+        if apps > 0 { parts.append("\(apps) app\(apps == 1 ? "" : "s")") }
+        if settings > 0 { parts.append("\(settings) setting\(settings == 1 ? "" : "s")") }
+        return parts.joined(separator: " and ") + " on this Mac \(apps + settings == 1 ? "is" : "are") not saved yet"
     }
 
     private func statusRow(symbol: String, color: Color, title: String, detail: String, goTo: Destination) -> some View {
-        Button { state.navigate(to: goTo) } label: {
+        NavCard(symbol: symbol, color: color, title: title, detail: detail) { state.navigate(to: goTo) }
+    }
+}
+
+/// A clickable card with an icon, a title and one line of detail: the building block of the Overview.
+struct NavCard: View {
+    let symbol: String
+    var color: Color = .secondary
+    let title: String
+    var detail = ""
+    var large = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: symbol).font(.title2).foregroundStyle(color).frame(width: 30)
+                Image(systemName: symbol).font(large ? .largeTitle : .title2).foregroundStyle(color)
+                    .frame(width: large ? 44 : 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
-                    if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                    Text(title).font(large ? .title3.weight(.semibold) : .headline)
+                    if !detail.isEmpty {
+                        Text(detail).font(large ? .callout : .caption).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                    }
                 }
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
             }
-            .padding(14)
+            .padding(large ? 18 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 16))
-            .contentShape(.rect(cornerRadius: 16))
+            .glassEffect(.regular, in: .rect(cornerRadius: large ? 20 : 16))
+            .contentShape(.rect(cornerRadius: large ? 20 : 16))
         }
         .buttonStyle(.plain)
-    }
-
-    private func card(_ title: String, _ text: String, _ icon: String, goTo: Destination? = nil) -> some View {
-        let content = HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.title2).frame(width: 30)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
-                Text(text).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-            }
-            if goTo != nil {
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
-        return Group {
-            if let goTo {
-                Button { state.navigate(to: goTo) } label: { content }
-                    .buttonStyle(.plain)
-                    .contentShape(.rect(cornerRadius: 18))
-            } else {
-                content
-            }
-        }
     }
 }
 

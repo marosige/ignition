@@ -43,7 +43,7 @@ extension AppState {
             UserDefaults.standard.set(now, forKey: "lastBackupDate")
             UserDefaults.standard.set(url.deletingLastPathComponent().path, forKey: "lastBackupFolder")
             lastBackup = now
-            backupMessage = "Saved \(count) profile\(count == 1 ? "" : "s") to “\(url.lastPathComponent)”."
+            backupMessage = "Saved to “\(url.lastPathComponent)”" + (simpleMode ? "." : " (\(count) profile\(count == 1 ? "" : "s")).")
             if ask { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         } catch {
             errorMessage = error.localizedDescription
@@ -56,7 +56,7 @@ extension AppState {
         panel.allowedContentTypes = [.zip]
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.message = "Choose an Ignition backup (ZIP file)."
+        panel.message = "Choose an Ignition backup file (.zip)."
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         guard let count = BackupService.inspect(url), count > 0 else {
             errorMessage = "“\(url.lastPathComponent)” does not look like an Ignition backup: it has no profiles inside."
@@ -87,7 +87,7 @@ extension AppState {
             reloadProfiles()
             refreshChanges()
             refreshLive()
-            backupMessage = "Loaded \(count) profile\(count == 1 ? "" : "s") from “\(url.lastPathComponent)”."
+            backupMessage = "Restored from “\(url.lastPathComponent)”" + (simpleMode ? "." : " (\(count) profile\(count == 1 ? "" : "s")).")
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -96,53 +96,51 @@ extension AppState {
 
 // MARK: - Page
 
-/// The "ZIP file" side of Save & Sync: save everything Ignition keeps to one file and load it back.
+/// The "backup file" side of Save & Sync: collect, save everything to one file, load it back.
 struct BackupView: View {
     @EnvironmentObject var state: AppState
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Your setup stays on this Mac. Save it to a ZIP file to keep a copy, move it to another Mac or restore it later.")
-                    .foregroundStyle(.secondary)
-
-                card("Backup file", symbol: "archivebox", color: .accentColor) {
-                    Text("Everything Ignition keeps, all your profiles with their settings, software lists, Dock layout, folders and dotfiles, goes into one ZIP file. Loading a file replaces the profiles on this Mac, and Apply then sets the Mac up from them.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    ZipButtons()
+        Form {
+            Section {
+                ZipButtons()
+            } header: {
+                Text("Backup File")
+            } footer: {
+                Text("Keep the file somewhere safe, such as iCloud Drive, a USB drive or a network share. Restoring replaces the setup on this Mac; nothing changes on the Mac itself until you apply it.")
+            }
+            Section {
+                LabeledContent {
+                    Button("Collect…") { state.beginCapture() }
+                } label: {
+                    Text("Collect from this Mac")
+                    Text("Adds apps, settings and files that are new on this Mac since the last time.")
                 }
-
-                card("Where your data is", symbol: "folder", color: .secondary) {
+            } header: {
+                Text("Before You Back Up")
+            }
+            Section {
+                Label("Apps and tools, settings, Dock layout, Finder favorites, login items, folders and the configuration files you saved.",
+                      systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.primary)
+                Label("Not included: documents, photos, projects and other personal files. Copy them separately, for example with Time Machine.",
+                      systemImage: "xmark.circle.fill")
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("What a Backup Contains")
+            }
+            Section("Stored on This Mac") {
+                LabeledContent {
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([BackupService.dataFolder]) }
+                        .disabled(!FileManager.default.fileExists(atPath: BackupService.dataFolder.path))
+                } label: {
                     Text(BackupService.dataFolder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
                         .font(.callout.monospaced()).textSelection(.enabled)
-                    Button { NSWorkspace.shared.activateFileViewerSelecting([BackupService.dataFolder]) } label: {
-                        Label("Show in Finder", systemImage: "magnifyingglass")
-                    }
-                    .buttonStyle(.glass)
-                    .disabled(!FileManager.default.fileExists(atPath: BackupService.dataFolder.path))
-                    Text("Tip: keep the ZIP in iCloud Drive, Dropbox or on a USB stick. Load it on another Mac to get the same setup there.")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .padding(28)
-            .frame(maxWidth: 720, alignment: .leading)
-            .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Save & Sync")
-    }
-
-    private func card<Content: View>(_ title: String, symbol: String, color: Color,
-                                     @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).font(.title3).foregroundStyle(color).frame(width: 26)
-                Text(title).font(.headline)
-            }
-            content()
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .formStyle(.grouped)
+        .navigationTitle("Backup")
     }
 }
 
@@ -154,34 +152,36 @@ struct ZipButtons: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                Button { state.saveBackupToZip() } label: { Label("Save to ZIP…", systemImage: "square.and.arrow.up") }
-                    .buttonStyle(.glassProminent).controlSize(.large)
+                Image(systemName: state.lastBackup == nil ? "externaldrive.badge.exclamationmark" : "externaldrive.badge.checkmark")
+                    .font(.title2).foregroundStyle(state.lastBackup == nil ? Color.orange : Color.green).frame(width: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(state.lastBackup.map { "Last backup \(ago($0))" } ?? "No backup yet").font(.headline)
+                    if let message = state.backupMessage {
+                        Text(message).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Button { pendingRestore = state.chooseBackupFile() } label: { Text("Restore…") }
+                Button { state.saveBackupToZip() } label: { Text("Back Up…") }
+                    .buttonStyle(.glassProminent)
                     .disabled(!state.hasConfig)
-                Button { pendingRestore = state.chooseBackupFile() } label: { Label("Load from ZIP…", systemImage: "tray.and.arrow.down") }
-                    .buttonStyle(.glass).controlSize(.large)
-            }
-            if let last = state.lastBackup {
-                Text("Last backup \(ago(last))").font(.caption).foregroundStyle(.secondary)
-            } else {
-                Text("No backup yet").font(.caption).foregroundStyle(.orange)
-            }
-            if let message = state.backupMessage {
-                Label(message, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
             }
         }
         .confirmationDialog(
-            "Replace your profiles with this backup?",
+            "Replace your setup with this backup?",
             isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }),
             titleVisibility: .visible
         ) {
-            Button("Replace with the Backup", role: .destructive) {
+            Button("Replace", role: .destructive) {
                 if let file = pendingRestore { state.restoreBackup(from: file.url) }
                 pendingRestore = nil
             }
             Button("Cancel", role: .cancel) { pendingRestore = nil }
         } message: {
             if let file = pendingRestore {
-                Text("“\(file.url.lastPathComponent)” has \(file.profiles) profile\(file.profiles == 1 ? "" : "s"). The profiles now on this Mac are replaced. Save a backup first if you are not sure.")
+                Text(state.simpleMode && file.profiles == 1
+                     ? "The setup on this Mac is replaced with the one in “\(file.url.lastPathComponent)”. Back up first if you are not sure."
+                     : "“\(file.url.lastPathComponent)” has \(file.profiles) profiles. They replace the profiles on this Mac. Back up first if you are not sure.")
             }
         }
     }
@@ -204,7 +204,7 @@ struct SaveSyncView: View {
 
     private var modeBar: some View {
         HStack(spacing: 10) {
-            Text("Keep my setup in").font(.callout).foregroundStyle(.secondary)
+            Text("Keep the setup in").font(.callout).foregroundStyle(.secondary)
             Picker("", selection: Binding(
                 get: { state.usesGitHub },
                 set: { github in
@@ -212,13 +212,13 @@ struct SaveSyncView: View {
                     if github, state.device.repository.isEmpty { state.showConnection = true }
                 })) {
                 Label("GitHub", systemImage: "icloud").tag(true)
-                Label("A ZIP file", systemImage: "archivebox").tag(false)
+                Label("A backup file", systemImage: "externaldrive").tag(false)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             Spacer()
             Text(state.usesGitHub
                  ? "Syncs through a private repository of yours."
-                 : "No account needed: save and load a file.")
+                 : "No account needed. Stays on this Mac until you back it up.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 24).padding(.vertical, 10)

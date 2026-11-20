@@ -57,6 +57,8 @@ final class AppState: ObservableObject {
     /// Detail pages pushed inside a section (e.g. a Homebrew package).
     @Published var path: [PackagePage] = []
     @Published var showConnection = false
+    /// The "Back Up This Mac" sheet (collect what this Mac has into the setup).
+    @Published var showCapture = false
     /// A setting to scroll to and flash after navigating from Apply or a diff.
     @Published var focusPref: String?
     @Published var checking = false

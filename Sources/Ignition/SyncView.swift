@@ -44,7 +44,7 @@ struct SyncView: View {
             } header: {
                 Text("Extra copy")
             } footer: {
-                Text("A ZIP file with everything Ignition keeps: a copy you can store anywhere, besides GitHub.")
+                Text("A single file with everything Ignition keeps: an extra copy you can store anywhere, besides GitHub.")
             }
         }
         .formStyle(.grouped)

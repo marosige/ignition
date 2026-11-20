@@ -45,6 +45,7 @@ struct IgnitionApp: App {
                         .keyboardShortcut("s", modifiers: .command)
                         .disabled(!state.hasConfig)
                 }
+                Button("Collect from This Mac…") { state.beginCapture() }
                 Button("Restore from Backup…") { state.restoreBackupInteractively() }
                     .keyboardShortcut("o", modifiers: .command)
                 Divider()
@@ -103,6 +104,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $state.showDiff) { DiffSheet() }
         .sheet(isPresented: $state.showConnection) { ConnectionSheet() }
+        .sheet(isPresented: $state.showCapture) { CaptureSheet() }
         .task {
             // Everything installed (App Store and other apps too), so the sidebar counts are right from the start.
             async let software: Void = store.refreshEverything()
@@ -242,7 +244,7 @@ struct SidebarView: View {
                 if !state.simpleMode {
                     Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
                 }
-                Label("Save & Sync", systemImage: state.usesGitHub ? "arrow.triangle.2.circlepath.icloud" : "archivebox")
+                Label(state.usesGitHub ? "Save & Sync" : "Backup", systemImage: state.usesGitHub ? "arrow.triangle.2.circlepath.icloud" : "externaldrive")
                     .badge(state.usesGitHub ? state.changeCount : (state.lastBackup == nil ? 1 : 0))
                     .tag(Destination.sync)
                 Label("Apply to this Mac", systemImage: "play.circle")
@@ -413,13 +415,13 @@ struct BackUpButton: View {
         let old = state.lastBackup.map { Date().timeIntervalSince($0) > 7 * 86_400 } ?? true
         Button { state.saveBackupToZip(ask: false) } label: {
             Label {
-                Text("Back up")
+                Text("Back Up")
             } icon: {
-                Image(systemName: old ? "archivebox.fill" : "checkmark.circle.fill").foregroundStyle(old ? Color.orange : Color.green)
+                Image(systemName: old ? "externaldrive.fill" : "checkmark.circle.fill").foregroundStyle(old ? Color.orange : Color.green)
             }
         }
         .disabled(!state.hasConfig)
-        .help(state.lastBackup.map { "Last backup \(ago($0)). Saves a new ZIP next to the last one." } ?? "Save your setup to a ZIP file")
+        .help(state.lastBackup.map { "Last backup \(ago($0)). Saves a new backup file next to the last one." } ?? "Save your setup to a backup file")
     }
 }
 
