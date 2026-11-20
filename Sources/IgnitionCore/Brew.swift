@@ -287,19 +287,25 @@ public enum Mas {
         }
     }
 
-    @discardableResult
-    public static func upgrade(_ id: Int?, log: @escaping (String) -> Void) -> ShellResult {
-        // mas asks for administrator rights through sudo and has no terminal here: give it the askpass helper.
-        Privileged.withRequiredSudoShim(cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
-            Shell.run("mas", ["upgrade"] + (id.map { [String($0)] } ?? []), env: env, onLine: log)
+    /// mas 7 needs root for installing and updating and calls `sudo` itself without `-A`, so it cannot ask for a
+    /// password here. Run it as root ourselves: `sudo -A mas …` with the askpass helper.
+    private static func sudoMas(_ script: (_ mas: String) -> String, log: @escaping (String) -> Void) -> ShellResult {
+        let path = Shell.run("which", ["mas"]).out
+        guard !path.isEmpty else { return ShellResult(status: 127, out: "", err: "mas is not installed") }
+        return Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
+            Shell.run("/usr/bin/sudo", ["-A", "/bin/sh", "-c", script(Shell.quote(path))], env: env, onLine: log)
         }
     }
 
     @discardableResult
+    public static func upgrade(_ id: Int?, log: @escaping (String) -> Void) -> ShellResult {
+        sudoMas({ "\($0) upgrade" + (id.map { " \($0)" } ?? "") }, log: log)
+    }
+
+    /// `install` only works for apps the Apple ID has already gotten; a free app it has never had needs `get`.
+    @discardableResult
     public static func install(_ id: Int, log: @escaping (String) -> Void) -> ShellResult {
-        Privileged.withRequiredSudoShim(cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
-            Shell.run("mas", ["install", String(id)], env: env, onLine: log)
-        }
+        sudoMas({ "\($0) install \(id) || \($0) get \(id)" }, log: log)
     }
 
     /// `mas uninstall` needs administrator rights.
