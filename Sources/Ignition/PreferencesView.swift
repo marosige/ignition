@@ -67,8 +67,15 @@ struct PreferencesView: View {
             ForEach(PreferenceCatalog.sections(in: category)) { section in
                 let rows = section.defs.filter(visible)
                 if !rows.isEmpty {
-                    Section(section.name) {
+                    Section {
                         ForEach(rows) { def in PreferenceRow(def: def).id(def.id) }
+                    } header: {
+                        HStack(spacing: 12) {
+                            Text(section.name)
+                            Spacer()
+                            Text("This Mac")
+                            Text("Saved").frame(width: PreferenceRow.savedColumn, alignment: .leading)
+                        }
                     }
                 }
             }
@@ -171,13 +178,11 @@ struct PreferenceRow: View {
                         Image(systemName: "lock").font(.caption).foregroundStyle(.secondary)
                             .help("Needs administrator rights")
                     }
+                    // The macOS default, next to the name, only when this Mac has something else.
+                    if changed { DefaultPill(def: def, origins: origins) }
                 }
                 if let detail = def.detail {
                     Text(detail).font(.caption).foregroundStyle(.secondary)
-                }
-                // The macOS default, small: worth seeing once the setting is saved or changed here.
-                if def.osDefault != nil, changed || !origins.isEmpty {
-                    DefaultPill(def: def, origins: origins)
                 }
             }
             Spacer(minLength: 12)
@@ -186,7 +191,8 @@ struct PreferenceRow: View {
             // Whether it is saved: "Save", "Saved", or "Saved: <other value>".
             ChipFlowLayout(spacing: 4) {
                 if origins.isEmpty {
-                    SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: true)
+                    // Orange when this Mac changed it and it is not saved; faint when it is just the default.
+                    SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: true, highlight: changed)
                         .opacity(changed ? 1 : 0.45)
                 } else {
                     OriginPills(def: def, origins: origins)
@@ -289,6 +295,8 @@ struct SaveToProfileMenu: View {
     let labelled: Bool
     /// Draws the orange "Not in a profile" pill instead of the dashed "+" pill; same menu.
     var asWarning = false
+    /// The dashed pill in orange: this Mac changed the setting and it is not saved.
+    var highlight = false
 
     var body: some View {
         if state.simpleMode {
@@ -335,14 +343,15 @@ struct SaveToProfileMenu: View {
                     .background(Color.orange.opacity(0.18), in: .capsule)
                     .foregroundStyle(.orange)
             } else {
+                let tint: Color = highlight ? .orange : .secondary
                 HStack(spacing: 3) {
                     Image(systemName: "plus").font(.system(size: 9, weight: .bold))
                     if labelled { Text(state.simpleMode ? "Save" : "Add").font(.caption2.weight(.semibold)) }
                 }
                 .padding(.horizontal, labelled ? 9 : 8).padding(.vertical, 3)
-                .background(Color.secondary.opacity(0.15), in: .capsule)
-                .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-                .foregroundStyle(.secondary)
+                .background(tint.opacity(0.15), in: .capsule)
+                .overlay(Capsule().strokeBorder(tint.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                .foregroundStyle(tint)
             }
     }
 }
@@ -449,11 +458,13 @@ struct OriginPill: View {
                 GridRow {
                     Text(state.simpleMode ? "Saved" : "In \(state.label(of: origin.profile))").foregroundStyle(.secondary)
                     PrefValueControl(def: def, value: current) { state.set(def, to: $0, in: origin.profile) }
+                        .controlSize(.small)
                 }
                 GridRow {
                     Text("This Mac").foregroundStyle(.secondary)
                     HStack(spacing: 8) {
-                        Text(state.formatted(def, live))
+                        PrefValueControl(def: def, value: live) { state.applyLive(def, $0) }
+                            .controlSize(.small)
                         if let live, live != current {
                             Button("Save This") { state.set(def, to: live, in: origin.profile) }
                                 .controlSize(.small)
@@ -495,11 +506,12 @@ struct DefaultPill: View {
             Button { asking = true } label: {
                 HStack(spacing: 3) {
                     Image(systemName: "apple.logo")
-                    Text("Default: " + state.defaultText(def)).lineLimit(1)
+                    Text(state.defaultText(def)).lineLimit(1)
                 }
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .contentShape(.rect)
+                .font(.caption2.weight(.medium))
+                .padding(.horizontal, 7).padding(.vertical, 2)
+                .background(Color.secondary.opacity(0.15), in: .capsule)
+                .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
             .help("macOS default: \(state.defaultText(def)) – click to reset this Mac or the profiles")

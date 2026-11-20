@@ -114,7 +114,7 @@ struct OverviewView: View {
                             title: "\(settings.count) setting\(settings.count == 1 ? " is" : "s are") not saved",
                             detail: summary + (ordered.count > 3 ? " · …" : "")) {
                 guard let first = ordered.first else { return }
-                for c in ordered { settingsMemory.filters[c] = .open; settingsMemory.profileFilters[c] = nil }
+                for c in ordered { settingsMemory.filters[c] = .all; settingsMemory.profileFilters[c] = nil }
                 state.navigate(to: .pref(first))
             })
         }

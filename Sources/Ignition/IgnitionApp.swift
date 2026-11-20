@@ -221,11 +221,13 @@ struct SidebarView: View {
     }
 
     var body: some View {
-        // The Mac card sits above the list, outside its scroll area: nothing slides underneath it.
-        VStack(spacing: 0) {
-            DeviceCard().padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 8)
-            list
-        }
+        // The Mac card is a bar above the list: what scrolls up fades out softly under it, the way content
+        // fades under the window's toolbar.
+        list
+            .safeAreaBar(edge: .top, spacing: 0) {
+                DeviceCard().padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 14)
+            }
+            .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
     private var list: some View {
