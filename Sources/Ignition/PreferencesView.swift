@@ -67,10 +67,8 @@ struct PreferencesView: View {
             ForEach(PreferenceCatalog.sections(in: category)) { section in
                 let rows = section.defs.filter(visible)
                 if !rows.isEmpty {
-                    Section {
+                    Section(section.name) {
                         ForEach(rows) { def in PreferenceRow(def: def).id(def.id) }
-                    } header: {
-                        PreferenceColumnsHeader(title: section.name)
                     }
                 }
             }
@@ -158,9 +156,8 @@ struct PreferenceRow: View {
     @EnvironmentObject var state: AppState
     let def: PreferenceDef
 
-    /// Column widths, shared with the section header so the titles sit above their column.
-    static let macColumn: CGFloat = 190
-    static let savedColumn: CGFloat = 200
+    /// The state column at the right edge: the same width on every row, so it reads as one column.
+    static let savedColumn: CGFloat = 150
 
     var body: some View {
         let origins = state.origins(for: def)
@@ -183,11 +180,10 @@ struct PreferenceRow: View {
                     DefaultPill(def: def, origins: origins)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // This Mac: changes the Mac right away, like System Settings.
+            Spacer(minLength: 12)
+            // This Mac, right-aligned like System Settings: changes the Mac right away.
             PrefValueControl(def: def, value: live) { state.applyLive(def, $0) }
-                .frame(width: Self.macColumn, alignment: .leading)
-            // Saved: the value(s) in the setup, or the button that saves this Mac's value.
+            // Whether it is saved: "Save", "Saved", or "Saved: <other value>".
             ChipFlowLayout(spacing: 4) {
                 if origins.isEmpty {
                     SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: true)
@@ -208,19 +204,6 @@ struct PreferenceRow: View {
                 .padding(-4)
         )
         .animation(.easeInOut(duration: 0.4), value: state.focusPref)
-    }
-}
-
-/// The titles above a settings section's columns: the section, "This Mac" and "Saved".
-struct PreferenceColumnsHeader: View {
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(title).frame(maxWidth: .infinity, alignment: .leading)
-            Text("This Mac").frame(width: PreferenceRow.macColumn, alignment: .leading)
-            Text("Saved").frame(width: PreferenceRow.savedColumn, alignment: .leading)
-        }
     }
 }
 
@@ -407,16 +390,27 @@ struct OriginPill: View {
         Button { editing = true } label: {
             HStack(spacing: 4) {
                 if state.simpleMode {
-                    // The column already says "Saved": the value is enough.
-                } else if let icon = state.icon(of: origin.profile) {
-                    Image(systemName: icon)
+                    // One setup: "Saved" when this Mac has it, "Saved: Left" when this Mac has something else.
+                    if state.liveValue(def) == origin.value {
+                        Image(systemName: "checkmark")
+                        Text("Saved")
+                    } else {
+                        Text("Saved: " + state.formatted(def, origin.value))
+                            .lineLimit(1).truncationMode(.tail)
+                            .frame(maxWidth: 130, alignment: .leading)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
                 } else {
-                    Text(state.label(of: origin.profile))
-                }
-                Text(state.formatted(def, origin.value))
+                    if let icon = state.icon(of: origin.profile) {
+                        Image(systemName: icon)
+                    } else {
+                        Text(state.label(of: origin.profile))
+                    }
+                    Text(state.formatted(def, origin.value))
                     .lineLimit(1).truncationMode(.tail)
-                    .frame(maxWidth: 150, alignment: .leading)
-                    .fixedSize(horizontal: true, vertical: false)
+                        .frame(maxWidth: 110, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
             }
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 7).padding(.vertical, 2)
@@ -431,7 +425,8 @@ struct OriginPill: View {
     /// Orange when this Mac does not have the value that wins here (it changes on the next Apply).
     private func pillColor(_ color: Color) -> Color {
         let winner = origin.id == state.controlOrigin(for: def)?.id
-        return winner && state.liveValue(def) != origin.value ? .orange : color
+        if winner && state.liveValue(def) != origin.value { return .orange }
+        return state.simpleMode ? .green : color
     }
 
     private func helpText(winner: Bool) -> String {

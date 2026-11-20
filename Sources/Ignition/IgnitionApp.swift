@@ -221,6 +221,14 @@ struct SidebarView: View {
     }
 
     var body: some View {
+        // The Mac card sits above the list, outside its scroll area: nothing slides underneath it.
+        VStack(spacing: 0) {
+            DeviceCard().padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 8)
+            list
+        }
+    }
+
+    private var list: some View {
         List(selection: $selection) {
             Section {
                 Label("Overview", systemImage: "flame").tag(Destination.overview)
@@ -261,10 +269,6 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        // The Mac card stays on top while the list scrolls under it.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            DeviceCard().padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 8)
-        }
     }
 }
 
