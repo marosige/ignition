@@ -39,9 +39,16 @@ struct SyncView: View {
                     ChangeList(side: .theirs)
                 } header: { Text("New on GitHub") }
             }
+            Section {
+                ZipButtons()
+            } header: {
+                Text("Extra copy")
+            } footer: {
+                Text("A ZIP file with everything Ignition keeps: a copy you can store anywhere, besides GitHub.")
+            }
         }
         .formStyle(.grouped)
-        .navigationTitle("GitHub Sync")
+        .navigationTitle("Save & Sync")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { Task { await state.checkSync() } } label: {

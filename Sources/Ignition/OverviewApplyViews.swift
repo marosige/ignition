@@ -104,7 +104,7 @@ struct OverviewView: View {
             } else {
                 statusRow(symbol: "archivebox", color: state.lastBackup == nil ? .orange : .secondary,
                           title: state.lastBackup.map { "Last backup \(ago($0))" } ?? "No backup yet",
-                          detail: "Save your setup to a ZIP file you can keep anywhere.", goTo: .backup)
+                          detail: "Save your setup to a ZIP file you can keep anywhere.", goTo: .sync)
             }
             if updates > 0 {
                 statusRow(symbol: "arrow.down.circle.fill", color: .orange,

@@ -14,21 +14,37 @@ extension AppState {
         saveDevice()
     }
 
-    /// Asks where to save the backup, then writes it.
-    func saveBackupToZip() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = BackupService.suggestedName()
-        panel.allowedContentTypes = [.zip]
-        panel.canCreateDirectories = true
-        panel.message = "Choose where to keep your Ignition backup. A cloud folder such as iCloud Drive works well."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+    /// The folder the last backup went to (nil: none yet).
+    var lastBackupFolder: URL? {
+        UserDefaults.standard.string(forKey: "lastBackupFolder").map { URL(fileURLWithPath: $0, isDirectory: true) }
+            .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+    }
+
+    /// Saves the backup: asks where when `ask` is true or there is no known folder yet, else straight into the
+    /// folder of the last backup (the toolbar's one-click "Back up").
+    func saveBackupToZip(ask: Bool = true) {
+        var target: URL?
+        if !ask, let folder = lastBackupFolder {
+            target = folder.appendingPathComponent(BackupService.suggestedName())
+        } else {
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = BackupService.suggestedName()
+            panel.allowedContentTypes = [.zip]
+            panel.canCreateDirectories = true
+            panel.message = "Choose where to keep your Ignition backup. A cloud folder such as iCloud Drive works well."
+            if let folder = lastBackupFolder { panel.directoryURL = folder }
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            target = url
+        }
+        guard let url = target else { return }
         do {
             let count = try BackupService.export(to: url)
             let now = Date()
             UserDefaults.standard.set(now, forKey: "lastBackupDate")
+            UserDefaults.standard.set(url.deletingLastPathComponent().path, forKey: "lastBackupFolder")
             lastBackup = now
             backupMessage = "Saved \(count) profile\(count == 1 ? "" : "s") to “\(url.lastPathComponent)”."
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+            if ask { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -65,43 +81,20 @@ extension AppState {
 
 // MARK: - Page
 
-/// Save everything Ignition keeps to one ZIP file and load it back: for people who do not want a Git repository.
+/// The "ZIP file" side of Save & Sync: save everything Ignition keeps to one file and load it back.
 struct BackupView: View {
     @EnvironmentObject var state: AppState
-    @State private var pendingRestore: (url: URL, profiles: Int)?
-    @State private var confirmStopGitHub = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(state.usesGitHub
-                     ? "Your setup is saved to GitHub. A ZIP backup is an extra copy you can keep anywhere."
-                     : "Your setup stays on this Mac. Save it to a ZIP file to keep a copy, move it to another Mac or restore it later.")
+                Text("Your setup stays on this Mac. Save it to a ZIP file to keep a copy, move it to another Mac or restore it later.")
                     .foregroundStyle(.secondary)
 
-                card("Save a backup", symbol: "square.and.arrow.up", color: .accentColor) {
-                    Text("Everything Ignition keeps, all your profiles with their settings, software lists, Dock layout, folders and dotfiles, goes into one ZIP file.")
+                card("Backup file", symbol: "archivebox", color: .accentColor) {
+                    Text("Everything Ignition keeps, all your profiles with their settings, software lists, Dock layout, folders and dotfiles, goes into one ZIP file. Loading a file replaces the profiles on this Mac, and Apply then sets the Mac up from them.")
                         .font(.callout).foregroundStyle(.secondary)
-                    HStack(spacing: 12) {
-                        Button { state.saveBackupToZip() } label: { Label("Save to ZIP…", systemImage: "archivebox") }
-                            .buttonStyle(.glassProminent).controlSize(.large)
-                            .disabled(!state.hasConfig)
-                        if let last = state.lastBackup {
-                            Text("Last backup \(ago(last))").font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Text("No backup yet").font(.caption).foregroundStyle(.orange)
-                        }
-                    }
-                    if let message = state.backupMessage {
-                        Label(message, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
-                    }
-                }
-
-                card("Load a backup", symbol: "square.and.arrow.down", color: .orange) {
-                    Text("Pick a ZIP file you saved before. It replaces the profiles on this Mac with the ones in the file. Apply then sets this Mac up from them.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    Button { pendingRestore = state.chooseBackupFile() } label: { Label("Load from ZIP…", systemImage: "tray.and.arrow.down") }
-                        .buttonStyle(.glass).controlSize(.large)
+                    ZipButtons()
                 }
 
                 card("Where your data is", symbol: "folder", color: .secondary) {
@@ -115,29 +108,52 @@ struct BackupView: View {
                     Text("Tip: keep the ZIP in iCloud Drive, Dropbox or on a USB stick. Load it on another Mac to get the same setup there.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-
-                card(state.usesGitHub ? "GitHub sync" : "Sync with GitHub instead", symbol: "icloud", color: .green) {
-                    if state.usesGitHub {
-                        Text("Ignition saves your setup to a private GitHub repository and loads it on your other Macs. You can stop using it and keep working locally with ZIP backups; the data on this Mac stays.")
-                            .font(.callout).foregroundStyle(.secondary)
-                        Button("Stop Syncing with GitHub…") { confirmStopGitHub = true }.buttonStyle(.glass)
-                    } else {
-                        Text("Prefer automatic syncing between your Macs? Connect a private GitHub repository: Ignition saves there and loads from there, with a clear list of every change.")
-                            .font(.callout).foregroundStyle(.secondary)
-                        Button("Use GitHub…") {
-                            state.setSyncMode("github")
-                            state.navigate(to: .sync)
-                            state.showConnection = true
-                        }
-                        .buttonStyle(.glass)
-                    }
-                }
             }
             .padding(28)
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Backup")
+        .navigationTitle("Save & Sync")
+    }
+
+    private func card<Content: View>(_ title: String, symbol: String, color: Color,
+                                     @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).font(.title3).foregroundStyle(color).frame(width: 26)
+                Text(title).font(.headline)
+            }
+            content()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
+}
+
+/// Save to ZIP and Load from ZIP, with the last backup time and the confirmation before loading.
+struct ZipButtons: View {
+    @EnvironmentObject var state: AppState
+    @State private var pendingRestore: (url: URL, profiles: Int)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Button { state.saveBackupToZip() } label: { Label("Save to ZIP…", systemImage: "square.and.arrow.up") }
+                    .buttonStyle(.glassProminent).controlSize(.large)
+                    .disabled(!state.hasConfig)
+                Button { pendingRestore = state.chooseBackupFile() } label: { Label("Load from ZIP…", systemImage: "tray.and.arrow.down") }
+                    .buttonStyle(.glass).controlSize(.large)
+            }
+            if let last = state.lastBackup {
+                Text("Last backup \(ago(last))").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("No backup yet").font(.caption).foregroundStyle(.orange)
+            }
+            if let message = state.backupMessage {
+                Label(message, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+            }
+        }
         .confirmationDialog(
             "Replace your profiles with this backup?",
             isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }),
@@ -153,25 +169,45 @@ struct BackupView: View {
                 Text("“\(file.url.lastPathComponent)” has \(file.profiles) profile\(file.profiles == 1 ? "" : "s"). The profiles now on this Mac are replaced. Save a backup first if you are not sure.")
             }
         }
-        .confirmationDialog("Stop syncing with GitHub?", isPresented: $confirmStopGitHub, titleVisibility: .visible) {
-            Button("Stop Syncing") { state.setSyncMode("local") }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The GitHub Sync page and its button go away. Your data stays on this Mac, and nothing on GitHub is deleted. You can switch it on again here.")
+    }
+}
+
+// MARK: - The combined page
+
+/// One place to keep your setup safe: sync with a private GitHub repository, or save it to a ZIP file.
+struct SaveSyncView: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        Group {
+            if state.usesGitHub { SyncView() } else { BackupView().toolbar { BarePageToolbar() } }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            modeBar
         }
     }
 
-    private func card<Content: View>(_ title: String, symbol: String, color: Color,
-                                     @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).font(.title3).foregroundStyle(color).frame(width: 26)
-                Text(title).font(.headline)
+    private var modeBar: some View {
+        HStack(spacing: 10) {
+            Text("Keep my setup in").font(.callout).foregroundStyle(.secondary)
+            Picker("", selection: Binding(
+                get: { state.usesGitHub },
+                set: { github in
+                    state.setSyncMode(github ? "github" : "local")
+                    if github, state.device.repository.isEmpty { state.showConnection = true }
+                })) {
+                Label("GitHub", systemImage: "icloud").tag(true)
+                Label("A ZIP file", systemImage: "archivebox").tag(false)
             }
-            content()
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Spacer()
+            Text(state.usesGitHub
+                 ? "Syncs through a private repository of yours."
+                 : "No account needed: save and load a file.")
+                .font(.caption).foregroundStyle(.secondary)
         }
-        .padding(16)
+        .padding(.horizontal, 24).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .background(.bar)
     }
 }

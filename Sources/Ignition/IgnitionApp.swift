@@ -37,7 +37,7 @@ enum Destination: Hashable {
     case overview, profiles, sync, apply
     case pref(PrefCategory)
     case dock, loginApps, finderSidebar, directories, dotfiles
-    case brewDiscover, brewInstalled, extensions, settings, backup
+    case brewDiscover, brewInstalled, extensions, settings
 }
 
 struct ContentView: View {
@@ -181,7 +181,6 @@ struct DetailRouter: View {
         case .brewInstalled: InstalledView()
         case .extensions: ExtensionsView()
         case .settings: IgnitionSettingsView().toolbar { BarePageToolbar() }
-        case .backup: BackupView().toolbar { BarePageToolbar() }
         }
     }
 }
@@ -210,12 +209,9 @@ struct SidebarView: View {
             Section {
                 Label("Overview", systemImage: "flame").tag(Destination.overview)
                 Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
-                if state.usesGitHub {
-                    Label("GitHub Sync", systemImage: "arrow.triangle.2.circlepath.icloud")
-                        .badge(state.changeCount)
-                        .tag(Destination.sync)
-                }
-                Label("Backup", systemImage: "archivebox").tag(Destination.backup)
+                Label("Save & Sync", systemImage: state.usesGitHub ? "arrow.triangle.2.circlepath.icloud" : "archivebox")
+                    .badge(state.usesGitHub ? state.changeCount : (state.lastBackup == nil ? 1 : 0))
+                    .tag(Destination.sync)
                 Label("Apply to this Mac", systemImage: "play.circle")
                     .badge(applyCount)
                     .tag(Destination.apply)
@@ -355,7 +351,7 @@ struct SyncButton: View {
     @EnvironmentObject var state: AppState
 
     var body: some View {
-        if state.usesGitHub { button } else { EmptyView() }
+        if state.usesGitHub { button } else { BackUpButton() }
     }
 
     private var button: some View {
@@ -371,6 +367,24 @@ struct SyncButton: View {
         }
         .disabled(state.busy)
         .help(kind.summary)
+    }
+}
+
+/// The ZIP counterpart of the Sync button: saves a backup into the folder of the last one (asks the first time).
+struct BackUpButton: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        let old = state.lastBackup.map { Date().timeIntervalSince($0) > 7 * 86_400 } ?? true
+        Button { state.saveBackupToZip(ask: false) } label: {
+            Label {
+                Text("Back up")
+            } icon: {
+                Image(systemName: old ? "archivebox.fill" : "checkmark.circle.fill").foregroundStyle(old ? Color.orange : Color.green)
+            }
+        }
+        .disabled(!state.hasConfig)
+        .help(state.lastBackup.map { "Last backup \(ago($0)). Saves a new ZIP next to the last one." } ?? "Save your setup to a ZIP file")
     }
 }
 
