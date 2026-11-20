@@ -138,8 +138,8 @@ extension ContentView {
             Group {
                 if let page = state.path.last {
                     switch page {
-                    case .brew(let package): PackageDetailView(package: package).toolbar { BarePageToolbar() }
-                    case .appStore(let entry): AppStoreDetailView(entry: entry).toolbar { BarePageToolbar() }
+                    case .brew(let package): PackageDetailView(package: package)
+                    case .appStore(let entry): AppStoreDetailView(entry: entry)
                     }
                 } else {
                     DetailRouter(destination: state.destination ?? .overview)
@@ -159,31 +159,11 @@ extension ContentView {
     }
 }
 
-/// Every page's toolbar ends with the Apply/Sync pill, flush with the right edge of the window.
-/// The page's own buttons come first, each in its own pill, to the left of it.
+/// A page's own toolbar buttons. (Apply and Back Up live in the sidebar's Mac card, so every page keeps its
+/// toolbar for itself.)
 struct PageToolbar<Content: ToolbarContent>: ToolbarContent {
     @ToolbarContentBuilder var content: Content
-    var body: some ToolbarContent {
-        content
-        ToolbarSpacer(.flexible, placement: .primaryAction)
-        ApplySyncToolbarItems()
-    }
-}
-
-struct BarePageToolbar: ToolbarContent {
-    var body: some ToolbarContent {
-        ToolbarSpacer(.flexible, placement: .primaryAction)
-        ApplySyncToolbarItems()
-    }
-}
-
-struct ApplySyncToolbarItems: ToolbarContent {
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            ApplyButton()
-            SyncButton()
-        }
-    }
+    var body: some ToolbarContent { content }
 }
 
 extension ContentView {
@@ -222,7 +202,7 @@ struct DetailRouter: View {
         case .brewDiscover: BrewDiscoverView()
         case .brewInstalled: InstalledView()
         case .extensions: ExtensionsView()
-        case .settings: IgnitionSettingsView().toolbar { BarePageToolbar() }
+        case .settings: IgnitionSettingsView()
         }
     }
 }
@@ -242,12 +222,6 @@ struct SidebarView: View {
 
     var body: some View {
         List(selection: $selection) {
-            Section {
-                DeviceCard()
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 10, trailing: 0))
-                    .listRowBackground(Color.clear)
-            }
             Section {
                 Label("Overview", systemImage: "flame").tag(Destination.overview)
                 if !state.simpleMode {
@@ -287,6 +261,10 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        // The Mac card stays on top while the list scrolls under it.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            DeviceCard().padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 8)
+        }
     }
 }
 
@@ -296,33 +274,46 @@ struct DeviceCard: View {
     private let hardware = HardwareInfo.current
 
     var body: some View {
-        Button { showInfo = true } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    Image(systemName: hardware.symbol(forName: state.device.deviceName))
-                        .font(.title3)
-                        .frame(width: 34, height: 34)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 10))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(state.device.deviceName).font(.headline).lineLimit(1)
-                        Text([hardware.marketingName ?? hardware.model, hardware.chip].joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        VStack(alignment: .leading, spacing: 10) {
+            Button { showInfo = true } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Image(systemName: hardware.symbol(forName: state.device.deviceName))
+                            .font(.title3)
+                            .frame(width: 34, height: 34)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(state.device.deviceName).font(.headline).lineLimit(1)
+                            Text([hardware.marketingName ?? hardware.model, hardware.chip].joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    // The profiles this Mac follows, as their icons; the names are in the details.
+                    if !state.simpleMode {
+                        ChipFlowLayout(spacing: 4) {
+                            ForEach(state.layers, id: \.self) { name in ProfileChip(name: name) }
+                        }
                     }
                 }
-                // The profiles this Mac follows, as their icons; the names are in the details.
-                if !state.simpleMode {
-                    ChipFlowLayout(spacing: 4) {
-                        ForEach(state.layers, id: \.self) { name in ProfileChip(name: name) }
-                    }
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .glassEffect(.regular, in: .rect(cornerRadius: 14))
-            .contentShape(.rect(cornerRadius: 14))
+            .buttonStyle(.plain)
+            .help("About this Mac")
+            .popover(isPresented: $showInfo, arrowEdge: .trailing) { details }
+            // Where this Mac stands, and the one-click actions for it.
+            if state.hasConfig {
+                HStack(spacing: 6) {
+                    ApplyButton()
+                    SyncButton()
+                }
+                .controlSize(.small)
+                .buttonStyle(.glass)
+                .labelStyle(.titleAndIcon)
+            }
         }
-        .buttonStyle(.plain)
-        .popover(isPresented: $showInfo, arrowEdge: .trailing) { details }
+        .padding(10)
+        .glassEffect(.regular, in: .rect(cornerRadius: 14))
     }
 
     /// "About This Mac", plus the profiles it follows.

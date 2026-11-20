@@ -680,7 +680,7 @@ struct BrewDiscoverView: View {
             .padding(.vertical, 10)
             .background(.bar)
         }
-        .toolbar { BarePageToolbar() }
+        
         .task {
             await store.loadCatalog()
             await store.refreshEverything()

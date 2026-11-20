@@ -193,7 +193,7 @@ struct SaveSyncView: View {
 
     var body: some View {
         Group {
-            if state.usesGitHub { SyncView() } else { BackupView().toolbar { BarePageToolbar() } }
+            if state.usesGitHub { SyncView() } else { BackupView() }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             modeBar
