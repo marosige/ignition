@@ -176,7 +176,7 @@ struct ProfileCard: View {
         // Desktop customizations this profile makes: Dock, Finder favorites, login apps.
         // Files customizations: folder structure and dotfiles.
         let files = (profile.directories.isEmpty ? 0 : 1)
-            + (Dotfiles.scan(profiles: [name], copyFiles: profile.copyFiles).isEmpty ? 0 : 1)
+            + (Dotfiles.trackedPaths(profiles: [name]).isEmpty ? 0 : 1)
         let desktop = (profile.dock != nil ? 1 : 0) + (profile.finderSidebar != nil ? 1 : 0)
             + ((!profile.startup.apps.isEmpty || profile.startup.closeFinderWindows) ? 1 : 0)
         HStack(alignment: .top, spacing: 8) {

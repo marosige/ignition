@@ -10,7 +10,7 @@ struct DotfilesView: View {
 
     var body: some View {
         List {
-            ProfileTargetPicker(count: { Dotfiles.scan(profiles: [$0], copyFiles: []).count }).profilePickerRow()
+            ProfileTargetPicker(count: { Dotfiles.trackedPaths(profiles: [$0]).count }).profilePickerRow()
             Section {
                 if entries.isEmpty {
                     EmptyRow(symbol: "doc.text", title: "No dotfiles tracked in this profile yet",
@@ -103,7 +103,7 @@ struct DotfilesView: View {
         } }
         .onAppear {
             // Open on the profile this Mac follows that has tracked files: its main profile, else the one it builds on.
-            if let current = state.layers.last(where: { !Dotfiles.scan(profiles: [$0], copyFiles: []).isEmpty }),
+            if let current = state.layers.last(where: { !Dotfiles.trackedPaths(profiles: [$0]).isEmpty }),
                current != state.device.editingProfile { state.device.editingProfile = current }
             reload()
         }
@@ -121,7 +121,7 @@ struct DotfilesView: View {
         // A profile this Mac does not follow (say Work on a private Mac) does not count: the file here may be
         // a different one (another git email) and is worth tracking for the profiles that are used here.
         let followed = Array(Set(state.layers + [name]))
-        let tracked = Dotfiles.scan(profiles: followed, copyFiles: []).map(\.relativePath)
+        let tracked = Dotfiles.trackedPaths(profiles: followed)
         suggestions = Dotfiles.suggestions(tracked: Set(tracked))
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }

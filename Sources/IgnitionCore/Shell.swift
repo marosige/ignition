@@ -118,8 +118,17 @@ public enum Shell {
         return run("osascript", ["-e", "do shell script \"\(escaped)\" with administrator privileges"])
     }
 
+    /// Whether a command exists on the PATH Ignition uses. Looks at the folders directly: no process is started,
+    /// so it is cheap enough to call from a view.
     public static func which(_ tool: String) -> Bool {
-        run("which", [tool]).ok
+        path(of: tool) != nil
+    }
+
+    /// Full path of a command on the PATH Ignition uses (nil: not found).
+    public static func path(of tool: String) -> String? {
+        if tool.contains("/") { return FileManager.default.isExecutableFile(atPath: tool) ? tool : nil }
+        let dirs = (environment["PATH"] ?? "/usr/bin:/bin").split(separator: ":").map(String.init)
+        return dirs.lazy.map { $0 + "/" + tool }.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
     public static func quote(_ s: String) -> String {

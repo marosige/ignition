@@ -165,9 +165,11 @@ extension AppState {
         if steps.contains(.dock), let plan = profile.dock {
             func key(_ items: [DockItem]) -> [String] { items.map { "\($0.kind.rawValue):\($0.path ?? "")" } }
             let current = Setup.currentDock()
-            if key(plan) != key(current) {
-                let now = Set(current.compactMap(\.path)), wanted = Set(plan.compactMap(\.path))
-                let added = plan.filter { $0.path != nil && !now.contains($0.path!) }.map(\.title)
+            // Apps that are not installed are skipped when the Dock is set, so they cannot count as a difference.
+            if key(Setup.reachableDock(plan)) != key(current) {
+                let reachable = Setup.reachableDock(plan)
+                let now = Set(current.compactMap(\.path)), wanted = Set(reachable.compactMap(\.path))
+                let added = reachable.filter { $0.path != nil && !now.contains($0.path!) }.map(\.title)
                 let removed = current.filter { $0.path != nil && !wanted.contains($0.path!) }.map(\.title)
                 var parts: [String] = []
                 if !added.isEmpty { parts.append("adds \(added.joined(separator: ", "))") }

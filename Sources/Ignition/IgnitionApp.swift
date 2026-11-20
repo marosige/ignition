@@ -75,10 +75,12 @@ struct ContentView: View {
         .sheet(isPresented: $state.showDiff) { DiffSheet() }
         .sheet(isPresented: $state.showConnection) { ConnectionSheet() }
         .task {
+            // Everything installed (App Store and other apps too), so the sidebar counts are right from the start.
+            async let software: Void = store.refreshEverything()
             await state.reloadLive()
             if state.applyConfigured { _ = await state.computeApplyPlan() }
             await state.checkSync()
-            await store.refreshInstalled()
+            await software
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task {

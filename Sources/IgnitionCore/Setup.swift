@@ -18,7 +18,9 @@ public enum Setup {
                       let file = data["file-data"] as? [String: Any],
                       let urlString = file["_CFURLString"] as? String,
                       let url = URL(string: urlString) else { return nil }
-                let path = url.path.hasSuffix("/") && url.path.count > 1 ? String(url.path.dropLast()) : url.path
+                let raw = url.path.hasSuffix("/") && url.path.count > 1 ? String(url.path.dropLast()) : url.path
+                // "~/Downloads", not "/Users/me/Downloads": the profile also works for another user name.
+                let path = collapseTilde(raw)
                 var item = DockItem(kind: folders ? .folder : .app, path: path)
                 if folders {
                     // arrangement: 1 name, 2 date added, 3 modified, 4 created, 5 kind; showas: 0 auto, 1 fan, 2 grid, 3 list
@@ -30,6 +32,18 @@ public enum Setup {
             }
         }
         return items("persistent-apps", folders: false) + items("persistent-others", folders: true)
+    }
+
+    /// The part of a planned Dock that can be shown on this Mac (apps and folders that exist here), with
+    /// paths written the same way as `currentDock()` writes them.
+    public static func reachableDock(_ items: [DockItem]) -> [DockItem] {
+        items.compactMap { item in
+            guard let path = item.path else { return item }
+            guard FileManager.default.fileExists(atPath: expandTilde(path)) else { return nil }
+            var copy = item
+            copy.path = collapseTilde(expandTilde(path))
+            return copy
+        }
     }
 
     public static func applyDock(_ items: [DockItem], log: Log) -> Bool {
@@ -49,12 +63,13 @@ public enum Setup {
                 log("adding large spacer")
                 dockutil(["--add", "", "--type", "spacer", "--section", "apps"])
             case .app:
-                guard let path = item.path else { continue }
+                guard let path = item.path.map(expandTilde) else { continue }
                 if !FileManager.default.fileExists(atPath: path) { log("skipping \(item.title) (not installed)"); continue }
                 log("adding [\(item.title)]")
                 dockutil(["--add", path])
             case .folder:
                 guard let path = item.path else { continue }
+                if !FileManager.default.fileExists(atPath: expandTilde(path)) { log("skipping folder \(item.title) (not on this Mac)"); continue }
                 log("adding folder [\(item.title)]")
                 dockutil(["--add", expandTilde(path), "--view", item.folderView.rawValue,
                           "--display", item.folderDisplay.rawValue, "--sort", item.folderSort.rawValue])
@@ -193,14 +208,20 @@ public enum Setup {
 
     public static func installPackages(_ packages: Packages, log: @escaping Log) -> Bool {
         if !Brew.isInstalled {
-            log("Homebrew is not installed. Opening the official installer in Terminal – run Apply again when it finishes.")
+            log("Homebrew is not installed yet. The official installer opens in Terminal: follow it there (it asks for your Mac password).")
             let cmd = "/bin/bash -c \\\"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\\\""
             Shell.run("osascript", ["-e", "tell application \"Terminal\" to activate", "-e", "tell application \"Terminal\" to do script \"\(cmd)\""])
-            return false
+            // Wait for it, so the steps after this one (Dock, Finder favorites) find their tools.
+            guard waitForHomebrew(log: log) else {
+                log("✗ Homebrew did not finish within 30 minutes. Run Apply again once the installer in Terminal is done.")
+                return false
+            }
+            log("✓ Homebrew is installed")
         }
         #if arch(arm64)
-        do {
-            log("Making sure Rosetta is available…")
+        // Some apps still need Rosetta. Installed once; later runs skip it.
+        if !FileManager.default.fileExists(atPath: "/Library/Apple/usr/libexec/oah/libRosettaRuntime") {
+            log("Installing Rosetta…")
             Shell.run("softwareupdate", ["--install-rosetta", "--agree-to-license"], onLine: log)
         }
         #endif
@@ -224,25 +245,29 @@ public enum Setup {
             Shell.run("brew", ["bundle", "--file=\(AppPaths.generatedBrewfile.path)"], env: sudo, onLine: log)
         }
         var ok = r.ok
-        // App Store apps, with the sudo helper so the password can be given.
+        // App Store apps: all missing ones in one go, so the password is asked once.
         if !merged.mas.isEmpty {
             if !Mas.isInstalled {
-                log("mas is not installed – skipping the App Store apps")
+                log("✗ mas is not installed, so the App Store apps were skipped")
                 ok = false
             } else {
                 let have = Set(Mas.installed().map(\.id))
-                for m in merged.mas where !have.contains(m.id) {
-                    log("App Store: installing \(m.name)")
-                    let result = Mas.install(m.id, log: log)
-                    if !result.ok {
+                let missing = merged.mas.filter { !have.contains($0.id) }
+                if !missing.isEmpty {
+                    log("App Store: installing " + missing.map(\.name).joined(separator: ", "))
+                    let result = Mas.install(missing.map(\.id), log: log)
+                    let failedIDs = result.status == 130 ? Set(missing.map(\.id)) : Mas.failedIDs(in: result)
+                    let failed = missing.filter { failedIDs.contains($0.id) }
+                    if !failed.isEmpty {
                         ok = false
-                        let text = result.combined.lowercased()
-                        if text.contains("sudo") || text.contains("password") {
-                            log("✗ \(m.name): mas cannot ask for the password here. Get it in the App Store (Apply lists it with an Open in the App Store button).")
+                        let names = failed.map(\.name).joined(separator: ", ")
+                        if Privileged.cancelledByUser {
+                            log("✗ App Store apps skipped: no password was given (\(names))")
+                        } else if result.combined.lowercased().contains("sign in") || result.combined.lowercased().contains("not signed") {
+                            log("✗ Sign in to the App Store, then run Apply again (\(names))")
                         } else {
-                            log("✗ \(m.name) did not install" + (Privileged.cancelledByUser ? " (no password)" : ""))
+                            log("✗ Not installed: \(names). Paid apps must be bought first; Apply lists them with an App Store button.")
                         }
-                        if Privileged.cancelledByUser { break }
                     }
                 }
             }
@@ -259,6 +284,21 @@ public enum Setup {
             }
         }
         return ok
+    }
+
+    /// Waits until the Homebrew installer started in Terminal has finished (up to 30 minutes).
+    private static func waitForHomebrew(log: Log) -> Bool {
+        let start = Date()
+        var lastNote = start
+        while Date().timeIntervalSince(start) < 30 * 60 {
+            if Brew.isInstalled { return true }
+            if Date().timeIntervalSince(lastNote) >= 60 {
+                log("Still waiting for the Homebrew installer in Terminal…")
+                lastNote = Date()
+            }
+            Thread.sleep(forTimeInterval: 3)
+        }
+        return Brew.isInstalled
     }
 
     // MARK: Preferences

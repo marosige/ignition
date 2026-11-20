@@ -176,11 +176,12 @@ struct DockEditorView: View {
                 Image(systemName: "rectangle.split.3x1").frame(width: 26)
                 Text("Large spacer").foregroundStyle(.secondary)
             case .app:
-                if FileManager.default.fileExists(atPath: item.path ?? "") { AppIcon(path: item.path ?? "", size: 26) }
-                else { MissingAppIcon() }
+                let path = expandTilde(item.path ?? "")
+                let exists = FileManager.default.fileExists(atPath: path)
+                if exists { AppIcon(path: path, size: 26) } else { MissingAppIcon() }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title)
-                    if !FileManager.default.fileExists(atPath: item.path ?? "") {
+                    if !exists {
                         Text("Not installed on this Mac").font(.caption).foregroundStyle(.orange)
                     }
                 }
@@ -294,7 +295,7 @@ struct DockEditorView: View {
             Text("This reads the Dock as it is on this Mac and overwrites the layout listed here. Your Dock itself is not changed.")
         }
         .sheet(isPresented: $showPicker) {
-            AppPickerSheet { app in update { $0.append(DockItem(kind: .app, path: app.path)) } }
+            AppPickerSheet { app in update { $0.append(DockItem(kind: .app, path: collapseTilde(app.path))) } }
         }
     }
 

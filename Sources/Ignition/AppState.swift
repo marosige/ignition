@@ -8,38 +8,19 @@ func promptForPassword(retry: Bool) -> String? {
         // Bring the app forward first: the dialog used to appear small or behind other windows.
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = retry ? "That password was not accepted" : "Ignition needs your Mac password"
-        alert.informativeText = "Type the password you use to log in to this Mac. It is needed for changes that affect the whole system, such as removing an App Store app. Ignition asks once and keeps it in memory only until you quit the app."
-        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 28))
-        field.placeholderString = "Mac password"
+        alert.alertStyle = .informational
+        alert.messageText = retry ? "Incorrect password" : "Enter your Mac password"
+        alert.informativeText = retry
+            ? "Try again with the password you use to log in to this Mac."
+            : "Needed for changes that affect the whole Mac, such as installing apps. Ignition keeps it in memory until you quit."
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.placeholderString = "Password"
         alert.accessoryView = field
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
         alert.window.level = .floating
         return alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
-    }
-    return Thread.isMainThread ? ask() : DispatchQueue.main.sync(execute: ask)
-}
-
-/// First time administrator rights are needed: how should Ignition get the password?
-func chooseAdminMode() -> PrivilegedMode? {
-    let ask: () -> PrivilegedMode? = {
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = "How should Ignition ask for your Mac password?"
-        alert.informativeText = "Some changes, like updating an app with a system installer, need administrator rights.\n\n• Enter it once: you type the password into Ignition. It stays in memory only until you quit, and Ignition never writes it down.\n• Ask macOS each time: macOS shows its own dialog every time, and Ignition never sees your password.\n\nYou can change this later on the Overview."
-        alert.addButton(withTitle: "Enter It Once")
-        alert.addButton(withTitle: "Ask macOS Each Time")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.level = .floating
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: return .remember
-        case .alertSecondButtonReturn: return .system
-        default: return nil
-        }
     }
     return Thread.isMainThread ? ask() : DispatchQueue.main.sync(execute: ask)
 }
@@ -81,8 +62,18 @@ final class AppState: ObservableObject {
     @Published var checking = false
     private var history: [Destination] = [.overview]
     private var historyIndex = 0
-    @Published var device: DeviceConfig
-    @Published var profiles: [String: Profile] = [:]
+    @Published var device: DeviceConfig { didSet { planVersion &+= 1 } }
+    @Published var profiles: [String: Profile] = [:] { didSet { planVersion &+= 1 } }
+    /// Bumped on every change of the profiles or the device: the derived values below are cached per version,
+    /// because views ask for them many times per redraw (merging and hashing every time made typing sluggish).
+    private var planVersion = 0
+    private var cache: [String: (version: Int, value: Any)] = [:]
+    private func cached<T>(_ key: String, _ make: () -> T) -> T {
+        if let hit = cache[key], hit.version == planVersion, let value = hit.value as? T { return value }
+        let value = make()
+        cache[key] = (planVersion, value)
+        return value
+    }
     @Published var committed: [String: Profile] = [:]
     @Published var profileNames: [String] = []
     @Published var live: [String: PrefValue] = [:]
@@ -91,6 +82,7 @@ final class AppState: ObservableObject {
     /// How many changes this Mac has that GitHub does not (what the change list shows, not files).
     @Published var changeCount = 0
     private var changeCountTask: Task<Void, Never>?
+    private var changesTask: Task<Void, Never>?
     /// What the Apply page found for the plan with this fingerprint (how many things it would do).
     @Published var planCheck: (fingerprint: String, count: Int)?
     @Published var commits: [String] = []
@@ -114,7 +106,6 @@ final class AppState: ObservableObject {
 
     init() {
         Privileged.passwordProvider = promptForPassword
-        Privileged.modeProvider = chooseAdminMode
         let device = ConfigStore.loadDevice()
         self.device = device
         self.token = Keychain.load(account: "github-token") ?? ""
@@ -165,9 +156,9 @@ final class AppState: ObservableObject {
     }
 
     /// What is switched on for this Mac, in layering order.
-    var layers: [String] { resolve(device.activeProfiles) }
+    var layers: [String] { cached("layers") { resolve(device.activeProfiles) } }
     /// Same, plus the profile being edited (which may not be on this Mac).
-    var viewLayers: [String] { resolve(device.activeProfiles + [device.editingProfile]) }
+    var viewLayers: [String] { cached("viewLayers") { resolve(device.activeProfiles + [device.editingProfile]) } }
     var editingIsActive: Bool { layers.contains(device.editingProfile) }
     var activeProfiles: [Profile] { layers.compactMap { profiles[$0] } }
     /// The color of a profile: its own choice, else one picked by position.
@@ -215,9 +206,9 @@ final class AppState: ObservableObject {
     }
 
     /// What gets applied to this Mac.
-    var effective: Profile { Profile.merged(activeProfiles) }
+    var effective: Profile { cached("effective") { Profile.merged(activeProfiles) } }
     /// What the settings pages show (includes a profile that is only being edited).
-    var viewEffective: Profile { Profile.merged(viewLayers.compactMap { profiles[$0] }) }
+    var viewEffective: Profile { cached("viewEffective") { Profile.merged(viewLayers.compactMap { profiles[$0] }) } }
 
     /// Active profiles that need this one (so it cannot be switched off).
     func requiredBy(_ name: String) -> [String] {
@@ -375,7 +366,9 @@ final class AppState: ObservableObject {
     }
 
     /// Stable fingerprint of everything the switched-on profiles plan for this Mac.
-    var planFingerprint: String {
+    var planFingerprint: String { cached("fingerprint") { makeFingerprint() } }
+
+    private func makeFingerprint() -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = (try? encoder.encode(effective)) ?? Data()
@@ -407,7 +400,9 @@ final class AppState: ObservableObject {
     }
 
     /// Profiles in layering order, then the ones that are not on this Mac.
-    var allProfilesOrdered: [String] { layers + profileNames.filter { !layers.contains($0) } }
+    var allProfilesOrdered: [String] {
+        cached("ordered") { layers + profileNames.filter { !layers.contains($0) } }
+    }
 
     /// Every profile that sets this preference: the ones on this Mac first (last one wins here).
     func origins(for def: PreferenceDef) -> [PrefOrigin] {
@@ -510,20 +505,29 @@ final class AppState: ObservableObject {
         saveDevice()
     }
 
-    /// Cheap, local only: used after every edit.
+    /// Local only (no network), used after every edit. Runs git in the background and coalesces bursts of edits.
     func refreshChanges() {
-        guard connected, let sync else { changedFiles = []; return }
-        // A profile file that only differs in formatting (same content once read) is not a
-        // change worth saving, and the change list could not show anything for it anyway.
-        changedFiles = sync.changedFiles().filter { path in
-            guard path.hasSuffix("/profile.json"), path.contains("/profiles/"),
-                  let now = sync.fileData(path, at: .working), let before = sync.fileData(path, at: .head),
-                  let a = try? ConfigStore.profile(from: now),
-                  let b = try? ConfigStore.profile(from: before) else { return true }
-            return a != b
+        changesTask?.cancel()
+        guard connected, let sync else { changedFiles = []; changeCount = 0; return }
+        changesTask = Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            // A profile file that only differs in formatting (same content once read) is not a
+            // change worth saving, and the change list could not show anything for it anyway.
+            let files = await Task.detached(priority: .utility) {
+                sync.changedFiles().filter { path in
+                    guard path.hasSuffix("/profile.json"), path.contains("/profiles/"),
+                          let now = sync.fileData(path, at: .working), let before = sync.fileData(path, at: .head),
+                          let a = try? ConfigStore.profile(from: now),
+                          let b = try? ConfigStore.profile(from: before) else { return true }
+                    return a != b
+                }
+            }.value
+            guard !Task.isCancelled else { return }
+            changedFiles = files
+            syncInfo?.changedFiles = files
+            updateChangeCount()
         }
-        syncInfo?.changedFiles = changedFiles
-        updateChangeCount()
     }
 
     /// Counts the changes the way the change list shows them (a setting, an app, a Dock item…).

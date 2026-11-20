@@ -290,8 +290,7 @@ public enum Mas {
     /// mas 7 needs root for installing and updating and calls `sudo` itself without `-A`, so it cannot ask for a
     /// password here. Run it as root ourselves: `sudo -A mas …` with the askpass helper.
     private static func sudoMas(_ script: (_ mas: String) -> String, log: @escaping (String) -> Void) -> ShellResult {
-        let path = Shell.run("which", ["mas"]).out
-        guard !path.isEmpty else { return ShellResult(status: 127, out: "", err: "mas is not installed") }
+        guard let path = Shell.path(of: "mas") else { return ShellResult(status: 127, out: "", err: "mas is not installed") }
         return Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
             Shell.run("/usr/bin/sudo", ["-A", "/bin/sh", "-c", script(Shell.quote(path))], env: env, onLine: log)
         }
@@ -305,14 +304,32 @@ public enum Mas {
     /// `install` only works for apps the Apple ID has already gotten; a free app it has never had needs `get`.
     @discardableResult
     public static func install(_ id: Int, log: @escaping (String) -> Void) -> ShellResult {
-        sudoMas({ "\($0) install \(id) || \($0) get \(id)" }, log: log)
+        install([id], log: log)
+    }
+
+    /// Several apps under one administrator prompt.
+    @discardableResult
+    public static func install(_ ids: [Int], log: @escaping (String) -> Void) -> ShellResult {
+        let result = sudoMas({ mas in
+            ids.map { "{ \(mas) install \($0) || \(mas) get \($0) || echo \(failedMarker)\($0); }" }.joined(separator: "; ")
+        }, log: { if !$0.hasPrefix(failedMarker) { log($0) } })
+        guard result.ok, !failedIDs(in: result).isEmpty else { return result }
+        return ShellResult(status: 1, out: result.out, err: result.err)
+    }
+
+    static let failedMarker = "IGNITION-MAS-FAILED:"
+
+    /// The ids an `install` run could not install (`mas list` lags behind right after an install, so its output is used).
+    public static func failedIDs(in result: ShellResult) -> Set<Int> {
+        Set(result.out.components(separatedBy: "\n").compactMap { line in
+            line.hasPrefix(failedMarker) ? Int(line.dropFirst(failedMarker.count)) : nil
+        })
     }
 
     /// `mas uninstall` needs administrator rights.
     @discardableResult
     public static func uninstall(_ id: Int) -> ShellResult {
-        let path = Shell.run("which", ["mas"]).out
-        guard !path.isEmpty else { return ShellResult(status: 127, out: "", err: "mas is not installed") }
+        guard let path = Shell.path(of: "mas") else { return ShellResult(status: 127, out: "", err: "mas is not installed") }
         return Shell.runPrivileged("\(Shell.quote(path)) uninstall \(id)")
     }
 }

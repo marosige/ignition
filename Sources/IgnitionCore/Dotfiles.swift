@@ -17,6 +17,25 @@ public enum Dotfiles {
 
     /// All dotfiles of the given layered profiles; later profiles win per path.
     public static func scan(profiles: [String], copyFiles: [String]) -> [DotfileEntry] {
+        let map = files(of: profiles)
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        return map.keys.sorted().map { rel in
+            let (profile, source) = map[rel]!
+            let dest = home.appendingPathComponent(rel)
+            let copy = copyFiles.contains(rel)
+            var entry = DotfileEntry(relativePath: rel, profile: profile, source: source, destination: dest, copy: copy, state: .missing)
+            entry.state = state(of: entry)
+            return entry
+        }
+    }
+
+    /// The tracked paths (relative to $HOME) of these profiles, without checking the home folder: cheap enough for counts.
+    public static func trackedPaths(profiles: [String]) -> [String] {
+        files(of: profiles).keys.sorted()
+    }
+
+    /// Relative path to (owning profile, file in the profile); later profiles win.
+    private static func files(of profiles: [String]) -> [String: (String, URL)] {
         var map: [String: (String, URL)] = [:]
         for name in profiles {
             let root = AppPaths.dotfilesDir(name)
@@ -29,15 +48,7 @@ public enum Dotfiles {
                 map[rel] = (name, url)
             }
         }
-        let home = URL(fileURLWithPath: NSHomeDirectory())
-        return map.keys.sorted().map { rel in
-            let (profile, source) = map[rel]!
-            let dest = home.appendingPathComponent(rel)
-            let copy = copyFiles.contains(rel)
-            var entry = DotfileEntry(relativePath: rel, profile: profile, source: source, destination: dest, copy: copy, state: .missing)
-            entry.state = state(of: entry)
-            return entry
-        }
+        return map
     }
 
     public static func state(of e: DotfileEntry) -> DotfileEntry.State {
