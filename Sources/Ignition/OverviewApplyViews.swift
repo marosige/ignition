@@ -325,6 +325,11 @@ struct ApplyView: View {
                                 if let detail = action.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
                             }
                             Spacer()
+                            if let id = action.storeID, let url = AppStoreCatalog.storeURL(id: id) {
+                                Button { NSWorkspace.shared.open(url) } label: { Image(systemName: "arrow.up.forward.app") }
+                                    .buttonStyle(.borderless)
+                                    .help("Open in the App Store")
+                            }
                             if action.prefID != nil { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary) }
                         }
                         .contentShape(Rectangle())

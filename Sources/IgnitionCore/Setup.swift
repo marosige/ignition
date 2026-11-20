@@ -236,7 +236,12 @@ public enum Setup {
                     let result = Mas.install(m.id, log: log)
                     if !result.ok {
                         ok = false
-                        log("✗ \(m.name) did not install" + (Privileged.cancelledByUser ? " (no password)" : ""))
+                        let text = result.combined.lowercased()
+                        if text.contains("sudo") || text.contains("password") {
+                            log("✗ \(m.name): mas cannot ask for the password here. Get it in the App Store (Apply lists it with an Open in the App Store button).")
+                        } else {
+                            log("✗ \(m.name) did not install" + (Privileged.cancelledByUser ? " (no password)" : ""))
+                        }
                         if Privileged.cancelledByUser { break }
                     }
                 }

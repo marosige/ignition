@@ -50,6 +50,8 @@ struct ApplyAction: Identifiable {
     var symbol: String? = nil
     var prefID: String? = nil
     var directory: DirectorySpec? = nil
+    /// An App Store app: its id, to open its store page when Ignition cannot install it itself.
+    var storeID: Int? = nil
 }
 
 extension AppState {
@@ -122,7 +124,7 @@ extension AppState {
             if !profile.packages.mas.isEmpty {
                 let have = Set(Mas.isInstalled ? Mas.installed().map(\.id) : [])
                 for m in profile.packages.mas where !have.contains(m.id) {
-                    out.append(ApplyAction(step: .packages, title: m.name, detail: "Mac App Store", symbol: "bag.fill"))
+                    out.append(ApplyAction(step: .packages, title: m.name, detail: "Mac App Store", symbol: "bag.fill", storeID: m.id))
                 }
             }
             if !profile.packages.vscode.isEmpty {

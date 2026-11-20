@@ -1230,7 +1230,16 @@ struct InstalledView: View {
                 Button {
                     Task {
                         let result = await store.installFromAppStore(MasEntry(id: id, name: name))
-                        if !result.ok, !Privileged.cancelledByUser { state.errorMessage = result.combined.isEmpty ? "Could not install \(name)." : result.combined }
+                        if !result.ok, !Privileged.cancelledByUser {
+                            if result.combined.lowercased().contains("sudo") || result.combined.lowercased().contains("password"),
+                               let url = AppStoreCatalog.storeURL(id: id) {
+                                // mas cannot ask for the password here: continue in the App Store itself.
+                                NSWorkspace.shared.open(url)
+                                state.errorMessage = "Ignition could not install “\(name)” itself. Its App Store page is open: click Get there."
+                            } else {
+                                state.errorMessage = result.combined.isEmpty ? "Could not install \(name)." : result.combined
+                            }
+                        }
                     }
                 } label: { Image(systemName: "arrow.down.to.line") }
                 .buttonStyle(.borderless)
