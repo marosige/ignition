@@ -100,7 +100,7 @@ struct PreferencesView: View {
             .pickerStyle(.segmented).labelsHidden().fixedSize()
 
             if !state.simpleMode { profileMenu }
-            if filter == .open, profileFilter == nil { saveAllButton }
+            if filter != .planned, profileFilter == nil { saveAllButton }
 
             if filter != .all || profileFilter != nil {
                 Button("Clear") { filter = .all; profileFilter = nil }.buttonStyle(.link)
@@ -117,12 +117,14 @@ struct PreferencesView: View {
     /// After looking the list over: save everything it shows, in one go.
     @ViewBuilder
     private var saveAllButton: some View {
-        let rows = defs.filter(visible).compactMap { def in state.liveValue(def).map { (def, $0) } }
+        // What is changed on this Mac and not saved yet, of the rows shown (on "All" too).
+        let rows = defs.filter { visible($0) && !state.isPlanned($0) && state.isChangedHere($0) }
+            .compactMap { def in state.liveValue(def).map { (def, $0) } }
         if !rows.isEmpty {
             if state.simpleMode {
                 Button("Save All \(rows.count)") { state.set(rows, in: state.mainProfile) }
                     .buttonStyle(.glassProminent)
-                    .help("Save the values shown below, as they are on this Mac now")
+                    .help("Save every setting on this page that is changed on this Mac and not saved yet")
             } else {
                 Menu("Add All \(rows.count) to…") {
                     ForEach(state.profileNames, id: \.self) { name in
