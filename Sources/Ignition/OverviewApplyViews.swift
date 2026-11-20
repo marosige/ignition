@@ -25,6 +25,8 @@ struct OverviewView: View {
         let title: String
         let detail: String
         var hideable = true
+        /// Saves everything the row counts, into the given profile (shown as "Save All" next to "Review").
+        var saveAll: ((String) -> Void)?
         let open: () -> Void
     }
 
@@ -71,23 +73,72 @@ struct OverviewView: View {
         }
     }
 
+    @ViewBuilder
     private func row(_ todo: Todo) -> some View {
-        NavCard(symbol: todo.symbol, color: todo.color, title: todo.title, detail: todo.detail, action: todo.open)
-            .overlay(alignment: .topTrailing) {
-                if todo.hideable {
-                    let isHidden = hidden[todo.id] == todo.signature
-                    Button {
-                        if isHidden { hidden[todo.id] = nil } else { hidden[todo.id] = todo.signature }
-                        AppPaths.defaults.set(hidden, forKey: "hiddenTodos")
-                    } label: {
-                        Image(systemName: isHidden ? "arrow.uturn.backward.circle.fill" : "xmark.circle.fill")
-                            .font(.title3).foregroundStyle(.tertiary)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(8)
-                    .help(isHidden ? "Show it again" : "Not needed: hide this until it changes")
-                }
+        if let saveAll = todo.saveAll { actionRow(todo, saveAll: saveAll) } else { navRow(todo) }
+    }
+
+    /// A row with its own buttons: Save All, Review (opens the page), and hide.
+    private func actionRow(_ todo: Todo, saveAll: @escaping (String) -> Void) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: todo.symbol).font(.title2).foregroundStyle(todo.color).frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(todo.title).font(.headline)
+                if !todo.detail.isEmpty { Text(todo.detail).font(.caption).foregroundStyle(.secondary) }
             }
+            Spacer()
+            if state.simpleMode {
+                Button("Save All") { saveAll(state.mainProfile) }
+                    .buttonStyle(.glassProminent)
+            } else {
+                Menu("Save All") {
+                    ForEach(state.profileNames, id: \.self) { name in Button(state.label(of: name)) { saveAll(name) } }
+                }
+                .menuStyle(.button).buttonStyle(.glass).fixedSize()
+            }
+            Button("Review", action: todo.open).buttonStyle(.glass)
+            if todo.hideable { hideButton(todo) }
+        }
+        .controlSize(.small)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
+
+    private func hideButton(_ todo: Todo) -> some View {
+        let isHidden = hidden[todo.id] == todo.signature
+        return Button {
+            if isHidden { hidden[todo.id] = nil } else { hidden[todo.id] = todo.signature }
+            AppPaths.defaults.set(hidden, forKey: "hiddenTodos")
+        } label: {
+            Image(systemName: isHidden ? "arrow.uturn.backward.circle.fill" : "xmark.circle.fill")
+                .font(.title3).foregroundStyle(.tertiary)
+        }
+        .buttonStyle(.plain)
+        .help(isHidden ? "Show it again" : "Not needed: hide this until it changes")
+    }
+
+    /// A row that opens its page; the hide button sits at the end, like on the rows with their own buttons.
+    private func navRow(_ todo: Todo) -> some View {
+        HStack(spacing: 10) {
+            Button(action: todo.open) {
+                HStack(spacing: 14) {
+                    Image(systemName: todo.symbol).font(.title2).foregroundStyle(todo.color).frame(width: 30)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(todo.title).font(.headline)
+                        if !todo.detail.isEmpty { Text(todo.detail).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            if todo.hideable { hideButton(todo) }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
     }
 
     // MARK: What needs doing
@@ -112,7 +163,10 @@ struct OverviewView: View {
                 .map { "\($0.title) \(byCategory[$0]!.count)" }.joined(separator: " · ")
             out.append(Todo(id: "settings", signature: "\(settings.count)", symbol: "slider.horizontal.3", color: .orange,
                             title: "\(settings.count) setting\(settings.count == 1 ? " is" : "s are") not saved",
-                            detail: summary + (ordered.count > 3 ? " · …" : "")) {
+                            detail: summary + (ordered.count > 3 ? " · …" : ""),
+                            saveAll: { target in
+                                state.set(settings.compactMap { def in state.live[def.id].map { (def, $0) } }, in: target)
+                            }) {
                 guard let first = ordered.first else { return }
                 for c in ordered { settingsMemory.filters[c] = .all; settingsMemory.profileFilters[c] = nil }
                 state.navigate(to: .pref(first))
