@@ -478,28 +478,9 @@ struct PackagePills: View {
                 }
             }
             if editable {
-                Menu {
-                    ForEach(missing, id: \.self) { name in
-                        Button {
-                            store.add(ref, comment: comment, to: name, state: state)
-                        } label: {
-                            Label(state.layers.contains(name) ? name.capitalized : "\(name.capitalized) (not on this Mac)",
-                                  systemImage: state.icon(of: name) ?? "square.stack.3d.up")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 9, weight: .bold))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.secondary.opacity(0.15), in: .capsule)
-                        .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-                        .foregroundStyle(.secondary)
+                AddPill(targets: missing, help: have.isEmpty ? "Not in any profile – add it to one" : "Add to another profile") { name in
+                    store.add(ref, comment: comment, to: name, state: state)
                 }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .disabled(missing.isEmpty)
-                .opacity(missing.isEmpty ? 0.4 : 1)
-                .help(missing.isEmpty ? "Every profile already has it, directly or through a profile it builds on"
-                      : (have.isEmpty ? "Not in any profile – add it to one" : "Add to another profile"))
             }
         }
     }
@@ -518,13 +499,14 @@ struct PackagePill: View {
             ProfileChip(name: profile, dimmed: !state.layers.contains(profile), showName: showName)
         }
         .buttonStyle(.plain)
-        .help("In the \(profile.capitalized) profile – click to remove")
+        .help(state.simpleMode ? "Saved in your setup – click to remove" : "In the \(state.title(of: profile)) profile – click to remove")
         .popover(isPresented: $asking, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Remove “\(ref.title)” from \(profile.capitalized)?").font(.headline)
+                Text("Remove “\(ref.title)” from \(state.title(of: profile))?").font(.headline)
                 Text(state.layers.contains(profile)
-                     ? "It stays installed on this Mac. Macs using \(profile.capitalized) will no longer get it from Apply."
-                     : "\(profile.capitalized) is not on this Mac, so nothing changes here.")
+                     ? (state.simpleMode ? "It stays installed on this Mac, but Apply will no longer install it."
+                        : "It stays installed on this Mac. Macs using \(state.title(of: profile)) will no longer get it from Apply.")
+                     : "\(state.title(of: profile)) is not on this Mac, so nothing changes here.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Spacer()
@@ -561,7 +543,7 @@ struct UninstallButton: View {
                             Task { await store.uninstall(ref, removeFrom: [], state: state) }
                         }
                     } else {
-                        Button("Uninstall and remove from \(activeHave.map(\.capitalized).joined(separator: ", "))", role: .destructive) {
+                        Button("Uninstall and remove from \(activeHave.map(state.title(of:)).joined(separator: ", "))", role: .destructive) {
                             Task { await store.uninstall(ref, removeFrom: activeHave, state: state) }
                         }
                         Button("Uninstall, keep in profiles", role: .destructive) {
@@ -995,7 +977,7 @@ struct InstalledView: View {
         .overlay {
             if items.isEmpty {
                 if let scope = memory.scope {
-                    ContentUnavailableView("\(scope.capitalized) has no software yet", systemImage: "shippingbox",
+                    ContentUnavailableView("\(state.title(of: scope)) has no software yet", systemImage: "shippingbox",
                                            description: Text("Add software from This Mac with the profile pills, or install something new."))
                 } else {
                     ContentUnavailableView("Nothing installed yet", systemImage: "mug")
@@ -1050,7 +1032,7 @@ struct InstalledView: View {
             scopeButton(title: "This Mac", symbol: "laptopcomputer", color: .accentColor, count: thisMacItems.count,
                         selected: memory.scope == nil, followed: true) { memory.scope = nil }
             ForEach(state.profileNames, id: \.self) { name in
-                scopeButton(title: name.capitalized, symbol: state.icon(of: name), color: state.color(of: name),
+                scopeButton(title: state.label(of: name), symbol: state.icon(of: name), color: state.color(of: name),
                             count: itemCount(name), selected: memory.scope == name,
                             followed: state.layers.contains(name)) { memory.scope = name }
             }
@@ -1071,14 +1053,14 @@ struct InstalledView: View {
             Divider()
             ForEach(state.profileNames, id: \.self) { name in
                 Button { memory.scope = name } label: {
-                    Label("\(name.capitalized) · \(itemCount(name))" + (state.layers.contains(name) ? "" : " (not on this Mac)"),
+                    Label("\(state.label(of: name)) · \(itemCount(name))" + (state.layers.contains(name) ? "" : " (not on this Mac)"),
                           systemImage: current == name ? "checkmark" : (state.icon(of: name) ?? "square.stack.3d.up"))
                 }
             }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: current.flatMap { state.icon(of: $0) } ?? (current == nil ? "laptopcomputer" : "square.stack.3d.up"))
-                Text(current?.capitalized ?? "This Mac").lineLimit(1)
+                Text(current.map(state.label(of:)) ?? "This Mac").lineLimit(1)
                 Text("\(current.map { itemCount($0) } ?? thisMacItems.count)")
                     .font(.caption2.weight(.bold))
                     .padding(.horizontal, 6).padding(.vertical, 1)
@@ -1405,7 +1387,7 @@ struct PackageDetailView: View {
         }
         .confirmationDialog("Get \(package.name)", isPresented: $confirmGet) {
             ForEach(state.layers, id: \.self) { name in
-                Button("Install and add to \(name.capitalized)") {
+                Button("Install and add to \(state.title(of: name))") {
                     Task { await store.install(package, addTo: name, state: state) }
                 }
             }
@@ -1421,7 +1403,7 @@ struct PackageDetailView: View {
                     Task { await store.uninstall(package, removeFrom: [], state: state) }
                 }
             } else {
-                Button("Uninstall and remove from \(activeHave.map(\.capitalized).joined(separator: ", "))", role: .destructive) {
+                Button("Uninstall and remove from \(activeHave.map(state.title(of:)).joined(separator: ", "))", role: .destructive) {
                     Task { await store.uninstall(package, removeFrom: activeHave, state: state) }
                 }
                 Button("Uninstall, keep in profiles", role: .destructive) {

@@ -2,70 +2,87 @@ import SwiftUI
 import AppKit
 import IgnitionCore
 
-/// Ignition's own settings: a page in the main window (Ignition > Settings…, Cmd+,, or the gear on the Overview).
-/// The toolbar's back button returns to where you came from.
+/// Ignition's own settings, laid out like System Settings: a page in the main window
+/// (Ignition › Settings…, ⌘,). The toolbar's back button returns to where you came from.
 struct IgnitionSettingsView: View {
-    @EnvironmentObject var state: AppState
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                UpdateRow()
-                AdminPasswordRow()
-                PermissionsCard()
-                ResetCard()
-            }
-            .padding(28)
-            .frame(maxWidth: 720, alignment: .leading)
-            .frame(maxWidth: .infinity)
-        }
-        .navigationTitle("Settings")
-    }
-}
-
-/// Start over on this Mac: clear Ignition's local data, or remove Ignition completely.
-struct ResetCard: View {
     @EnvironmentObject var state: AppState
     @State private var confirmClear = false
     @State private var confirmUninstall = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Image(systemName: "arrow.counterclockwise").font(.title3).foregroundStyle(.secondary).frame(width: 26)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Start over").font(.headline)
-                    Text("Your profiles on GitHub and the files Apply put on this Mac are not touched.")
-                        .font(.caption).foregroundStyle(.secondary)
+        Form {
+            Section("Ignition") {
+                UpdateRow()
+                AdminPasswordRow()
+            }
+            Section {
+                Toggle(isOn: Binding(get: { !state.simpleMode }, set: { state.multipleProfiles = $0 })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Use profiles")
+                        Text(state.profileNames.count > 1
+                             ? "You have \(state.profileNames.count) profiles, so profiles stay on."
+                             : "Keep separate sets of apps and settings, for example a shared base plus extras for some Macs.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
+                .toggleStyle(.switch)
+                .disabled(state.profileNames.count > 1)
+            } header: {
+                Text("Profiles")
+            } footer: {
+                Text("When this is off, everything you save goes into one setup, and Ignition does not mention profiles.")
             }
-            HStack(spacing: 10) {
-                Button("Clear Local Data…") { confirmClear = true }.buttonStyle(.glass)
-                Button("Uninstall Ignition…", role: .destructive) { confirmUninstall = true }.buttonStyle(.glass)
+            Section {
+                PermissionsList()
+            } header: {
+                Text("Permissions")
+            } footer: {
+                Text("Granted in System Settings › Privacy & Security. Ignition works without the optional one.")
             }
-            Text("Local data: the GitHub connection and token, this Mac's device settings, the local copy of the repo, caches and Ignition's preferences. Ignition restarts like on the first launch.")
-                .font(.caption).foregroundStyle(.secondary)
+            Section {
+                LabeledContent {
+                    Button("Clear…") { confirmClear = true }
+                } label: {
+                    Text("Clear local data")
+                    Text("Removes everything Ignition keeps on this Mac and restarts it as on the first launch.")
+                }
+                LabeledContent {
+                    Button("Uninstall…", role: .destructive) { confirmUninstall = true }
+                } label: {
+                    Text("Uninstall Ignition")
+                    Text("Clears the local data and moves Ignition to the Trash.")
+                }
+            } header: {
+                Text("Start Over")
+            } footer: {
+                Text("Apps, settings and files that Apply set up stay as they are. Linked dotfiles are turned into ordinary files first, so they keep working.")
+            }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .formStyle(.grouped)
+        .navigationTitle("Settings")
         .confirmationDialog("Clear all local Ignition data?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear and Restart", role: .destructive) { AppReset.perform(uninstall: false) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(unsavedWarning + "The next launch starts with the GitHub connection step.")
+            Text(lossWarning)
         }
         .confirmationDialog("Uninstall Ignition?", isPresented: $confirmUninstall, titleVisibility: .visible) {
-            Button("Clear Data and Move Ignition to the Trash", role: .destructive) { AppReset.perform(uninstall: true) }
+            Button("Clear Data and Move to Trash", role: .destructive) { AppReset.perform(uninstall: true) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(unsavedWarning + "It also removes the login script Ignition installed. Dotfiles, settings and apps that Apply set up stay as they are.")
+            Text(lossWarning + " The login script Ignition installed is removed too.")
         }
     }
 
-    private var unsavedWarning: String {
-        let n = state.changedFiles.count
-        return n > 0 ? "\(n) change\(n == 1 ? "" : "s") that you have not saved to GitHub will be lost. " : ""
+    /// What is lost for good: unsaved GitHub changes, or (without GitHub) the setup itself unless it was backed up.
+    private var lossWarning: String {
+        if state.usesGitHub {
+            let n = state.changedFiles.count
+            return n > 0 ? "\(n) change\(n == 1 ? "" : "s") not yet saved to GitHub will be lost." : "Your setup stays on GitHub."
+        }
+        return state.lastBackup == nil
+            ? "Your setup is only on this Mac and has never been backed up. Save a backup first, or it is lost."
+            : "Your setup is deleted from this Mac. Your last backup (\(ago(state.lastBackup!))) is not touched."
     }
 }
 
@@ -80,6 +97,11 @@ enum AppReset {
         }
         Keychain.save("", account: "github-token")
         Privileged.forget()
+        // Linked dotfiles point into the data that is about to be deleted: replace each link with a real copy.
+        for entry in Dotfiles.scan(profiles: ConfigStore.profileNames(), copyFiles: []) where entry.state == .linked {
+            try? FileManager.default.removeItem(at: entry.destination)
+            try? FileManager.default.copyItem(at: entry.source, to: entry.destination)
+        }
 
         let bundleID = Bundle.main.bundleIdentifier ?? "me.marosi.ignition"
         let appPath = Bundle.main.bundlePath

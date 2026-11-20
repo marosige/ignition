@@ -127,10 +127,14 @@ struct CopyFromProfileMenu: View {
     let onCopy: (String) -> Void
 
     var body: some View {
+        if !state.simpleMode { menu }
+    }
+
+    private var menu: some View {
         Menu {
             ForEach(sources, id: \.name) { source in
                 Button { onCopy(source.name) } label: {
-                    Label("\(source.name.capitalized) · \(source.summary)", systemImage: state.icon(of: source.name) ?? "square.stack.3d.up")
+                    Label("\(state.title(of: source.name)) · \(source.summary)", systemImage: state.icon(of: source.name) ?? "square.stack.3d.up")
                 }
             }
         } label: { Label("Copy from…", systemImage: "doc.on.doc") }
@@ -247,7 +251,7 @@ struct DockEditorView: View {
             } header: {
                 Text("Dock, left to right").listTitle()
             } footer: {
-                Text("Drag to reorder. Layout is stored in the “\(state.device.editingProfile.capitalized)” profile; a profile without a Dock layout leaves the Dock of lower layers untouched.")
+                Text("Drag to reorder. Layout is stored in the “\(state.title(of: state.device.editingProfile))” profile; a profile without a Dock layout leaves the Dock of lower layers untouched.")
                     .listCaption()
             }
         }
@@ -458,7 +462,7 @@ struct LoginAppsView: View {
             isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
             presenting: pendingRemoval
         ) { name in
-            Button("Remove from \(profilesListing(name).map(\.capitalized).joined(separator: ", "))", role: .destructive) {
+            Button("Remove from \(profilesListing(name).map(state.title(of:)).joined(separator: ", "))", role: .destructive) {
                 removeFromAllProfiles(name)
             }
             Button("Cancel", role: .cancel) {}
@@ -637,32 +641,14 @@ struct LoginAppPills: View {
         HStack(spacing: 5) {
             ForEach(have, id: \.self) { profile in
                 Menu {
-                    Button("Remove from \(profile.capitalized)", role: .destructive) { change(profile, add: false) }
+                    Button("Remove from \(state.title(of: profile))", role: .destructive) { change(profile, add: false) }
                 } label: {
                     ProfileChip(name: profile, dimmed: !state.layers.contains(profile), showName: true)
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .help("Opens at login in \(profile.capitalized) – click to remove")
+                .help("Opens at login in \(state.title(of: profile)) – click to remove")
             }
-            Menu {
-                ForEach(missing, id: \.self) { profile in
-                    Button { change(profile, add: true) } label: {
-                        Label(state.layers.contains(profile) ? profile.capitalized : "\(profile.capitalized) (not on this Mac)",
-                              systemImage: state.icon(of: profile) ?? "square.stack.3d.up")
-                    }
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 9, weight: .bold))
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Color.secondary.opacity(0.15), in: .capsule)
-                    .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-                    .foregroundStyle(.secondary)
-            }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            .disabled(missing.isEmpty)
-            .opacity(missing.isEmpty ? 0.4 : 1)
-            .help(missing.isEmpty ? "Every profile already has it" : "Add to a profile")
+            AddPill(targets: missing) { change($0, add: true) }
         }
     }
 }

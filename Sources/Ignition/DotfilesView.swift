@@ -29,7 +29,7 @@ struct DotfilesView: View {
                         }
                         VStack(alignment: .leading, spacing: 1) {
                             Text("~/" + entry.relativePath).font(.body.monospaced())
-                            Text("\(entry.profile.capitalized) · \(label(entry))").font(.caption).foregroundStyle(.secondary)
+                            Text("\(state.title(of: entry.profile)) · \(label(entry))").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if entry.state != .linked && entry.state != .copied {
@@ -132,13 +132,13 @@ struct DotfilesView: View {
         state.refreshChanges()
         // Dotfiles live outside the profile data, so the Apply pill would not notice them on its own:
         // look at what this Mac still needs again.
-        Task { if state.applyConfigured { _ = await state.computeApplyPlan() } }
+        Task { if state.hasConfig { _ = await state.computeApplyPlan() } }
     }
 
     private func track(_ url: URL) {
         run {
             let rels = try Dotfiles.adopt(url, into: state.device.editingProfile, copy: !state.editingIsActive)
-            message = "Tracking \(rels.count) file\(rels.count == 1 ? "" : "s") in \(state.device.editingProfile.capitalized)."
+            message = "Tracking \(rels.count) file\(rels.count == 1 ? "" : "s") in \(state.title(of: state.device.editingProfile))."
         }
     }
 

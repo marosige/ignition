@@ -51,10 +51,23 @@ struct ProfilesCard: View {
     var comment: String?
 
     var body: some View {
-        DetailCard("Profiles") {
+        DetailCard(state.simpleMode ? "Your Setup" : "Profiles") {
             if ref.isIgnitionTool {
                 Text("Ignition installs this itself, so no profile is needed.")
                     .foregroundStyle(.secondary).padding(.vertical, 12)
+            } else if state.simpleMode {
+                let saved = !store.profiles(containing: ref, state: state).isEmpty
+                Toggle(isOn: Binding(get: { saved }, set: { on in
+                    if on { store.add(ref, comment: comment, to: state.mainProfile, state: state) }
+                    else { store.remove(ref, from: state.mainProfile, state: state) }
+                })) {
+                    Text("Keep in your setup")
+                }
+                .toggleStyle(.switch).padding(.vertical, 12)
+                Divider()
+                Text("Apply installs the software saved in your setup, for example on a Mac restored from your backup. Turning it off never uninstalls it from this Mac.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .padding(.vertical, 12)
             } else {
                 let have = store.profiles(containing: ref, state: state)
                 ForEach(Array(state.profileNames.enumerated()), id: \.element) { index, name in
@@ -81,7 +94,7 @@ struct ProfilesCard: View {
                 Text(state.layers.contains(name) ? "On this Mac" : "Not on this Mac")
                     .font(.callout).foregroundStyle(.secondary)
                 if let via {
-                    Text("Included through \(via.capitalized)").font(.caption).foregroundStyle(.tertiary)
+                    Text("Included through \(state.title(of: via))").font(.caption).foregroundStyle(.tertiary)
                 }
             }
             Spacer()
@@ -119,12 +132,21 @@ struct AddToProfileButton: View {
             let missing = state.profileNames.filter { name in
                 !have.contains(name) && !state.resolve([name]).contains(where: have.contains)
             }
+            if state.simpleMode {
+                if !missing.isEmpty {
+                    Button { store.add(ref, comment: comment, to: state.mainProfile, state: state) } label: {
+                        Label("Save to Setup", systemImage: "plus")
+                    }
+                    .buttonStyle(.glass).controlSize(.large)
+                    .help("Keep it in your setup without installing it")
+                }
+            } else {
             Menu {
                 ForEach(missing, id: \.self) { name in
                     Button {
                         store.add(ref, comment: comment, to: name, state: state)
                     } label: {
-                        Label(state.layers.contains(name) ? name.capitalized : "\(name.capitalized) (not on this Mac)",
+                        Label(state.layers.contains(name) ? state.title(of: name) : "\(state.title(of: name)) (not on this Mac)",
                               systemImage: state.icon(of: name) ?? "square.stack.3d.up")
                     }
                 }
@@ -134,6 +156,7 @@ struct AddToProfileButton: View {
             .menuStyle(.button).buttonStyle(.glass).controlSize(.large)
             .disabled(missing.isEmpty)
             .help(missing.isEmpty ? "Every profile already has it" : "Add to a profile without installing it")
+            }
         }
     }
 }
@@ -151,7 +174,7 @@ struct ProfileMoveMenu: View {
             Menu {
                 ForEach(others, id: \.self) { target in
                     Button { onMove(target) } label: {
-                        Label(target.capitalized, systemImage: state.icon(of: target) ?? "square.stack.3d.up")
+                        Label(state.title(of: target), systemImage: state.icon(of: target) ?? "square.stack.3d.up")
                     }
                 }
             } label: {

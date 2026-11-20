@@ -142,6 +142,19 @@ final class AppState: ObservableObject {
 
     // MARK: Profiles
 
+    /// Profiles switched on in Settings. Without it, and with only one profile, Ignition hides everything about
+    /// profiles: there is one setup, and things are simply "saved" in it.
+    @Published var multipleProfiles = UserDefaults.standard.bool(forKey: "multipleProfiles") {
+        didSet { UserDefaults.standard.set(multipleProfiles, forKey: "multipleProfiles") }
+    }
+    var simpleMode: Bool { !multipleProfiles && profileNames.count <= 1 }
+    /// The profile everything goes into in simple mode.
+    var mainProfile: String { profileNames.first ?? "base" }
+    /// How a profile is named in a sentence ("Remove from Work", or "Remove from your setup" in simple mode).
+    func title(of name: String) -> String { simpleMode ? "your setup" : name.capitalized }
+    /// A profile's name on a chip or button ("Work", or "Saved" in simple mode).
+    func label(of name: String) -> String { simpleMode ? "Saved" : name.capitalized }
+
     /// The picked profiles plus everything they build on, parents first.
     func resolve(_ names: [String]) -> [String] {
         var out: [String] = []

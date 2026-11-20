@@ -11,11 +11,14 @@ struct ProfileChip: View {
     var body: some View {
         let color = state.color(of: name)
         HStack(spacing: 4) {
-            if let icon = state.icon(of: name) {
+            if state.simpleMode {
+                Image(systemName: "checkmark")
+                Text("Saved")
+            } else if let icon = state.icon(of: name) {
                 Image(systemName: icon)
-                if showName { Text(name.capitalized) }
+                if showName { Text(state.title(of: name)) }
             } else {
-                Text(name.capitalized)
+                Text(state.title(of: name))
             }
         }
         .font(.caption2.weight(.semibold))
@@ -33,6 +36,11 @@ struct ProfileTargetPicker: View {
     var count: ((String) -> Int)?
 
     var body: some View {
+        // One setup: nothing to choose.
+        if !state.simpleMode { picker }
+    }
+
+    private var picker: some View {
         HStack(spacing: 10) {
             Text("Edit for").font(.callout).foregroundStyle(.secondary)
             // A segmented-control sized strip; each profile keeps its own icon and color.
@@ -46,7 +54,7 @@ struct ProfileTargetPicker: View {
                     } label: {
                         HStack(spacing: 6) {
                             if let icon = state.icon(of: name) { Image(systemName: icon) }
-                            Text(name.capitalized)
+                            Text(state.title(of: name))
                             if let count {
                                 let n = count(name)
                                 Text("\(n)")
@@ -72,5 +80,52 @@ struct ProfileTargetPicker: View {
                 Text("not on this Mac").font(.caption).foregroundStyle(.orange)
             }
         }
+    }
+}
+
+/// The dashed "+" pill that adds something to a profile: a menu of profiles, or a plain button in simple mode
+/// (where it disappears once the item is saved).
+struct AddPill: View {
+    @EnvironmentObject var state: AppState
+    /// Profiles it can still be added to.
+    let targets: [String]
+    /// "+ Add" instead of a bare "+".
+    var labelled = false
+    var help = "Add to a profile"
+    let add: (String) -> Void
+
+    var body: some View {
+        if state.simpleMode {
+            if !targets.isEmpty {
+                Button { add(state.mainProfile) } label: { pill }
+                    .buttonStyle(.plain).fixedSize()
+                    .help("Save it, so Apply sets it up on a Mac restored from your backup")
+            }
+        } else {
+            Menu {
+                ForEach(targets, id: \.self) { name in
+                    Button { add(name) } label: {
+                        Label(state.layers.contains(name) ? state.label(of: name) : "\(state.label(of: name)) (not on this Mac)",
+                              systemImage: state.icon(of: name) ?? "square.stack.3d.up")
+                    }
+                }
+            } label: { pill }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .disabled(targets.isEmpty)
+            .opacity(targets.isEmpty ? 0.4 : 1)
+            .help(targets.isEmpty ? "Every profile already has it" : help)
+        }
+    }
+
+    private var pill: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+            if labelled || state.simpleMode { Text(state.simpleMode ? "Save" : "Add").font(.caption2.weight(.semibold)) }
+        }
+        .padding(.horizontal, labelled || state.simpleMode ? 9 : 8).padding(.vertical, 3)
+        .background(Color.secondary.opacity(0.15), in: .capsule)
+        .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+        .foregroundStyle(.secondary)
+        .contentShape(.capsule)
     }
 }

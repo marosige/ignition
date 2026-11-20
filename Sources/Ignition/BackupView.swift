@@ -65,6 +65,21 @@ extension AppState {
         return (url, count)
     }
 
+    /// Asks for a backup file and, when this Mac already has a setup, confirms before replacing it.
+    func restoreBackupInteractively() {
+        guard let file = chooseBackupFile() else { return }
+        if hasConfig {
+            let alert = NSAlert()
+            alert.messageText = "Replace your setup with this backup?"
+            alert.informativeText = "The setup on this Mac is replaced with the one in “\(file.url.lastPathComponent)”. Nothing on the Mac changes until you apply it."
+            alert.addButton(withTitle: "Replace")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        restoreBackup(from: file.url)
+        navigate(to: .apply)
+    }
+
     /// Replaces this Mac's profiles with the ones in the backup.
     func restoreBackup(from url: URL) {
         do {

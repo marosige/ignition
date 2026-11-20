@@ -23,11 +23,38 @@ struct IgnitionApp: App {
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1080, height: 720)
         .commands {
-            CommandGroup(replacing: .newItem) {}
-            // Ignition > Settings… (Cmd+,) opens the settings page in the main window.
+            // Ignition › Check for Updates…, Settings… (⌘,): the settings page in the main window.
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    state.navigate(to: .settings)
+                    Task { await AppUpdater.shared.check() }
+                }
+            }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { state.navigate(to: .settings) }
                     .keyboardShortcut(",", modifiers: .command)
+            }
+            // File: keep the setup safe, bring it back, put it on this Mac.
+            CommandGroup(replacing: .newItem) {
+                if state.usesGitHub {
+                    Button("Save to GitHub") { Task { await state.syncPrimary() } }
+                        .keyboardShortcut("s", modifiers: .command)
+                        .disabled(state.busy)
+                } else {
+                    Button("Back Up…") { state.saveBackupToZip(ask: true) }
+                        .keyboardShortcut("s", modifiers: .command)
+                        .disabled(!state.hasConfig)
+                }
+                Button("Restore from Backup…") { state.restoreBackupInteractively() }
+                    .keyboardShortcut("o", modifiers: .command)
+                Divider()
+                Button("Apply to This Mac…") { state.navigate(to: .apply) }
+                    .disabled(!state.hasConfig)
+            }
+            CommandGroup(replacing: .help) {
+                Button("Ignition Website") {
+                    if let url = URL(string: "https://ignition.marosi.me") { NSWorkspace.shared.open(url) }
+                }
             }
         }
     }
@@ -67,8 +94,10 @@ struct ContentView: View {
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Button { state.goBack() } label: { Label("Back", systemImage: "chevron.left") }
+                    .keyboardShortcut("[", modifiers: .command)
                     .disabled(!state.canGoBack)
                 Button { state.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
+                    .keyboardShortcut("]", modifiers: .command)
                     .disabled(!state.canGoForward)
             }
         }
@@ -78,7 +107,7 @@ struct ContentView: View {
             // Everything installed (App Store and other apps too), so the sidebar counts are right from the start.
             async let software: Void = store.refreshEverything()
             await state.reloadLive()
-            if state.applyConfigured { _ = await state.computeApplyPlan() }
+            if state.hasConfig { _ = await state.computeApplyPlan() }
             await state.checkSync()
             await software
         }
@@ -87,7 +116,7 @@ struct ContentView: View {
                 await state.checkSync()
                 await store.refreshInstalled()   // picks up what you installed from the terminal
                 // Files may have changed outside the app (a dotfile link removed, an app deleted).
-                if state.applyConfigured { _ = await state.computeApplyPlan() }
+                if state.hasConfig { _ = await state.computeApplyPlan() }
             }
             state.refreshLive()
         }
@@ -210,7 +239,9 @@ struct SidebarView: View {
             }
             Section {
                 Label("Overview", systemImage: "flame").tag(Destination.overview)
-                Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
+                if !state.simpleMode {
+                    Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
+                }
                 Label("Save & Sync", systemImage: state.usesGitHub ? "arrow.triangle.2.circlepath.icloud" : "archivebox")
                     .badge(state.usesGitHub ? state.changeCount : (state.lastBackup == nil ? 1 : 0))
                     .tag(Destination.sync)
@@ -253,7 +284,7 @@ struct DeviceCard: View {
     private let hardware = HardwareInfo.current
 
     var body: some View {
-        Button { state.navigate(to: .profiles) } label: {
+        Button { state.navigate(to: state.simpleMode ? .overview : .profiles) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: hardware.symbol(forName: state.device.deviceName))
@@ -279,10 +310,12 @@ struct DeviceCard: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                ChipFlowLayout(spacing: 4) {
-                    ForEach(state.layers, id: \.self) { name in
-                        ProfileChip(name: name, showName: true)
-                            .help("\(name.capitalized) is configured on this Mac")
+                if !state.simpleMode {
+                    ChipFlowLayout(spacing: 4) {
+                        ForEach(state.layers, id: \.self) { name in
+                            ProfileChip(name: name, showName: true)
+                                .help("\(state.title(of: name)) is configured on this Mac")
+                        }
                     }
                 }
             }

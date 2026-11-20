@@ -123,9 +123,6 @@ struct UpdateRow: View {
                     .disabled(!updater.canUpdate)
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
         .task { if updater.status == .idle { await updater.check() } }
     }
 

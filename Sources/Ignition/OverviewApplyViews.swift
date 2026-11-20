@@ -86,8 +86,10 @@ struct OverviewView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text(state.device.deviceName).font(.subheadline).foregroundStyle(.secondary)
-                ChipFlowLayout(spacing: 4) {
-                    ForEach(state.layers, id: \.self) { name in ProfileChip(name: name, showName: true) }
+                if !state.simpleMode {
+                    ChipFlowLayout(spacing: 4) {
+                        ForEach(state.layers, id: \.self) { name in ProfileChip(name: name, showName: true) }
+                    }
                 }
             }
             statusRow(symbol: needsApply ? "play.circle.fill" : "checkmark.circle.fill",
@@ -200,14 +202,10 @@ struct ApplyView: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                if !state.applyConfigured {
-                    optionsSection(first: true)
-                } else {
-                    headerSection
-                    planSections
-                    manualAppsSection
-                    reminderSection
-                }
+                headerSection
+                planSections
+                manualAppsSection
+                reminderSection
             }
             .formStyle(.grouped)
             .frame(maxHeight: .infinity)
@@ -216,7 +214,7 @@ struct ApplyView: View {
         }
         .navigationTitle("Apply to this Mac")
         .toolbar { PageToolbar {
-            if state.applyConfigured {
+            do {
                 ToolbarItem(placement: .primaryAction) {
                     Button { showOptions = true } label: { Label("Apply handles", systemImage: "gearshape") }
                         .help("Choose which parts Apply handles on this Mac")
@@ -235,7 +233,7 @@ struct ApplyView: View {
                 }
             }
         } }
-        .onAppear { if state.applyConfigured { draft = state.enabledSteps } }
+        .onAppear { draft = state.enabledSteps }
         .task(id: "\(state.applyConfigured)|\(state.planFingerprint)|\(state.enabledSteps.count)") { await refreshPlan() }
     }
 
@@ -468,7 +466,6 @@ struct ApplyView: View {
     }
 
     private func refreshPlan() async {
-        guard state.applyConfigured else { return }
         await state.reloadLive()
         plan = await state.computeApplyPlan()
     }
@@ -544,9 +541,6 @@ struct AdminPasswordRow: View {
             }
             .labelsHidden().fixedSize()
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
     }
 
     private var caption: String {

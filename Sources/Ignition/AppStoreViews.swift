@@ -162,7 +162,7 @@ struct AppStoreDetailView: View {
         }
         .confirmationDialog("Get \(entry.name)", isPresented: $confirmGet) {
             ForEach(state.layers, id: \.self) { name in
-                Button("Install and add to \(name.capitalized)") { install(addTo: name) }
+                Button("Install and add to \(state.title(of: name))") { install(addTo: name) }
             }
             Button("Install on this Mac only") { install(addTo: nil) }
         } message: {

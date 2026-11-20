@@ -53,29 +53,14 @@ private func fullDiskStatus() -> AppPermission.Status {
 }
 
 /// Overview card: the permissions Ignition works best with, with a button to open each one.
-struct PermissionsCard: View {
+/// The permissions Ignition uses, each with its state and a button to the right System Settings pane.
+struct PermissionsList: View {
     @State private var statuses: [String: AppPermission.Status] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: "hand.raised").font(.title3).foregroundStyle(.secondary).frame(width: 26)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Permissions").font(.headline)
-                    Text("Ignition needs these in System Settings for everything to work.").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding(14)
-            ForEach(AppPermission.all) { permission in
-                Divider().padding(.leading, 52)
-                row(permission)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
-        .onAppear(perform: refresh)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+        ForEach(AppPermission.all) { permission in row(permission) }
+            .onAppear(perform: refresh)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }
 
     private func row(_ permission: AppPermission) -> some View {
@@ -97,9 +82,8 @@ struct PermissionsCard: View {
                 Text(permission.reason).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Open Settings") { permission.open() }.buttonStyle(.glass).controlSize(.small)
+            Button("Open Settings") { permission.open() }.controlSize(.small)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
     private func tag(_ text: String, _ color: Color) -> some View {

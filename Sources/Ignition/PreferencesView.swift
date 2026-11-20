@@ -19,6 +19,10 @@ struct PreferencesView: View {
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All", planned = "In a profile", open = "Not in a profile"
         var id: String { rawValue }
+        func title(simple: Bool) -> String {
+            guard simple else { return rawValue }
+            switch self { case .all: return "All"; case .planned: return "Saved"; case .open: return "Not saved" }
+        }
     }
 
     private var defs: [PreferenceDef] { PreferenceCatalog.defs(in: category) }
@@ -61,7 +65,9 @@ struct PreferencesView: View {
     private var form: some View {
         Form {
             Section {
-                Text("The controls change this Mac right away, like System Settings. “Add” saves the value to a profile; click a profile pill to edit the saved value.")
+                Text(state.simpleMode
+                     ? "The controls change this Mac right away, like System Settings. “Save” keeps a value in your setup; click “Saved” to change or remove it."
+                     : "The controls change this Mac right away, like System Settings. “Add” saves the value to a profile; click a profile pill to edit the saved value.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(PreferenceCatalog.sections(in: category)) { section in
@@ -89,10 +95,25 @@ struct PreferencesView: View {
             Picker("Plan", selection: Binding(
                 get: { profileFilter != nil ? .planned : filter },
                 set: { filter = $0; profileFilter = nil })) {
-                ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(Filter.allCases) { Text($0.title(simple: state.simpleMode)).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
 
+            if !state.simpleMode { profileMenu }
+
+            if filter != .all || profileFilter != nil {
+                Button("Clear") { filter = .all; profileFilter = nil }.buttonStyle(.link)
+            }
+            Spacer()
+            Text("\(shownCount) of \(defs.count) · \(plannedCount) \(state.simpleMode ? "saved" : "in a profile")")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 10)
+        .background(.bar)
+    }
+
+    private var profileMenu: some View {
             Menu {
                 Button { profileFilter = nil } label: {
                     if profileFilter == nil { Label("Any profile", systemImage: "checkmark") } else { Text("Any profile") }
@@ -100,25 +121,14 @@ struct PreferencesView: View {
                 Divider()
                 ForEach(state.profileNames, id: \.self) { name in
                     Button { profileFilter = name; filter = .planned } label: {
-                        if profileFilter == name { Label(name.capitalized, systemImage: "checkmark") } else { Text(name.capitalized) }
+                        if profileFilter == name { Label(state.title(of: name), systemImage: "checkmark") } else { Text(state.title(of: name)) }
                     }
                 }
             } label: {
-                Label(profileFilter?.capitalized ?? "Profile", systemImage: "square.stack.3d.up")
+                Label(profileFilter.map(state.title(of:)) ?? "Profile", systemImage: "square.stack.3d.up")
                     .foregroundStyle(profileFilter != nil ? Color.accentColor : Color.primary)
             }
             .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
-
-            if filter != .all || profileFilter != nil {
-                Button("Clear") { filter = .all; profileFilter = nil }.buttonStyle(.link)
-            }
-            Spacer()
-            Text("\(shownCount) of \(defs.count) · \(plannedCount) in a profile")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
-        .background(.bar)
     }
 }
 
@@ -251,36 +261,32 @@ struct SaveToProfileMenu: View {
     var asWarning = false
 
     var body: some View {
+        if state.simpleMode {
+            // One setup: "Not saved" and "Save" save it right away; once saved, its pill edits it.
+            if labelled || asWarning {
+                Button { state.set(def, to: value, in: state.mainProfile) } label: { label }
+                    .buttonStyle(.plain).fixedSize()
+                    .help("Save \(state.formatted(def, value)) (this Mac now), so Apply sets it on a restored Mac")
+            }
+        } else {
+            menu
+        }
+    }
+
+    private var menu: some View {
         let have = state.origins(for: def).map(\.profile)
-        Menu {
+        return Menu {
             Section(labelled ? "Add to profile" : "Save this Mac's value to") {
                 ForEach(state.profileNames, id: \.self) { name in
                     Button {
                         state.set(def, to: value, in: name)
                     } label: {
                         let suffix = have.contains(name) ? " – update" : (state.layers.contains(name) ? "" : " (not on this Mac)")
-                        Label(name.capitalized + suffix, systemImage: state.icon(of: name) ?? "square.stack.3d.up")
+                        Label(state.title(of: name) + suffix, systemImage: state.icon(of: name) ?? "square.stack.3d.up")
                     }
                 }
             }
-        } label: {
-            if asWarning {
-                Text("Not in a profile")
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Color.orange.opacity(0.18), in: .capsule)
-                    .foregroundStyle(.orange)
-            } else {
-                HStack(spacing: 3) {
-                    Image(systemName: "plus").font(.system(size: 9, weight: .bold))
-                    if labelled { Text("Add").font(.caption2.weight(.semibold)) }
-                }
-                .padding(.horizontal, labelled ? 9 : 8).padding(.vertical, 3)
-                .background(Color.secondary.opacity(0.15), in: .capsule)
-                .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-                .foregroundStyle(.secondary)
-            }
-        }
+        } label: { label }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
@@ -288,6 +294,26 @@ struct SaveToProfileMenu: View {
         .help(asWarning ? "This Mac has a value that differs from the default, but no profile has it. Click to add it to a profile."
               : labelled ? "Add \(state.formatted(def, value)) (this Mac now) to a profile"
                        : "Save \(state.formatted(def, value)) (this Mac now) into a profile, or update it")
+    }
+
+    @ViewBuilder
+    private var label: some View {
+            if asWarning {
+                Text(state.simpleMode ? "Not saved" : "Not in a profile")
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(Color.orange.opacity(0.18), in: .capsule)
+                    .foregroundStyle(.orange)
+            } else {
+                HStack(spacing: 3) {
+                    Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+                    if labelled { Text(state.simpleMode ? "Save" : "Add").font(.caption2.weight(.semibold)) }
+                }
+                .padding(.horizontal, labelled ? 9 : 8).padding(.vertical, 3)
+                .background(Color.secondary.opacity(0.15), in: .capsule)
+                .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                .foregroundStyle(.secondary)
+            }
     }
 }
 
@@ -333,10 +359,10 @@ struct OriginPill: View {
         let color = state.color(of: origin.profile)
         Button { editing = true } label: {
             HStack(spacing: 4) {
-                if let icon = state.icon(of: origin.profile) {
+                if !state.simpleMode, let icon = state.icon(of: origin.profile) {
                     Image(systemName: icon)
                 } else {
-                    Text(state.profileNames.count > 1 ? origin.profile.capitalized : "Saved")
+                    Text(state.label(of: origin.profile))
                 }
                 Text(state.formatted(def, origin.value))
                     .lineLimit(1).truncationMode(.tail)
@@ -354,9 +380,9 @@ struct OriginPill: View {
     }
 
     private func helpText(winner: Bool) -> String {
-        var text = "\(origin.profile.capitalized): \(state.formatted(def, origin.value)) – click to change or remove"
+        var text = "\(state.title(of: origin.profile)): \(state.formatted(def, origin.value)) – click to change or remove"
         if !origin.active { text += " (not on this Mac)" }
-        else if !winner, let top = state.controlOrigin(for: def) { text += " (overridden by \(top.profile.capitalized))" }
+        else if !winner, let top = state.controlOrigin(for: def) { text += " (overridden by \(state.title(of: top.profile)))" }
         return text
     }
 
@@ -368,7 +394,7 @@ struct OriginPill: View {
                 Text(def.title).font(.headline)
             }
             HStack {
-                Text("Value in \(origin.profile.capitalized)").foregroundStyle(.secondary)
+                Text("Value in \(state.title(of: origin.profile))").foregroundStyle(.secondary)
                 Spacer()
                 PrefValueControl(def: def, value: current) { state.set(def, to: $0, in: origin.profile) }
             }
@@ -387,7 +413,7 @@ struct OriginPill: View {
             .buttonStyle(.glass)
             Divider()
             HStack {
-                Button("Remove from \(origin.profile.capitalized)", role: .destructive) {
+                Button("Remove from \(state.title(of: origin.profile))", role: .destructive) {
                     state.remove(def, from: origin.profile)
                     editing = false
                 }
@@ -437,7 +463,7 @@ struct DefaultPill: View {
                 if !origins.isEmpty {
                     GridRow {
                         Text("Profiles").foregroundStyle(.secondary)
-                        Text(origins.map { "\($0.profile.capitalized): \(state.formatted(def, $0.value))" }.joined(separator: ", ")).bold()
+                        Text(origins.map { "\(state.title(of: $0.profile)): \(state.formatted(def, $0.value))" }.joined(separator: ", ")).bold()
                     }
                 }
             }
@@ -536,7 +562,7 @@ struct MenuBarAppsSection: View {
                     Button { set(entry.name, nil) } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.borderless)
                         .disabled(entry.origin != target)
-                        .help(entry.origin == target ? "Remove from the list" : "Set by the \(entry.origin.capitalized) profile")
+                        .help(entry.origin == target ? "Remove from the list" : "Set by the \(state.title(of: entry.origin)) profile")
                 }
             }
 
@@ -552,7 +578,7 @@ struct MenuBarAppsSection: View {
         } header: {
             Text(MenuBarSettings.title)
         } footer: {
-            Text("Saved in \(target.capitalized) and synced with GitHub. Apps you do not list are left as they are.")
+            Text("Saved in \(state.title(of: target)) and synced with GitHub. Apps you do not list are left as they are.")
         }
     }
 }

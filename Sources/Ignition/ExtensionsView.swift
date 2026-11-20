@@ -94,15 +94,21 @@ struct ExtensionsView: View {
                 if let target = state.layers.last ?? state.profileNames.first { add(tool, clean, to: target) }
             })
             .frame(height: 20)
-            Menu("Add to…") {
-                ForEach(state.profileNames, id: \.self) { name in
-                    Button { add(tool, clean, to: name) } label: {
-                        Label(name.capitalized, systemImage: state.icon(of: name) ?? "square.stack.3d.up")
+            if state.simpleMode {
+                Button("Save") { add(tool, clean, to: state.mainProfile) }
+                    .buttonStyle(.glass).fixedSize()
+                    .disabled(clean.isEmpty)
+            } else {
+                Menu("Add to…") {
+                    ForEach(state.profileNames, id: \.self) { name in
+                        Button { add(tool, clean, to: name) } label: {
+                            Label(state.label(of: name), systemImage: state.icon(of: name) ?? "square.stack.3d.up")
+                        }
                     }
                 }
+                .menuStyle(.button).buttonStyle(.glass).fixedSize()
+                .disabled(clean.isEmpty)
             }
-            .menuStyle(.button).buttonStyle(.glass).fixedSize()
-            .disabled(clean.isEmpty)
         }
     }
 
