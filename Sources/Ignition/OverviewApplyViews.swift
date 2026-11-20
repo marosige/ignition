@@ -176,7 +176,14 @@ struct OverviewView: View {
         if apps > 0 {
             out.append(Todo(id: "apps", signature: "\(apps)", symbol: "square.grid.2x2", color: .orange,
                             title: "\(apps) app\(apps == 1 ? " is" : "s are") not saved",
-                            detail: "Installed on this Mac. Saved apps are installed again when you restore.") {
+                            detail: "Installed on this Mac. Saved apps are installed again when you restore.",
+                            saveAll: { target in
+                                let refs = store.installed.map(\.ref).filter { !$0.isIgnitionTool }
+                                    + store.masEntries.map { PackageRef.mas($0.id, $0.name) }
+                                    + store.otherApps.map { PackageRef.manual($0.name) }
+                                let unsaved = refs.filter { !store.isSaved($0, state: state) }
+                                Task { await store.saveAll(unsaved, to: target, state: state) }
+                            }) {
                 installedMemory.scope = nil
                 installedMemory.needsProfileOnly = true
                 installedMemory.updatesOnly = false
