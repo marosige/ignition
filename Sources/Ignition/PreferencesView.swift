@@ -64,17 +64,13 @@ struct PreferencesView: View {
 
     private var form: some View {
         Form {
-            Section {
-                Text(state.simpleMode
-                     ? "The controls change this Mac right away, like System Settings. “Save” keeps a value in your setup; click “Saved” to change or remove it."
-                     : "The controls change this Mac right away, like System Settings. “Add” saves the value to a profile; click a profile pill to edit the saved value.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             ForEach(PreferenceCatalog.sections(in: category)) { section in
                 let rows = section.defs.filter(visible)
                 if !rows.isEmpty {
-                    Section(section.name) {
+                    Section {
                         ForEach(rows) { def in PreferenceRow(def: def).id(def.id) }
+                    } header: {
+                        PreferenceColumnsHeader(title: section.name)
                     }
                 }
             }
@@ -162,41 +158,69 @@ struct PreferenceRow: View {
     @EnvironmentObject var state: AppState
     let def: PreferenceDef
 
+    /// Column widths, shared with the section header so the titles sit above their column.
+    static let macColumn: CGFloat = 190
+    static let savedColumn: CGFloat = 200
+
     var body: some View {
         let origins = state.origins(for: def)
-        let owner = state.controlOrigin(for: def)
         let live = state.liveValue(def)
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
+        let changed = state.isChangedHere(def)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(def.title).layoutPriority(1)
+                    Text(def.title)
                     if def.scope == .system {
                         Image(systemName: "lock").font(.caption).foregroundStyle(.secondary)
                             .help("Needs administrator rights")
                     }
-                    if def.osDefault != nil, live != def.osDefault || owner != nil {
-                        DefaultPill(def: def, origins: origins)
-                    }
-                    OriginPills(def: def, origins: origins)
-                    if owner == nil, def.osDefault != nil, live != def.osDefault {
-                        SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: true, asWarning: true)
-                    }
-                    SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: owner == nil)
                 }
                 if let detail = def.detail {
                     Text(detail).font(.caption).foregroundStyle(.secondary)
                 }
+                // The macOS default, small: worth seeing once the setting is saved or changed here.
+                if def.osDefault != nil, changed || !origins.isEmpty {
+                    DefaultPill(def: def, origins: origins)
+                }
             }
-            Spacer(minLength: 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // This Mac: changes the Mac right away, like System Settings.
             PrefValueControl(def: def, value: live) { state.applyLive(def, $0) }
+                .frame(width: Self.macColumn, alignment: .leading)
+            // Saved: the value(s) in the setup, or the button that saves this Mac's value.
+            ChipFlowLayout(spacing: 4) {
+                if origins.isEmpty {
+                    SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: true)
+                        .opacity(changed ? 1 : 0.45)
+                } else {
+                    OriginPills(def: def, origins: origins)
+                    if !state.simpleMode {
+                        SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: false)
+                    }
+                }
+            }
+            .frame(width: Self.savedColumn, alignment: .leading)
         }
         .padding(.vertical, 3)
-        .padding(.horizontal, 6)
         .background(
             RoundedRectangle(cornerRadius: 9)
                 .fill(Color.accentColor.opacity(state.focusPref == def.id ? 0.22 : 0))
+                .padding(-4)
         )
         .animation(.easeInOut(duration: 0.4), value: state.focusPref)
+    }
+}
+
+/// The titles above a settings section's columns: the section, "This Mac" and "Saved".
+struct PreferenceColumnsHeader: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).frame(maxWidth: .infinity, alignment: .leading)
+            Text("This Mac").frame(width: PreferenceRow.macColumn, alignment: .leading)
+            Text("Saved").frame(width: PreferenceRow.savedColumn, alignment: .leading)
+        }
     }
 }
 
@@ -219,7 +243,6 @@ struct PrefValueControl: View {
             HStack(spacing: 6) {
                 Text(state.formatted(def, value))
                     .monospacedDigit()
-                    .frame(minWidth: 70, alignment: .trailing)
                 Stepper("", value: Binding(
                     get: { value?.doubleValue ?? range.lowerBound },
                     set: { v in
@@ -383,7 +406,9 @@ struct OriginPill: View {
         let color = state.color(of: origin.profile)
         Button { editing = true } label: {
             HStack(spacing: 4) {
-                if !state.simpleMode, let icon = state.icon(of: origin.profile) {
+                if state.simpleMode {
+                    // The column already says "Saved": the value is enough.
+                } else if let icon = state.icon(of: origin.profile) {
                     Image(systemName: icon)
                 } else {
                     Text(state.label(of: origin.profile))
@@ -395,12 +420,18 @@ struct OriginPill: View {
             }
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(color.opacity(winner ? 0.22 : 0.10), in: .capsule)
-            .foregroundStyle(color.opacity(origin.active ? (winner ? 1 : 0.6) : 0.45))
+            .background(pillColor(color).opacity(winner ? 0.22 : 0.10), in: .capsule)
+            .foregroundStyle(pillColor(color).opacity(origin.active ? (winner ? 1 : 0.6) : 0.45))
         }
         .buttonStyle(.plain)
         .help(helpText(winner: winner))
         .popover(isPresented: $editing, arrowEdge: .bottom) { editor }
+    }
+
+    /// Orange when this Mac does not have the value that wins here (it changes on the next Apply).
+    private func pillColor(_ color: Color) -> Color {
+        let winner = origin.id == state.controlOrigin(for: def)?.id
+        return winner && state.liveValue(def) != origin.value ? .orange : color
     }
 
     private func helpText(winner: Bool) -> String {
@@ -469,15 +500,11 @@ struct DefaultPill: View {
             Button { asking = true } label: {
                 HStack(spacing: 3) {
                     Image(systemName: "apple.logo")
-                    Text(state.defaultText(def))
-                        .lineLimit(1).truncationMode(.tail)
-                        .frame(maxWidth: 150, alignment: .leading)
-                        .fixedSize(horizontal: true, vertical: false)
+                    Text("Default: " + state.defaultText(def)).lineLimit(1)
                 }
-                .font(.caption2.weight(.medium))
-                .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(Color.secondary.opacity(0.15), in: .capsule)
-                .foregroundStyle(.secondary)
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .help("macOS default: \(state.defaultText(def)) – click to reset this Mac or the profiles")
