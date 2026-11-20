@@ -641,6 +641,10 @@ extension AppState {
 
     /// This Mac has a value other than the macOS default.
     func isChangedHere(_ def: PreferenceDef) -> Bool {
+        // A custom keyboard layout has no macOS default to compare with: any layout other than U.S. is a change.
+        if def.custom == .inputSource {
+            return (live[def.id]?.stringValue ?? "").isEmpty == false
+        }
         guard let value = live[def.id], let standard = def.osDefault else { return false }
         return value != standard
     }
