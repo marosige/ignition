@@ -7,7 +7,8 @@ import IgnitionCore
 
 extension AppState {
     /// Sync through a GitHub repository (the default), or work locally and keep ZIP backups.
-    var usesGitHub: Bool { device.syncMode != "local" }
+    /// Sync through GitHub when chosen, or when an older setup already has a repository; else backup files.
+    var usesGitHub: Bool { device.syncMode == "github" || (device.syncMode == nil && !device.repository.isEmpty) }
 
     func setSyncMode(_ mode: String) {
         device.syncMode = mode
@@ -16,7 +17,7 @@ extension AppState {
 
     /// The folder the last backup went to (nil: none yet).
     var lastBackupFolder: URL? {
-        UserDefaults.standard.string(forKey: "lastBackupFolder").map { URL(fileURLWithPath: $0, isDirectory: true) }
+        AppPaths.defaults.string(forKey: "lastBackupFolder").map { URL(fileURLWithPath: $0, isDirectory: true) }
             .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
     }
 
@@ -40,8 +41,8 @@ extension AppState {
         do {
             let count = try BackupService.export(to: url)
             let now = Date()
-            UserDefaults.standard.set(now, forKey: "lastBackupDate")
-            UserDefaults.standard.set(url.deletingLastPathComponent().path, forKey: "lastBackupFolder")
+            AppPaths.defaults.set(now, forKey: "lastBackupDate")
+            AppPaths.defaults.set(url.deletingLastPathComponent().path, forKey: "lastBackupFolder")
             lastBackup = now
             backupMessage = "Saved to “\(url.lastPathComponent)”" + (simpleMode ? "." : " (\(count) profile\(count == 1 ? "" : "s")).")
             if ask { NSWorkspace.shared.activateFileViewerSelecting([url]) }

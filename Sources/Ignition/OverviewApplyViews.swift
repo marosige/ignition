@@ -47,26 +47,50 @@ struct OverviewView: View {
             Text("Ignition keeps your Mac's setup: your apps, settings, Dock, login items and configuration files. Save it to a backup, and set up another Mac the same way in one step.")
                 .font(.title3).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 12) {
-                NavCard(symbol: "externaldrive.badge.plus", color: .accentColor, title: "Back Up This Mac",
-                           detail: "Collect what makes this Mac yours and save it to a backup file.", large: true) {
+            welcomeGroup("Save This Mac's Setup") {
+                WelcomeTile(symbol: "externaldrive.badge.plus", color: .accentColor, title: "Back Up to a File",
+                            detail: "Collect what makes this Mac yours and save it to a single file.") {
+                    state.setSyncMode("local")
                     state.beginCapture()
                 }
-                NavCard(symbol: "arrow.down.doc", color: .green, title: "Set Up From a Backup",
-                           detail: "Load a backup file and set this Mac up the same way.", large: true) {
+                WelcomeTile(symbol: "icloud.and.arrow.up", color: .purple, title: "Back Up to GitHub",
+                            detail: "Keep your setup in a private GitHub repository and sync it between Macs.") {
+                    connectGitHub(then: .capture)
+                }
+            }
+            welcomeGroup("Set Up This Mac") {
+                WelcomeTile(symbol: "arrow.down.doc", color: .green, title: "From a Backup File",
+                            detail: "Load a backup file and set this Mac up the same way.") {
+                    state.setSyncMode("local")
                     state.restoreBackupInteractively()
                 }
-            }
-            HStack(spacing: 18) {
-                Button("Start with an empty setup") { state.createProfile("base"); state.reloadProfiles() }
-                Button("Sync with GitHub instead") {
-                    state.setSyncMode("github")
-                    state.navigate(to: .sync)
-                    state.showConnection = true
+                WelcomeTile(symbol: "icloud.and.arrow.down", color: .purple, title: "From GitHub",
+                            detail: "Connect the repository that holds your setup.") {
+                    connectGitHub(then: .apply)
+                }
+                WelcomeTile(symbol: "square.dashed", color: .secondary, title: "Start Empty",
+                            detail: "Add apps, settings and files yourself, one by one.") {
+                    state.setSyncMode("local")
+                    state.createProfile("base")
+                    state.reloadProfiles()
                 }
             }
-            .buttonStyle(.link)
         }
+    }
+
+    private func welcomeGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline).foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 12) { content() }
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func connectGitHub(then next: Destination) {
+        state.setSyncMode("github")
+        state.afterConnect = next
+        state.navigate(to: .sync)
+        state.showConnection = true
     }
 
     /// What needs attention on this Mac, most important first. Each row opens the place to deal with it.
@@ -127,6 +151,37 @@ struct OverviewView: View {
 
     private func statusRow(symbol: String, color: Color, title: String, detail: String, goTo: Destination) -> some View {
         NavCard(symbol: symbol, color: color, title: title, detail: detail) { state.navigate(to: goTo) }
+    }
+}
+
+/// A large choice on the welcome screen: a big icon, a title and a short explanation.
+struct WelcomeTile: View {
+    let symbol: String
+    var color: Color = .accentColor
+    let title: String
+    let detail: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 30, weight: .regular))
+                    .foregroundStyle(color)
+                    .frame(width: 56, height: 56)
+                    .glassEffect(.regular.tint(color.opacity(0.18)), in: .rect(cornerRadius: 16))
+                Text(title).font(.headline)
+                Text(detail).font(.callout).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            .contentShape(.rect(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
     }
 }
 

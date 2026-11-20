@@ -16,11 +16,8 @@ struct CaptureCandidates {
 }
 
 extension AppState {
-    /// Opens "Back Up This Mac", creating the setup first when there is none yet.
-    func beginCapture() {
-        if !hasConfig { createProfile("base"); reloadProfiles() }
-        showCapture = true
-    }
+    /// Opens "Back Up This Mac". Nothing is created until something is saved, so Cancel leaves no trace.
+    func beginCapture() { navigate(to: .capture) }
 
     /// Works out what "Back Up This Mac" can add. Software comes from the store (refreshed by the caller).
     func captureCandidates(store: BrewStore) -> CaptureCandidates {
@@ -47,6 +44,7 @@ extension AppState {
 
     /// Saves the chosen parts into `profile` in one write. Dotfiles are copied (the files in the home folder stay as they are).
     func capture(_ c: CaptureCandidates, parts: Set<CapturePart>, loginItems: [String], into name: String) {
+        if profiles[name] == nil { createProfile(name); reloadProfiles() }
         guard var p = profiles[name] else { return }
         if parts.contains(.software) { for item in c.software where !item.ref.contains(in: p.packages) { item.ref.add(to: &p.packages, comment: item.comment) } }
         if parts.contains(.settings) { for def in c.settings { if let v = live[def.id] { p.preferences[def.id] = v } } }
@@ -75,10 +73,9 @@ enum CapturePart: String, CaseIterable, Identifiable {
 }
 
 /// "Back Up This Mac": shows what this Mac has that is not saved yet, saves the chosen parts, then the backup file.
-struct CaptureSheet: View {
+struct CaptureView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var store: BrewStore
-    @Environment(\.dismiss) private var dismiss
     @State private var candidates: CaptureCandidates?
     @State private var parts = Set(CapturePart.allCases)
     @State private var saving = false
@@ -120,7 +117,7 @@ struct CaptureSheet: View {
             }
             .formStyle(.grouped)
             HStack {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { leave() }.keyboardShortcut(.cancelAction)
                 Spacer()
                 Button {
                     save()
@@ -131,9 +128,10 @@ struct CaptureSheet: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(candidates == nil || saving || (candidates?.isEmpty == true && state.usesGitHub))
             }
-            .padding()
+            .padding(.horizontal, 24).padding(.vertical, 14)
+            .background(.bar)
         }
-        .frame(width: 560, height: 620)
+        .navigationTitle("Back Up This Mac")
         .task {
             // Fresh lists, and the Homebrew catalog to recognise apps Homebrew can reinstall.
             async let catalog: Void = store.loadCatalog()
@@ -175,18 +173,22 @@ struct CaptureSheet: View {
     private func save() {
         guard let c = candidates else { return }
         saving = true
-        let target = state.simpleMode ? state.mainProfile : (state.layers.last ?? state.mainProfile)
+        let target = !state.hasConfig || state.simpleMode ? state.mainProfile : (state.layers.last ?? state.mainProfile)
         let wantsLogin = parts.contains(.loginItems)
         Task {
             let login = wantsLogin ? await Task.detached { Setup.systemLoginItems() }.value : []
             state.capture(c, parts: parts, loginItems: login, into: target)
             saving = false
-            dismiss()
+            leave()
             if !state.usesGitHub {
-                // Let the sheet close first, then ask where the backup goes.
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 state.saveBackupToZip(ask: true)
             }
         }
+    }
+
+    /// Back to where the user came from (the Overview on the first launch).
+    private func leave() {
+        if state.canGoBack { state.goBack() } else { state.navigate(to: .overview) }
     }
 }

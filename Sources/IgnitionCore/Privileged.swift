@@ -13,9 +13,9 @@ public enum PrivilegedMode: String {
 public enum Privileged {
     /// The user's choice (nil until they have picked one). Stored in the app's preferences.
     public static var mode: PrivilegedMode? {
-        get { UserDefaults.standard.string(forKey: "privilegedMode").flatMap(PrivilegedMode.init(rawValue:)) }
+        get { AppPaths.defaults.string(forKey: "privilegedMode").flatMap(PrivilegedMode.init(rawValue:)) }
         set {
-            UserDefaults.standard.set(newValue?.rawValue, forKey: "privilegedMode")
+            AppPaths.defaults.set(newValue?.rawValue, forKey: "privilegedMode")
             if newValue != .remember { forget() }
         }
     }

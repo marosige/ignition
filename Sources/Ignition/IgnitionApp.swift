@@ -65,7 +65,7 @@ enum Destination: Hashable {
     case overview, profiles, sync, apply
     case pref(PrefCategory)
     case dock, loginApps, finderSidebar, directories, dotfiles
-    case brewDiscover, brewInstalled, extensions, settings
+    case brewDiscover, brewInstalled, extensions, settings, capture
 }
 
 struct ContentView: View {
@@ -76,7 +76,8 @@ struct ContentView: View {
         // The sidebar stays open at a fixed width: no collapsing, no squeezing it until the text is cut off.
         NavigationSplitView(columnVisibility: .constant(.all)) {
             SidebarView(selection: Binding(get: { state.destination }, set: { state.navigate(to: $0) }))
-                .navigationSplitViewColumnWidth(260)
+                .frame(minWidth: 250, idealWidth: 270)
+                .navigationSplitViewColumnWidth(min: 250, ideal: 270, max: 340)
                 .toolbar(removing: .sidebarToggle)
         } detail: {
             // Package pages replace the section instead of being pushed, so only the
@@ -104,7 +105,6 @@ struct ContentView: View {
         }
         .sheet(isPresented: $state.showDiff) { DiffSheet() }
         .sheet(isPresented: $state.showConnection) { ConnectionSheet() }
-        .sheet(isPresented: $state.showCapture) { CaptureSheet() }
         .task {
             // Everything installed (App Store and other apps too), so the sidebar counts are right from the start.
             async let software: Void = store.refreshEverything()
@@ -214,6 +214,7 @@ struct DetailRouter: View {
         case .brewInstalled: InstalledView()
         case .extensions: ExtensionsView()
         case .settings: IgnitionSettingsView().toolbar { BarePageToolbar() }
+        case .capture: CaptureView().toolbar { BarePageToolbar() }
         }
     }
 }
@@ -287,30 +288,17 @@ struct DeviceCard: View {
 
     var body: some View {
         Button { state.navigate(to: state.simpleMode ? .overview : .profiles) } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
                     Image(systemName: hardware.symbol(forName: state.device.deviceName))
-                        .font(.title2)
-                        .frame(width: 38, height: 38)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 11))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(state.device.deviceName)
-                            .font(.headline)
-                            .lineLimit(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(hardware.marketingName ?? hardware.model)
-                                .help(hardware.model)
-                            Text(hardware.chip)
-                            Text("\(hardware.memoryGB) GB RAM" + (hardware.storage.map { " · \($0) SSD" } ?? ""))
-                            Text(hardware.osVersion)
-                        }
-                        .font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(nil)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .font(.title3)
+                        .frame(width: 34, height: 34)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(state.device.deviceName).font(.headline).lineLimit(1)
+                        Text([hardware.marketingName ?? hardware.model, hardware.chip].joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !state.simpleMode {
                     ChipFlowLayout(spacing: 4) {
@@ -322,11 +310,13 @@ struct DeviceCard: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .glassEffect(.regular, in: .rect(cornerRadius: 16))
-            .contentShape(.rect(cornerRadius: 16))
+            .padding(10)
+            .glassEffect(.regular, in: .rect(cornerRadius: 14))
+            .contentShape(.rect(cornerRadius: 14))
         }
         .buttonStyle(.plain)
+        .help("\(hardware.marketingName ?? hardware.model), \(hardware.chip), \(hardware.memoryGB) GB memory"
+              + (hardware.storage.map { ", \($0) storage" } ?? "") + ", \(hardware.osVersion)")
     }
 }
 

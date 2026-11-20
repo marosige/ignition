@@ -18,6 +18,7 @@ public enum Keychain {
     private static func item(_ account: String) -> String { account + ".cli" }
 
     public static func save(_ value: String, account: String) {
+        guard !AppPaths.isTestRun else { return }
         lock.lock(); defer { lock.unlock() }
         cache[account] = value
         _ = runTool(["delete-generic-password", "-s", service, "-a", item(account)])

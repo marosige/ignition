@@ -57,8 +57,8 @@ final class AppState: ObservableObject {
     /// Detail pages pushed inside a section (e.g. a Homebrew package).
     @Published var path: [PackagePage] = []
     @Published var showConnection = false
-    /// The "Back Up This Mac" sheet (collect what this Mac has into the setup).
-    @Published var showCapture = false
+    /// Where to go once GitHub is connected (the welcome screen's "back up" or "set up" choice).
+    @Published var afterConnect: Destination?
     /// A setting to scroll to and flash after navigating from Apply or a diff.
     @Published var focusPref: String?
     @Published var checking = false
@@ -98,7 +98,7 @@ final class AppState: ObservableObject {
     @Published var errorMessage: String?
     @Published var connected = false
     /// When the profiles were last saved to a ZIP file, and what that or the last load said.
-    @Published var lastBackup: Date? = UserDefaults.standard.object(forKey: "lastBackupDate") as? Date
+    @Published var lastBackup: Date? = AppPaths.defaults.object(forKey: "lastBackupDate") as? Date
     @Published var backupMessage: String?
 
     private var lastWritten: [String: (PrefValue, Date)] = [:]
@@ -110,9 +110,14 @@ final class AppState: ObservableObject {
         Privileged.passwordProvider = promptForPassword
         let device = ConfigStore.loadDevice()
         self.device = device
-        self.token = Keychain.load(account: "github-token") ?? ""
+        self.token = AppPaths.isTestRun ? "" : (Keychain.load(account: "github-token") ?? "")
         self.connected = FileManager.default.fileExists(atPath: AppPaths.repo.appendingPathComponent(".git").path)
         reloadProfiles()
+        // Test runs only: IGNITION_OPEN=capture|settings|sync|apply opens that page first.
+        if AppPaths.isTestRun, let page = ProcessInfo.processInfo.environment["IGNITION_OPEN"] {
+            let pages: [String: Destination] = ["capture": .capture, "settings": .settings, "sync": .sync, "apply": .apply]
+            if let d = pages[page] { destination = d; history = [d] }
+        }
     }
 
     // MARK: Navigation
@@ -146,8 +151,8 @@ final class AppState: ObservableObject {
 
     /// Profiles switched on in Settings. Without it, and with only one profile, Ignition hides everything about
     /// profiles: there is one setup, and things are simply "saved" in it.
-    @Published var multipleProfiles = UserDefaults.standard.bool(forKey: "multipleProfiles") {
-        didSet { UserDefaults.standard.set(multipleProfiles, forKey: "multipleProfiles") }
+    @Published var multipleProfiles = AppPaths.defaults.bool(forKey: "multipleProfiles") {
+        didSet { AppPaths.defaults.set(multipleProfiles, forKey: "multipleProfiles") }
     }
     var simpleMode: Bool { !multipleProfiles && profileNames.count <= 1 }
     /// The profile everything goes into in simple mode.
@@ -594,6 +599,11 @@ final class AppState: ObservableObject {
         if case .conflicts = out { navigate(to: .sync) }
         reloadProfiles()
         await checkSync()
+        if connected, let next = afterConnect {
+            afterConnect = nil
+            showConnection = false
+            navigate(to: next)
+        }
     }
 
     /// The one button: does whatever the current state needs.

@@ -92,7 +92,8 @@ enum AppReset {
     @MainActor
     static func perform(uninstall: Bool) {
         let startup = expandTilde("~/Library/LaunchAgents/me.marosi.ignition.startup.plist")
-        if FileManager.default.fileExists(atPath: startup) {
+        // A test run never touches the real login script.
+        if !AppPaths.isTestRun, FileManager.default.fileExists(atPath: startup) {
             Shell.run("launchctl", ["bootout", "gui/\(getuid())", startup])
         }
         Keychain.save("", account: "github-token")
@@ -108,9 +109,13 @@ enum AppReset {
         let pid = ProcessInfo.processInfo.processIdentifier
         var script = "while kill -0 \(pid) 2>/dev/null; do sleep 0.3; done\n"
         script += "rm -rf \(Shell.quote(AppPaths.support.path))\n"
-        script += "rm -rf \(Shell.quote(expandTilde("~/.ignition"))) \(Shell.quote(startup))\n"
-        script += "/usr/bin/defaults delete \(bundleID) 2>/dev/null\n"
-        script += "rm -f \(Shell.quote(expandTilde("~/Library/Preferences/\(bundleID).plist")))\n"
+        if !AppPaths.isTestRun { script += "rm -rf \(Shell.quote(expandTilde("~/.ignition"))) \(Shell.quote(startup))\n" }
+        if AppPaths.isTestRun {
+            AppPaths.defaults.removePersistentDomain(forName: "ignition.test-run")
+        } else {
+            script += "/usr/bin/defaults delete \(bundleID) 2>/dev/null\n"
+            script += "rm -f \(Shell.quote(expandTilde("~/Library/Preferences/\(bundleID).plist")))\n"
+        }
         if uninstall {
             let trash = expandTilde("~/.Trash")
             script += "dest=\(Shell.quote(trash))/Ignition.app\n[ -e \"$dest\" ] && dest=\(Shell.quote(trash))/Ignition-$(date +%s).app\n"

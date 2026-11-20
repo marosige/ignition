@@ -1,8 +1,16 @@
 import Foundation
 
 public enum AppPaths {
+    /// `IGNITION_SUPPORT_DIR=/tmp/x` runs Ignition on a separate, empty data folder (and its own preferences and
+    /// no saved token), while it still reads this Mac's real settings, Dock and apps: a first launch to try things out.
+    public static let testFolder: String? = ProcessInfo.processInfo.environment["IGNITION_SUPPORT_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+    public static var isTestRun: Bool { testFolder != nil }
+    /// Ignition's own preferences (a separate set in a test run).
+    public static let defaults: UserDefaults = testFolder != nil ? (UserDefaults(suiteName: "ignition.test-run") ?? .standard) : .standard
+
     public static var support: URL {
-        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let url = testFolder.map { URL(fileURLWithPath: expandTilde($0), isDirectory: true) }
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Ignition", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
