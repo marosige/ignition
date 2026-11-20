@@ -9,7 +9,7 @@ struct ProfileChip: View {
     var showName = false
 
     var body: some View {
-        let color = state.color(of: name)
+        let color = state.simpleMode ? Color.green : state.color(of: name)
         HStack(spacing: 4) {
             if state.simpleMode {
                 Image(systemName: "checkmark")
@@ -91,6 +91,8 @@ struct AddPill: View {
     let targets: [String]
     /// "+ Add" instead of a bare "+".
     var labelled = false
+    /// Orange: it is not saved anywhere yet.
+    var highlight = false
     var help = "Add to a profile"
     let add: (String) -> Void
 
@@ -123,9 +125,9 @@ struct AddPill: View {
             if labelled || state.simpleMode { Text(state.simpleMode ? "Save" : "Add").font(.caption2.weight(.semibold)) }
         }
         .padding(.horizontal, labelled || state.simpleMode ? 9 : 8).padding(.vertical, 3)
-        .background(Color.secondary.opacity(0.15), in: .capsule)
-        .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-        .foregroundStyle(.secondary)
+        .background((highlight ? Color.orange : Color.secondary).opacity(0.15), in: .capsule)
+        .overlay(Capsule().strokeBorder((highlight ? Color.orange : Color.secondary).opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+        .foregroundStyle(highlight ? Color.orange : Color.secondary)
         .contentShape(.capsule)
     }
 }

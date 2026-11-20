@@ -506,7 +506,7 @@ struct PackagePills: View {
                 }
             }
             if editable {
-                AddPill(targets: missing, help: have.isEmpty ? "Not in any profile – add it to one" : "Add to another profile") { name in
+                AddPill(targets: missing, highlight: have.isEmpty, help: have.isEmpty ? "Not in any profile – add it to one" : "Add to another profile") { name in
                     store.add(ref, comment: comment, to: name, state: state)
                 }
             }
@@ -1009,7 +1009,7 @@ struct InstalledView: View {
             }
         }
         .navigationTitle("All Software")
-        .navigationSubtitle("\(filtered.count) of \(items.count)" + (memory.scope == nil && memory.needsProfileOnly ? (state.simpleMode ? " · not saved" : " · not in a profile") : ""))
+        .navigationSubtitle("\(filtered.count) of \(items.count)")
         // The green "Updated to …" only lives while you stay here; later the description is back.
         .onDisappear { store.updatedTo = [:] }
         .alert("Update failed", isPresented: Binding(get: { store.updateError != nil }, set: { if !$0 { store.updateError = nil } })) {
@@ -1018,13 +1018,12 @@ struct InstalledView: View {
             Text(store.updateError ?? "")
         }
         .rememberScroll("installed")
-        .searchable(text: $memory.query, placement: .toolbar)
+        .searchable(text: $memory.query, placement: .toolbar, prompt: "Search")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) { scopePicker }
             if memory.scope == nil, memory.needsProfileOnly, !filtered.isEmpty {
                 ToolbarItem(placement: .primaryAction) { saveAllButton }
             }
-            ToolbarItem(placement: .primaryAction) { filterMenu }
             ToolbarItem(placement: .primaryAction) {
                 Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .help("Check again what is installed on this Mac")
@@ -1038,20 +1037,34 @@ struct InstalledView: View {
 
     // MARK: Scope picker ("Show: This Mac / Base / Personal / Work")
 
-    /// What the list shows: this Mac, or what a profile lists ("Saved" in simple mode). In the middle of the toolbar.
+    /// What the list shows, in the middle of the toolbar: this Mac, what is saved, what is not, and the updates.
     @ViewBuilder
     private var scopePicker: some View {
-        let selection = Binding<String>(get: { memory.scope ?? "" }, set: { memory.scope = $0.isEmpty ? nil : $0 })
+        let selection = Binding<String>(
+            get: {
+                if memory.updatesOnly { return "~updates" }
+                if memory.needsProfileOnly, memory.scope == nil { return "~notsaved" }
+                return memory.scope ?? ""
+            },
+            set: { value in
+                memory.sourceFilter = .all
+                memory.stateFilter = .all
+                memory.updatesOnly = value == "~updates"
+                memory.needsProfileOnly = value == "~notsaved"
+                memory.scope = value.hasPrefix("~") || value.isEmpty ? nil : value
+            })
         let picker = Picker("Show", selection: selection) {
             Text("This Mac").tag("")
             ForEach(state.profileNames, id: \.self) { name in
                 Text(state.label(of: name) + (state.layers.contains(name) ? "" : " (not on this Mac)")).tag(name)
             }
+            Text("Not saved").tag("~notsaved")
+            if !store.updates.isEmpty { Text("Updates (\(store.updates.count))").tag("~updates") }
         }
         .labelsHidden()
         .fixedSize()
-        .help("Show what is installed on this Mac, or what is saved")
-        if state.profileNames.count <= 3 { picker.pickerStyle(.segmented) } else { picker.pickerStyle(.menu) }
+        .help("Show what is installed on this Mac, what is saved, what is not, or what can be updated")
+        if state.profileNames.count <= 2 { picker.pickerStyle(.segmented) } else { picker.pickerStyle(.menu) }
     }
 
     /// After looking the list over: save everything it shows, in one go.
@@ -1075,47 +1088,6 @@ struct InstalledView: View {
             .labelStyle(.titleAndIcon)
             .help("Add the apps in the list to a profile")
         }
-    }
-
-    /// The narrowing filters, as one toolbar menu.
-    private var filterMenu: some View {
-        Menu {
-            Section("Show") {
-                if memory.scope == nil {
-                    choice("All", checked: !memory.needsProfileOnly) { memory.needsProfileOnly = false }
-                    choice(state.simpleMode ? "Not saved" : "Not in a profile", checked: memory.needsProfileOnly) { memory.needsProfileOnly = true }
-                } else {
-                    ForEach(StateFilter.allCases) { option in
-                        choice(option.rawValue, checked: memory.stateFilter == option) { memory.stateFilter = option }
-                    }
-                }
-            }
-            Section("Source") {
-                ForEach(SourceFilter.allCases) { source in
-                    choice(source.title, checked: memory.sourceFilter == source) { memory.sourceFilter = source }
-                }
-            }
-            if memory.scope == nil {
-                Section {
-                    choice("Only with updates", checked: memory.updatesOnly) { memory.updatesOnly.toggle() }
-                }
-            }
-            if filtersActive {
-                Divider()
-                Button("Clear Filters") {
-                    memory.sourceFilter = .all; memory.needsProfileOnly = false
-                    memory.stateFilter = .all; memory.updatesOnly = false
-                }
-            }
-        } label: {
-            Label("Filter", systemImage: filtersActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-        }
-        .help("Filter the list")
-    }
-
-    private var filtersActive: Bool {
-        memory.sourceFilter != .all || memory.updatesOnly
-            || (memory.scope == nil ? memory.needsProfileOnly : memory.stateFilter != .all)
     }
 
     private func choice(_ title: String, checked: Bool, action: @escaping () -> Void) -> some View {
@@ -1242,6 +1214,16 @@ struct InstalledView: View {
         .foregroundStyle(color)
     }
 
+    /// One short line: the first sentence, cut at about 90 characters. The details page has the rest.
+    static func shortDescription(_ text: String) -> String {
+        let flat = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        var line = flat
+        if let end = flat.firstIndex(where: { ".!?".contains($0) }), flat.distance(from: flat.startIndex, to: end) > 12 {
+            line = String(flat[...end])
+        }
+        return line.count > 90 ? String(line.prefix(88)).trimmingCharacters(in: .whitespaces) + "…" : line
+    }
+
     private func row(_ item: SoftwareItem) -> some View {
         HStack(spacing: 12) {
             SourceBadge(source: item.source, names: [item.package?.token, item.name])
@@ -1269,12 +1251,8 @@ struct InstalledView: View {
                         } else if let to = store.updatedTo[key] {
                             statusPill("Updated to \(shortVersion(to))", symbol: "checkmark.circle.fill", color: .green)
                         }
-                        // On this Mac, installed but in none of the profiles it follows: worth putting in one.
-                        if memory.scope == nil, item.installed, needsProfile(item) {
-                            statusPill(state.simpleMode ? "Not saved" : "Not in a profile", symbol: "exclamationmark.circle", color: .secondary)
-                        }
                     }
-                    Text(item.desc).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(Self.shortDescription(item.desc)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .contentShape(Rectangle())
                 .task { if case .mas(let id, _) = item.ref { await store.loadMasDescription(id) } }
