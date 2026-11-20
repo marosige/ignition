@@ -996,13 +996,6 @@ struct InstalledView: View {
             }
         }
         .formStyle(.grouped)
-        // The scope and the filters sit above the list instead of inside it: a grouped form turns pickers
-        // into labelled rows and pulled the bar apart.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            scopePicker
-                .padding(.bottom, 10)
-                .background(.bar)
-        }
         .overlay {
             if items.isEmpty {
                 if let scope = memory.scope {
@@ -1016,6 +1009,7 @@ struct InstalledView: View {
             }
         }
         .navigationTitle("All Software")
+        .navigationSubtitle("\(filtered.count) of \(items.count)" + (memory.scope == nil && memory.needsProfileOnly ? (state.simpleMode ? " · not saved" : " · not in a profile") : ""))
         // The green "Updated to …" only lives while you stay here; later the description is back.
         .onDisappear { store.updatedTo = [:] }
         .alert("Update failed", isPresented: Binding(get: { store.updateError != nil }, set: { if !$0 { store.updateError = nil } })) {
@@ -1026,6 +1020,11 @@ struct InstalledView: View {
         .rememberScroll("installed")
         .searchable(text: $memory.query, placement: .toolbar)
         .toolbar { PageToolbar {
+            ToolbarItem(placement: .principal) { scopePicker }
+            if memory.scope == nil, memory.needsProfileOnly, !filtered.isEmpty {
+                ToolbarItem(placement: .primaryAction) { saveAllButton }
+            }
+            ToolbarItem(placement: .primaryAction) { filterMenu }
             ToolbarItem(placement: .primaryAction) {
                 Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .help("Check again what is installed on this Mac")
@@ -1039,22 +1038,20 @@ struct InstalledView: View {
 
     // MARK: Scope picker ("Show: This Mac / Base / Personal / Work")
 
+    /// What the list shows: this Mac, or what a profile lists ("Saved" in simple mode). In the middle of the toolbar.
+    @ViewBuilder
     private var scopePicker: some View {
-        HStack(spacing: 10) {
-            Text("Show").font(.callout).foregroundStyle(.secondary)
-            // The strip when it fits; a single menu button when there are too many profiles for the width.
-            ViewThatFits(in: .horizontal) {
-                scopeStrip
-                scopeMenu
+        let selection = Binding<String>(get: { memory.scope ?? "" }, set: { memory.scope = $0.isEmpty ? nil : $0 })
+        let picker = Picker("Show", selection: selection) {
+            Text("This Mac").tag("")
+            ForEach(state.profileNames, id: \.self) { name in
+                Text(state.label(of: name) + (state.layers.contains(name) ? "" : " (not on this Mac)")).tag(name)
             }
-            Spacer(minLength: 8)
-            Text("\(filtered.count) of \(items.count)").font(.caption).foregroundStyle(.secondary)
-                .lineLimit(1).fixedSize()
-            if memory.scope == nil, memory.needsProfileOnly, !filtered.isEmpty { saveAllButton }
-            filterMenu
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 10)
+        .labelsHidden()
+        .fixedSize()
+        .help("Show what is installed on this Mac, or what is saved")
+        if state.profileNames.count <= 3 { picker.pickerStyle(.segmented) } else { picker.pickerStyle(.menu) }
     }
 
     /// After looking the list over: save everything it shows, in one go.
@@ -1062,64 +1059,25 @@ struct InstalledView: View {
     private var saveAllButton: some View {
         let refs = filtered.map(\.ref)
         if state.simpleMode {
-            Button("Save All \(refs.count)") { Task { await store.saveAll(refs, to: state.mainProfile, state: state) } }
-                .buttonStyle(.glassProminent).fixedSize()
-                .help("Save the apps shown below. Apps from the web that Homebrew has are saved as Homebrew apps, so they install by themselves.")
+            Button { Task { await store.saveAll(refs, to: state.mainProfile, state: state) } } label: {
+                Label("Save All (\(refs.count))", systemImage: "tray.and.arrow.down")
+            }
+            .labelStyle(.titleAndIcon)
+            .help("Save the apps in the list. Apps from the web that Homebrew has are saved as Homebrew apps, so they install by themselves.")
         } else {
-            Menu("Add All \(refs.count) to…") {
+            Menu {
                 ForEach(state.profileNames, id: \.self) { name in
                     Button(state.label(of: name)) { Task { await store.saveAll(refs, to: name, state: state) } }
                 }
+            } label: {
+                Label("Add All (\(refs.count))", systemImage: "tray.and.arrow.down")
             }
-            .menuStyle(.button).buttonStyle(.glass).fixedSize()
+            .labelStyle(.titleAndIcon)
+            .help("Add the apps in the list to a profile")
         }
     }
 
-    private var scopeStrip: some View {
-        HStack(spacing: 4) {
-            scopeButton(title: "This Mac", symbol: "laptopcomputer", color: .accentColor, count: thisMacItems.count,
-                        selected: memory.scope == nil, followed: true) { memory.scope = nil }
-            ForEach(state.profileNames, id: \.self) { name in
-                scopeButton(title: state.label(of: name), symbol: state.icon(of: name), color: state.color(of: name),
-                            count: itemCount(name), selected: memory.scope == name,
-                            followed: state.layers.contains(name)) { memory.scope = name }
-            }
-        }
-        .padding(3)
-        .background(Color.primary.opacity(0.06), in: .capsule)
-        .fixedSize()
-    }
-
-    /// The same choice as one dropdown, for a narrow window or many profiles.
-    private var scopeMenu: some View {
-        let current = memory.scope
-        let color = current.map { state.color(of: $0) } ?? Color.accentColor
-        return Menu {
-            Button { memory.scope = nil } label: {
-                Label("This Mac · \(thisMacItems.count)", systemImage: current == nil ? "checkmark" : "laptopcomputer")
-            }
-            Divider()
-            ForEach(state.profileNames, id: \.self) { name in
-                Button { memory.scope = name } label: {
-                    Label("\(state.label(of: name)) · \(itemCount(name))" + (state.layers.contains(name) ? "" : " (not on this Mac)"),
-                          systemImage: current == name ? "checkmark" : (state.icon(of: name) ?? "square.stack.3d.up"))
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: current.flatMap { state.icon(of: $0) } ?? (current == nil ? "laptopcomputer" : "square.stack.3d.up"))
-                Text(current.map(state.label(of:)) ?? "This Mac").lineLimit(1)
-                Text("\(current.map { itemCount($0) } ?? thisMacItems.count)")
-                    .font(.caption2.weight(.bold))
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(color.opacity(0.25), in: .capsule)
-            }
-            .foregroundStyle(color)
-        }
-        .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
-    }
-
-    /// The narrowing filters in one menu next to the scope picker, so there is a single bar.
+    /// The narrowing filters, as one toolbar menu.
     private var filterMenu: some View {
         Menu {
             Section("Show") {
@@ -1151,37 +1109,8 @@ struct InstalledView: View {
             }
         } label: {
             Label("Filter", systemImage: filtersActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                .foregroundStyle(filtersActive ? Color.accentColor : Color.primary)
         }
-        .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
         .help("Filter the list")
-    }
-
-    private func scopeButton(title: String, symbol: String?, color: Color, count: Int, selected: Bool, followed: Bool,
-                             action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let symbol { Image(systemName: symbol) }
-                Text(title).lineLimit(1).fixedSize()
-                Text("\(count)")
-                    .font(.caption2.weight(.bold))
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(color.opacity(count > 0 ? 0.25 : 0.08), in: .capsule)
-                    .opacity(count > 0 ? 1 : 0.55)
-                if !followed {
-                    // A profile this Mac does not follow.
-                    Circle().fill(Color.orange).frame(width: 6, height: 6)
-                }
-            }
-            .font(.callout.weight(.semibold))
-            .padding(.horizontal, 14).frame(height: 30)
-            .background(color.opacity(selected ? 0.28 : 0), in: .capsule)
-            .overlay(Capsule().stroke(color.opacity(selected ? 0.9 : 0), lineWidth: 1.5))
-            .foregroundStyle(color.opacity(selected ? 1 : 0.75))
-            .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .help(followed ? "" : "Not on this Mac: this Mac does not follow this profile")
     }
 
     private var filtersActive: Bool {

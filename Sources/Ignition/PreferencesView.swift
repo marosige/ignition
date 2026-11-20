@@ -81,37 +81,33 @@ struct PreferencesView: View {
             if category == MenuBarSettings.category { MenuBarAppsSection() }
         }
         .formStyle(.grouped)
-        // The filters sit above the list, like on the Installed page.
-        .safeAreaInset(edge: .top, spacing: 0) { filterBar }
         .navigationTitle(category.title)
+        // The counts go where macOS apps put them: under the title.
+        .navigationSubtitle("\(shownCount) of \(defs.count) · \(plannedCount) \(state.simpleMode ? "saved" : "in a profile")")
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .principal) { filterPicker }
+            if !state.simpleMode {
+                ToolbarItem(placement: .primaryAction) { profileMenu }
+            }
+            ToolbarItem(placement: .primaryAction) { saveAllButton }
+        } }
         .onAppear { state.refreshLive() }
     }
 
     private var shownCount: Int { defs.filter(visible).count }
 
-    private var filterBar: some View {
-        HStack(spacing: 10) {
-            // Picking a profile means "in a profile", so the switch shows that.
-            Picker("Plan", selection: Binding(
-                get: { profileFilter != nil ? .planned : filter },
-                set: { filter = $0; profileFilter = nil })) {
-                ForEach(Filter.allCases) { Text($0.title(simple: state.simpleMode)).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-
-            if !state.simpleMode { profileMenu }
-            if filter != .planned, profileFilter == nil { saveAllButton }
-
-            if filter != .all || profileFilter != nil {
-                Button("Clear") { filter = .all; profileFilter = nil }.buttonStyle(.link)
-            }
-            Spacer()
-            Text("\(shownCount) of \(defs.count) · \(plannedCount) \(state.simpleMode ? "saved" : "in a profile")")
-                .font(.caption).foregroundStyle(.secondary)
+    /// All / Saved / Not saved, in the middle of the toolbar.
+    private var filterPicker: some View {
+        // Picking a profile means "in a profile", so the switch shows that.
+        Picker("Show", selection: Binding(
+            get: { profileFilter != nil ? .planned : filter },
+            set: { filter = $0; profileFilter = nil })) {
+            ForEach(Filter.allCases) { Text($0.title(simple: state.simpleMode)).tag($0) }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
-        .background(.bar)
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help("Which settings to show")
     }
 
     /// After looking the list over: save everything it shows, in one go.
@@ -122,16 +118,21 @@ struct PreferencesView: View {
             .compactMap { def in state.liveValue(def).map { (def, $0) } }
         if !rows.isEmpty {
             if state.simpleMode {
-                Button("Save All \(rows.count)") { state.set(rows, in: state.mainProfile) }
-                    .buttonStyle(.glassProminent)
-                    .help("Save every setting on this page that is changed on this Mac and not saved yet")
+                Button { state.set(rows, in: state.mainProfile) } label: {
+                    Label("Save All (\(rows.count))", systemImage: "tray.and.arrow.down")
+                }
+                .labelStyle(.titleAndIcon)
+                .help("Save every setting on this page that is changed on this Mac and not saved yet")
             } else {
-                Menu("Add All \(rows.count) to…") {
+                Menu {
                     ForEach(state.profileNames, id: \.self) { name in
                         Button(state.label(of: name)) { state.set(rows, in: name) }
                     }
+                } label: {
+                    Label("Add All (\(rows.count))", systemImage: "tray.and.arrow.down")
                 }
-                .menuStyle(.button).buttonStyle(.glass).fixedSize()
+                .labelStyle(.titleAndIcon)
+                .help("Add every setting on this page that is changed on this Mac to a profile")
             }
         }
     }
@@ -148,10 +149,10 @@ struct PreferencesView: View {
                     }
                 }
             } label: {
-                Label(profileFilter.map(state.title(of:)) ?? "Profile", systemImage: "square.stack.3d.up")
-                    .foregroundStyle(profileFilter != nil ? Color.accentColor : Color.primary)
+                Label(profileFilter.map(state.label(of:)) ?? "All Profiles", systemImage: "square.stack.3d.up")
             }
-            .menuStyle(.button).buttonStyle(.glass).menuIndicator(.visible).fixedSize()
+            .labelStyle(.titleAndIcon)
+            .help("Show the settings of one profile")
     }
 }
 
@@ -409,43 +410,50 @@ struct OriginPill: View {
         return text
     }
 
+    /// The saved value next to this Mac's and the macOS default, each said once.
     private var editor: some View {
         let current = state.profiles[origin.profile]?.preferences[def.id] ?? origin.value
-        return VStack(alignment: .leading, spacing: 12) {
+        let live = state.liveValue(def)
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
-                ProfileChip(name: origin.profile)
+                if !state.simpleMode { ProfileChip(name: origin.profile) }
                 Text(def.title).font(.headline)
             }
-            HStack {
-                Text("Value in \(state.title(of: origin.profile))").foregroundStyle(.secondary)
-                Spacer()
-                PrefValueControl(def: def, value: current) { state.set(def, to: $0, in: origin.profile) }
-            }
-            if def.osDefault != nil {
-                HStack(spacing: 4) {
-                    Image(systemName: "apple.logo")
-                    Text("macOS default: \(state.defaultText(def))")
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
+                GridRow {
+                    Text(state.simpleMode ? "Saved" : "In \(state.label(of: origin.profile))").foregroundStyle(.secondary)
+                    PrefValueControl(def: def, value: current) { state.set(def, to: $0, in: origin.profile) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                GridRow {
+                    Text("This Mac").foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Text(state.formatted(def, live))
+                        if let live, live != current {
+                            Button("Save This") { state.set(def, to: live, in: origin.profile) }
+                                .controlSize(.small)
+                                .help("Save this Mac's value instead")
+                        }
+                    }
+                }
+                if def.osDefault != nil {
+                    GridRow {
+                        Text("macOS default").foregroundStyle(.secondary)
+                        Text(state.defaultText(def)).foregroundStyle(.secondary)
+                    }
+                }
             }
-            Button {
-                state.set(def, to: state.liveValue(def) ?? current, in: origin.profile)
-            } label: {
-                Label("Use this Mac's value (\(state.formatted(def, state.liveValue(def))))", systemImage: "laptopcomputer")
-            }
-            .buttonStyle(.glass)
-            Divider()
             HStack {
-                Button("Remove from \(state.title(of: origin.profile))", role: .destructive) {
+                Button("Remove", role: .destructive) {
                     state.remove(def, from: origin.profile)
                     editing = false
                 }
+                .help(state.simpleMode ? "Stop saving this setting. This Mac keeps its value." : "Take it out of \(state.title(of: origin.profile)). This Mac keeps its value.")
                 Spacer()
-                Button("Done") { editing = false }.buttonStyle(.glassProminent)
+                Button("Done") { editing = false }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(16)
-        .frame(width: 340)
+        .frame(width: 320)
     }
 }
 

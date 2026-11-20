@@ -213,7 +213,7 @@ struct DetailRouter: View {
         case .profiles: ProfilesView()
         case .sync: SaveSyncView()
         case .apply: ApplyView()
-        case .pref(let category): PreferencesView(category: category).toolbar { BarePageToolbar() }
+        case .pref(let category): PreferencesView(category: category)
         case .dock: DockEditorView()
         case .loginApps: LoginAppsView()
         case .finderSidebar: FinderSidebarView()

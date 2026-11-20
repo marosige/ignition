@@ -115,7 +115,8 @@ final class AppState: ObservableObject {
         reloadProfiles()
         // Test runs only: IGNITION_OPEN=settings|sync|apply|software|dock opens that page first.
         if AppPaths.isTestRun, let page = ProcessInfo.processInfo.environment["IGNITION_OPEN"] {
-            let pages: [String: Destination] = ["settings": .settings, "sync": .sync, "apply": .apply, "software": .brewInstalled, "dock": .dock]
+            let pages: [String: Destination] = ["settings": .settings, "sync": .sync, "apply": .apply, "software": .brewInstalled, "dock": .dock,
+                                                    "prefs": .pref(PrefCategory.allCases.first { !PreferenceCatalog.defs(in: $0).isEmpty }!)]
             if let d = pages[page] { destination = d; history = [d] }
         }
     }
