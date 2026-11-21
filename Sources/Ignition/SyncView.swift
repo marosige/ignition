@@ -279,23 +279,23 @@ struct ConnectionSheet: View {
 
     /// Three steps to get a private repository and a token, and what each field means.
     private var guide: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 18) {
             Text("Your setup is saved to a private repository in your own GitHub account. You need an account, a repository and a key (token) that lets Ignition write to it.")
-                .font(.callout).foregroundStyle(.secondary)
+                .foregroundStyle(.secondary)
             step(1, "Create a GitHub account", "Free. Skip this if you already have one.",
                  link: "Create an account", url: "https://github.com/signup")
             step(2, "Create a private repository", "Choose Private and tick “Add a README”.",
                  link: "Create a repository", url: "https://github.com/new") {
                 HStack(spacing: 8) {
-                    Text("Name, for example").font(.caption).foregroundStyle(.secondary)
-                    Text(suggestedRepoName).font(.caption.monospaced())
+                    Text("Name, for example").foregroundStyle(.secondary)
+                    Text(suggestedRepoName).font(.body.monospaced())
                     Button {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(suggestedRepoName, forType: .string)
                         copied = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
                     } label: { Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                    .buttonStyle(.borderless).font(.caption)
+                    .buttonStyle(.borderless)
                 }
             }
             step(3, "Create an access token", "A fine-grained token for that one repository only, with the permission Contents: Read and write. GitHub shows it once, so copy it right away.",
@@ -316,17 +316,16 @@ struct ConnectionSheet: View {
                                    @ViewBuilder extra: () -> Extra) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
-                .font(.caption.weight(.bold))
-                .frame(width: 22, height: 22)
+                .font(.callout.weight(.bold))
+                .frame(width: 26, height: 26)
                 .background(Color.accentColor.opacity(0.2), in: .circle)
                 .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.subheadline.weight(.semibold))
-                Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.headline)
+                Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 extra()
                 if let link, let url, let destination = URL(string: url) {
                     Link(destination: destination) { Label(link, systemImage: "arrow.up.right.square") }
-                        .font(.caption)
                 }
             }
         }
@@ -334,8 +333,8 @@ struct ConnectionSheet: View {
 
     private func term(_ name: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(name).font(.subheadline.weight(.semibold))
-            Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(name).font(.headline)
+            Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
