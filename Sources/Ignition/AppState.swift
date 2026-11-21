@@ -149,7 +149,7 @@ final class AppState: ObservableObject {
             let pages: [String: Destination] = [
                 "overview": .overview, "settings": .settings, "sync": .sync, "apply": .apply, "software": .brewInstalled,
                 "dock": .dock, "finder": .finderSidebar, "login": .loginApps, "folders": .directories, "dotfiles": .dotfiles,
-                "extensions": .extensions, "discover": .brewDiscover, "profiles": .profiles,
+                "extensions": .extensions, "discover": .brewDiscover, "profiles": .profiles, "allsettings": .allSettings,
                 "prefs": .pref(PrefCategory.allCases.first { !PreferenceCatalog.defs(in: $0).isEmpty }!)]
             if let d = pages[page] { destination = d; history = [d] }
         }

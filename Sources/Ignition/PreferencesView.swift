@@ -649,3 +649,108 @@ struct MenuBarAppsSection: View {
         }
     }
 }
+
+// MARK: - All settings in one list
+
+/// Every settings category on one page, one clearly marked block per category. Opened from the Overview to look
+/// over what is not saved yet; it is not in the sidebar, where each category has its own page.
+struct AllSettingsView: View {
+    @EnvironmentObject var state: AppState
+    @State private var filter: PreferencesView.Filter = .open
+
+    private var categories: [PrefCategory] { PrefCategory.allCases.filter { !PreferenceCatalog.defs(in: $0).isEmpty } }
+
+    private func visible(_ def: PreferenceDef) -> Bool {
+        switch filter {
+        case .all: return true
+        case .planned: return state.isPlanned(def)
+        case .open: return !state.isPlanned(def) && state.isChangedHere(def)
+        }
+    }
+
+    /// One block per category part that still has rows to show, flat, each with its own identity.
+    private struct Block: Identifiable {
+        let id: String
+        let category: PrefCategory
+        let first: Bool
+        let name: String
+        let rows: [PreferenceDef]
+    }
+
+    private var blocks: [Block] {
+        categories.flatMap { c -> [Block] in
+            let parts = PreferenceCatalog.sections(in: c).map { (name: $0.name, rows: $0.defs.filter(visible)) }.filter { !$0.rows.isEmpty }
+            return parts.enumerated().map { i, part in
+                Block(id: "\(c.title)/\(part.name)", category: c, first: i == 0, name: part.name, rows: part.rows)
+            }
+        }
+    }
+
+    var body: some View {
+        let shown = blocks
+        Form {
+            ForEach(shown) { block in
+                Section {
+                    ForEach(block.rows) { def in PreferenceRow(def: def) }
+                } header: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        // The category, big, once; then the part of it these rows belong to (Dock, Hot Corners…).
+                        if block.first {
+                            Label(block.category.title, systemImage: block.category.symbol)
+                                .font(.title2.weight(.semibold)).foregroundStyle(.primary)
+                                .padding(.top, 18)
+                        }
+                        HStack(spacing: 12) {
+                            Text(block.name)
+                            Spacer()
+                            Group {
+                                Text("This Mac")
+                                Text("Saved").frame(width: PreferenceRow.savedColumn, alignment: .leading)
+                            }
+                            .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .overlay {
+            if shown.isEmpty {
+                ContentUnavailableView(filter == .open ? "Everything is saved" : "Nothing to show",
+                                       systemImage: "checkmark.circle")
+            }
+        }
+        .navigationTitle("All Settings")
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Show", selection: $filter) {
+                    ForEach(PreferencesView.Filter.allCases) { Text($0.title(simple: state.simpleMode)).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            ToolbarItem(placement: .primaryAction) { saveAllButton(shown.flatMap(\.rows)) }
+        } }
+        .onAppear { state.refreshLive() }
+    }
+
+    @ViewBuilder
+    private func saveAllButton(_ defs: [PreferenceDef]) -> some View {
+        let rows = defs.filter { !state.isPlanned($0) && state.isChangedHere($0) }
+            .compactMap { def in state.liveValue(def).map { (def, $0) } }
+        if !rows.isEmpty {
+            if state.simpleMode {
+                Button { state.set(rows, in: state.mainProfile) } label: {
+                    Label("Save All (\(rows.count))", systemImage: "tray.and.arrow.down")
+                }
+                .labelStyle(.titleAndIcon)
+            } else {
+                Menu {
+                    ForEach(state.profileNames, id: \.self) { name in
+                        Button(state.label(of: name)) { state.set(rows, in: name) }
+                    }
+                } label: { Label("Add All (\(rows.count))", systemImage: "tray.and.arrow.down") }
+                .labelStyle(.titleAndIcon)
+            }
+        }
+    }
+}

@@ -72,6 +72,8 @@ enum Destination: Hashable {
     case pref(PrefCategory)
     case dock, loginApps, finderSidebar, directories, dotfiles
     case brewDiscover, brewInstalled, extensions, settings
+    /// Every settings category in one list (opened from the Overview, not in the sidebar).
+    case allSettings
 }
 
 struct ContentView: View {
@@ -206,6 +208,7 @@ struct DetailRouter: View {
         case .directories: DirectoriesView()
         case .dotfiles: DotfilesView()
         case .brewDiscover: BrewDiscoverView()
+        case .allSettings: AllSettingsView()
         case .brewInstalled: InstalledView()
         case .extensions: ExtensionsView()
         case .settings: IgnitionSettingsView()

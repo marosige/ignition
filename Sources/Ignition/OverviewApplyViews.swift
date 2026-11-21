@@ -183,9 +183,7 @@ struct OverviewView: View {
                             saveAll: { target in
                                 state.set(settings.compactMap { def in state.live[def.id].map { (def, $0) } }, in: target)
                             }) {
-                guard let first = ordered.first else { return }
-                for c in ordered { settingsMemory.filters[c] = .open; settingsMemory.profileFilters[c] = nil }
-                state.navigate(to: .pref(first))
+                state.navigate(to: .allSettings)
             })
         }
         let apps = state.unplannedCount(store: store)
