@@ -88,7 +88,8 @@ struct PreferencesView: View {
         .formStyle(.grouped)
         .navigationTitle(category.title)
         // The counts go where macOS apps put them: under the title.
-        .navigationSubtitle("\(shownCount) of \(defs.count) · \(plannedCount) \(state.simpleMode ? "saved" : "in a profile")")
+        .navigationSubtitle((shownCount == defs.count ? "\(defs.count) settings" : "\(shownCount) of \(defs.count) settings")
+                            + " · \(plannedCount) \(state.simpleMode ? "saved" : "in a profile")")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) { filterPicker }
             if !state.simpleMode {

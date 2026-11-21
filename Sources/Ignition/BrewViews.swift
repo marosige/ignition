@@ -1026,7 +1026,7 @@ struct InstalledView: View {
             }
         }
         .navigationTitle("All Software")
-        .navigationSubtitle("\(filtered.count) of \(items.count)")
+        .navigationSubtitle(filtered.count == items.count ? "\(items.count) apps and tools" : "\(filtered.count) of \(items.count) apps and tools")
         // The green "Updated to …" only lives while you stay here; later the description is back.
         .onDisappear { store.updatedTo = [:]; store.updateFailures = [:] }
         .alert("Update failed", isPresented: Binding(get: { store.updateError != nil }, set: { if !$0 { store.updateError = nil } })) {
