@@ -1022,7 +1022,7 @@ struct InstalledView: View {
             if memory.scope == nil, memory.needsProfileOnly, !filtered.isEmpty {
                 ToolbarItem(placement: .primaryAction) { saveAllButton }
             }
-            if !store.updates.isEmpty {
+            if memory.updatesOnly, !store.updates.isEmpty {
                 ToolbarItem(placement: .primaryAction) { updateAllButton }
             }
         } }
