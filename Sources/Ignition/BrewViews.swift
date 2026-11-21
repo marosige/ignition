@@ -1056,7 +1056,7 @@ struct InstalledView: View {
                 Text(state.label(of: name) + (state.layers.contains(name) ? "" : " (not on this Mac)")).tag(name)
             }
             Text("Not saved").tag("~notsaved")
-            if !store.updates.isEmpty { Text("Updates (\(store.updates.count))").tag("~updates") }
+            if !store.updates.isEmpty { Text("Updatable").tag("~updates") }
         }
         .labelsHidden()
         .fixedSize()
