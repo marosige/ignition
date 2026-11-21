@@ -74,10 +74,13 @@ extension AppState {
 
         switch (delta.old, delta.new) {
         case (nil, let new?):
-            add(.added, "plus.square.on.square", "Profile created",
-                detail: "\(new.preferences.count) settings, \(new.packages.casks.count + new.packages.brews.count) packages")
+            // A setup that is still empty is nothing to report.
+            if !(simpleMode && new == Profile()) {
+                add(.added, "plus.square.on.square", simpleMode ? "Setup started" : "Profile created",
+                    detail: "\(new.preferences.count) settings, \(new.packages.casks.count + new.packages.brews.count) packages")
+            }
         case (_?, nil):
-            add(.removed, "trash", "Profile deleted")
+            add(.removed, "trash", simpleMode ? "Setup removed" : "Profile deleted")
         case (let old?, let new?):
             // Settings
             let oldP = old.preferences, newP = new.preferences
