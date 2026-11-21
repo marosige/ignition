@@ -36,7 +36,11 @@ public enum ConfigStore {
         return urls
             .filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("profile.json").path) }
             .map(\.lastPathComponent)
-            .sorted { a, b in a == "base" ? true : (b == "base" ? false : a < b) }
+            // The root profile ("default", or "base" in older setups) comes first.
+            .sorted { a, b in
+                let ra = ["default", "base"].contains(a), rb = ["default", "base"].contains(b)
+                return ra != rb ? ra : a < b
+            }
     }
 
     /// Reads a profile. Throws instead of returning nothing, so a damaged file is reported

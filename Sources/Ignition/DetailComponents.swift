@@ -65,7 +65,7 @@ struct ProfilesCard: View {
                 }
                 .toggleStyle(.switch).padding(.vertical, 12)
                 Divider()
-                Text("Apply installs the software saved in your setup, for example on a Mac restored from your backup. Turning it off never uninstalls it from this Mac.")
+                Text("Apply installs it on every Mac that uses your setup. Turning it off doesn't uninstall it here.")
                     .font(.callout).foregroundStyle(.secondary)
                     .padding(.vertical, 12)
             } else {
@@ -75,7 +75,7 @@ struct ProfilesCard: View {
                     row(name, have: have)
                 }
                 Divider()
-                Text("Apply installs the software that the profiles on a Mac list. Turn a profile on to add it there, off to remove it. Removing it never uninstalls it from this Mac.")
+                Text("Apply installs it on Macs that use these profiles. Turning one off doesn't uninstall it here.")
                     .font(.callout).foregroundStyle(.secondary)
                     .padding(.vertical, 12)
             }

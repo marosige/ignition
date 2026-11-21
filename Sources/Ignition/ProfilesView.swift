@@ -24,13 +24,14 @@ struct ProfilesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("A profile is a set of settings, software and files. Switch on the ones this Mac should follow; a profile that builds on another starts from it and adds its own things.")
-                    .foregroundStyle(.secondary)
+                InfoBox(state.simpleMode
+                    ? "Everything you save goes into \(state.mainProfile.capitalized). One profile is enough when your Macs are set up the same way. If they differ, add a profile per kind of Mac, for example Work: it gets everything in \(state.mainProfile.capitalized) plus its own apps and settings."
+                    : "Switch on the profiles this Mac uses. A profile built on another one gets everything in it, plus its own additions.")
                     .padding(.bottom, 4)
                 ForEach(tree, id: \.name) { entry in
                     ProfileCard(name: entry.name, depth: entry.depth) { editing = entry.name }
                 }
-                Button { creating = true } label: { Label("New Profile", systemImage: "plus") }
+                Button { creating = true } label: { Label("New Profile…", systemImage: "plus") }
                     .buttonStyle(.glass)
                     .controlSize(.large)
                     .padding(.top, 4)
@@ -40,12 +41,7 @@ struct ProfilesView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Profiles")
-        .toolbar { PageToolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { creating = true } label: { Label("New Profile", systemImage: "plus") }
-                    .help("New profile")
-            }
-        } }
+
         .sheet(isPresented: $creating) { NewProfileSheet() }
         .sheet(item: Binding(get: { editing.map(EditTarget.init) }, set: { editing = $0?.name })) { target in
             EditProfileSheet(name: target.name)
@@ -154,7 +150,7 @@ struct NewProfileSheet: View {
             .padding()
         }
         .frame(width: 520, height: 520)
-        .onAppear { parent = state.profileNames.contains("base") ? "base" : "" }
+        .onAppear { parent = state.mainProfile }
     }
 }
 
@@ -173,12 +169,8 @@ struct ProfileCard: View {
         let needed = state.requiredBy(name)
         let color = state.color(of: name)
         let packages = profile.packages.brews.count + profile.packages.casks.count + profile.packages.mas.count
-        // Desktop customizations this profile makes: Dock, Finder favorites, login apps.
-        // Files customizations: folder structure and dotfiles.
-        let files = (profile.directories.isEmpty ? 0 : 1)
-            + (Dotfiles.trackedPaths(profiles: [name]).isEmpty ? 0 : 1)
-        let desktop = (profile.dock != nil ? 1 : 0) + (profile.finderSidebar != nil ? 1 : 0)
-            + ((!profile.startup.apps.isEmpty || profile.startup.closeFinderWindows) ? 1 : 0)
+            + profile.packages.manual.count
+        let files = Dotfiles.trackedPaths(profiles: [name]).count
         HStack(alignment: .top, spacing: 8) {
             if depth > 0 {
                 Image(systemName: "arrow.turn.down.right")
@@ -198,17 +190,20 @@ struct ProfileCard: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Text(profile.extends.map { "Builds on \($0.capitalized)" } ?? "Stand-alone")
-                        .font(.callout).foregroundStyle(.secondary)
+                    if let parent = profile.extends {
+                        Text("Built on \(parent.capitalized)").font(.callout).foregroundStyle(.secondary)
+                    }
                     HStack(spacing: 14) {
                         stat("slider.horizontal.3", "\(profile.preferences.count)", profile.preferences.count == 1 ? "setting" : "settings")
-                        stat("shippingbox", "\(packages)", packages == 1 ? "package" : "packages")
-                        stat("macwindow", "\(desktop)", desktop == 1 ? "desktop change" : "desktop changes")
-                        stat("folder", "\(files)", files == 1 ? "file change" : "file changes")
+                        stat("square.grid.2x2", "\(packages)", packages == 1 ? "app" : "apps")
+                        if profile.dock != nil { stat("dock.rectangle", "", "Dock") }
+                        stat("doc.text", "\(files)", files == 1 ? "file" : "files")
                     }
                     .padding(.top, 2)
                 }
                 Spacer(minLength: 12)
+                // With a single profile there is nothing to switch.
+                if state.profileNames.count > 1 {
                 VStack(alignment: .trailing, spacing: 8) {
                     Toggle("", isOn: Binding(get: { on }, set: { _ in state.toggleActive(name) }))
                         .labelsHidden()
@@ -218,6 +213,7 @@ struct ProfileCard: View {
                               ? (on ? "This Mac follows it – switch off" : "Make this Mac follow it")
                               : "\(needed.map(\.capitalized).joined(separator: ", ")) builds on it")
                     Text(on ? "On this Mac" : "Off").font(.caption).foregroundStyle(.secondary)
+                }
                 }
             }
             .padding(16)
@@ -301,11 +297,11 @@ struct EditProfileSheet: View {
             }
             .formStyle(.grouped)
             HStack {
-                if name != "base" {
+                if name != state.mainProfile {
                     Button("Delete this profile…", role: .destructive) { confirmDelete = true }
                         .buttonStyle(.glass)
                         .tint(.red)
-                        .help("Removes its settings, packages and dotfiles from the repo on the next save. Nothing is uninstalled from this Mac.")
+                        .help("Its settings, apps and files are removed from your setup. Nothing is uninstalled from this Mac.")
                 }
                 Spacer()
                 Button("Done") { dismiss() }.buttonStyle(.glassProminent)
@@ -319,7 +315,7 @@ struct EditProfileSheet: View {
                 dismiss()
             }
         } message: {
-            Text("Removes its settings, packages and dotfiles from the repo on the next save. Nothing is uninstalled from this Mac.")
+            Text("Its settings, apps and files are removed from your setup. Nothing is uninstalled from this Mac.")
         }
     }
 

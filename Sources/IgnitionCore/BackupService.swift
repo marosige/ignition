@@ -85,8 +85,9 @@ public enum BackupService {
     /// the diff views expect (`…/<profile>/dotfiles/<file>`).
     public static func dotfileChanges(profile name: String) -> [(status: String, path: String)] {
         let fm = FileManager.default
-        func files(_ root: URL) -> [String: URL] {
+        func files(_ folder: URL) -> [String: URL] {
             var out: [String: URL] = [:]
+            let root = folder.resolvingSymlinksInPath()
             guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return out }
             for case let url as URL in walker where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
                 if [".DS_Store", ".gitkeep"].contains(url.lastPathComponent) { continue }

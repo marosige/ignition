@@ -493,7 +493,7 @@ struct PackagePills: View {
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(Color.orange.opacity(0.18), in: .capsule)
             .foregroundStyle(.orange)
-            .help("Needed by Ignition itself – Apply installs it automatically, no profile required")
+            .help("Ignition uses this tool and installs it when needed")
         } else {
             planPills
         }
@@ -1009,7 +1009,7 @@ struct InstalledView: View {
             if items.isEmpty {
                 if let scope = memory.scope {
                     ContentUnavailableView("\(state.title(of: scope)) has no software yet", systemImage: "shippingbox",
-                                           description: Text("Add software from This Mac with the profile pills, or install something new."))
+                                           description: Text("Save apps from This Mac, or install new ones."))
                 } else {
                     ContentUnavailableView("Nothing installed yet", systemImage: "mug")
                 }
@@ -1025,7 +1025,7 @@ struct InstalledView: View {
                 }
             }
         }
-        .navigationTitle("All Software")
+        .navigationTitle("Apps & Tools")
         // The green "Updated to …" only lives while you stay here; later the description is back.
         .onDisappear { store.updatedTo = [:]; store.updateFailures = [:] }
         .alert("Update failed", isPresented: Binding(get: { store.updateError != nil }, set: { if !$0 { store.updateError = nil } })) {
@@ -1041,6 +1041,10 @@ struct InstalledView: View {
             }
             if memory.updatesOnly, !store.updates.isEmpty {
                 ToolbarItem(placement: .primaryAction) { updateAllButton }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button { state.navigate(to: .brewDiscover) } label: { Label("Install…", systemImage: "plus") }
+                    .help("Find and install apps and tools from Homebrew and the App Store")
             }
         } }
         .task {
@@ -1257,7 +1261,7 @@ struct InstalledView: View {
             } else {
                 Button("Use Homebrew") { Task { await store.adopt(package, state: state) } }
                     .buttonStyle(.glass).controlSize(.small)
-                    .help("Let Homebrew manage this app from now on (it stays where it is and can then be updated here)")
+                    .help("Let Homebrew manage this app, so it can be updated here and reinstalled on restore")
             }
         }
         Button { openInstallerSearch(for: appName) } label: { Image(systemName: "magnifyingglass") }

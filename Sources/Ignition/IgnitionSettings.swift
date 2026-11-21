@@ -16,26 +16,8 @@ struct IgnitionSettingsView: View {
                 AdminPasswordRow()
             }
             Section {
-                Toggle(isOn: Binding(get: { !state.simpleMode }, set: { state.multipleProfiles = $0 })) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "square.stack.3d.up").font(.title3).foregroundStyle(.secondary).frame(width: 26)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Use profiles").font(.headline)
-                            Text(state.profileNames.count > 1
-                                 ? "You have \(state.profileNames.count) profiles, so profiles stay on."
-                                 : "Keep separate sets of apps and settings, for example a shared base plus extras for some Macs.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .toggleStyle(.switch)
-                .disabled(state.profileNames.count > 1)
-            } header: {
-                Text("Profiles")
-            }
-            Section {
                 PermissionsList()
-                InfoBox("Granted in System Settings › Privacy & Security. Ignition works without the optional one.")
+                InfoBox("Set in System Settings › Privacy & Security.")
             } header: {
                 Text("Permissions")
             }
@@ -52,7 +34,7 @@ struct IgnitionSettingsView: View {
                     Text("Uninstall Ignition")
                     Text("Clears the local data and moves Ignition to the Trash.")
                 }
-                InfoBox("Apps, settings and files that Apply set up stay as they are. Linked dotfiles are turned into ordinary files first, so they keep working.")
+                InfoBox("Apps, settings and files on this Mac are not touched.")
             } header: {
                 Text("Start Over")
             }

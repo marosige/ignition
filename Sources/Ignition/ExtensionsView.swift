@@ -45,7 +45,7 @@ struct ExtensionsView: View {
         Form {
             if tools.isEmpty {
                 Section {
-                    Text("Nothing here yet. Install VS Code, Cursor, IntelliJ IDEA or Android Studio, or put one in a profile, and its extensions show up in this list.")
+                    Text("No editor with extensions found. Install VS Code, Cursor, IntelliJ IDEA or Android Studio to see its extensions here.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -80,7 +80,7 @@ struct ExtensionsView: View {
             if !present {
                 Text("\(tool.title) is not installed on this Mac. Its extensions are installed by Apply once it is.")
             } else if !tool.canListInstalled {
-                Text("\(tool.title) cannot tell Ignition which plugins it has, so use Install on a plugin to add it (it does nothing if it is already there). Remove plugins inside the app.")
+                Text("\(tool.title) doesn't report its installed plugins. Add the ones you want here; remove them in \(tool.title).")
             }
         }
     }

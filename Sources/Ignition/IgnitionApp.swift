@@ -255,9 +255,7 @@ struct SidebarView: View {
             Section {
                 Label { Text("Overview") } icon: { Image(systemName: "flame.fill").foregroundStyle(.orange) }
                     .tag(Destination.overview)
-                if !state.simpleMode {
-                    Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
-                }
+                Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
                 Label { Text(state.usesGitHub ? "Save & Sync" : "Backup") } icon: { Image(systemName: syncSymbol).foregroundStyle(syncColor) }
                     .badge(syncBadge)
                     .tag(Destination.sync)
@@ -272,7 +270,7 @@ struct SidebarView: View {
             Section("Settings") {
                 ForEach(PrefCategory.allCases.filter { !PreferenceCatalog.defs(in: $0).isEmpty }) { c in
                     Label(c.title, systemImage: c.symbol)
-                        .badge(state.savedCount(in: c))
+                        .badge(state.unsavedCount(in: c))
                         .tag(Destination.pref(c))
                 }
             }
@@ -286,13 +284,12 @@ struct SidebarView: View {
                 Label("Dotfiles", systemImage: "doc.text").tag(Destination.dotfiles)
             }
             Section("Software") {
-                Label("All Software", systemImage: "square.grid.2x2")
+                Label("Apps & Tools", systemImage: "square.grid.2x2")
                     .badge(state.unplannedCount(store: store))
                     .tag(Destination.brewInstalled)
                 if !store.relevantTools(state: state).isEmpty {
                     Label("Extensions", systemImage: "puzzlepiece.extension").tag(Destination.extensions)
                 }
-                Label("Install Software", systemImage: "arrow.down.app").tag(Destination.brewDiscover)
             }
         }
         .listStyle(.sidebar)

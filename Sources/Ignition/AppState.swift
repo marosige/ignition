@@ -12,7 +12,7 @@ func promptForPassword(retry: Bool) -> String? {
         alert.messageText = retry ? "Incorrect password" : "Enter your Mac password"
         alert.informativeText = retry
             ? "Try again with the password you use to log in to this Mac."
-            : "Needed for changes that affect the whole Mac, such as installing apps. Ignition keeps it in memory until you quit."
+            : "Some changes need administrator rights. Ignition keeps the password in memory until you quit."
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         field.placeholderString = "Password"
         alert.accessoryView = field
@@ -141,11 +141,14 @@ final class AppState: ObservableObject {
         self.connected = FileManager.default.fileExists(atPath: AppPaths.repo.appendingPathComponent(".git").path)
         reloadProfiles()
         // First launch: an empty setup to start from. The Overview lists what to do; restoring is one click away.
-        if profileNames.isEmpty { createProfile("base"); reloadProfiles() }
+        if profileNames.isEmpty { createProfile("default"); reloadProfiles() }
         // Test runs only: IGNITION_OPEN=settings|sync|apply|software|dock opens that page first.
         if AppPaths.isTestRun, let page = ProcessInfo.processInfo.environment["IGNITION_OPEN"] {
-            let pages: [String: Destination] = ["settings": .settings, "sync": .sync, "apply": .apply, "software": .brewInstalled, "dock": .dock,
-                                                    "prefs": .pref(PrefCategory.allCases.first { !PreferenceCatalog.defs(in: $0).isEmpty }!)]
+            let pages: [String: Destination] = [
+                "overview": .overview, "settings": .settings, "sync": .sync, "apply": .apply, "software": .brewInstalled,
+                "dock": .dock, "finder": .finderSidebar, "login": .loginApps, "folders": .directories, "dotfiles": .dotfiles,
+                "extensions": .extensions, "discover": .brewDiscover, "profiles": .profiles,
+                "prefs": .pref(PrefCategory.allCases.first { !PreferenceCatalog.defs(in: $0).isEmpty }!)]
             if let d = pages[page] { destination = d; history = [d] }
         }
     }
@@ -179,14 +182,10 @@ final class AppState: ObservableObject {
 
     // MARK: Profiles
 
-    /// Profiles switched on in Settings. Without it, and with only one profile, Ignition hides everything about
-    /// profiles: there is one setup, and things are simply "saved" in it.
-    @Published var multipleProfiles = AppPaths.defaults.bool(forKey: "multipleProfiles") {
-        didSet { AppPaths.defaults.set(multipleProfiles, forKey: "multipleProfiles") }
-    }
-    var simpleMode: Bool { !multipleProfiles && profileNames.count <= 1 }
-    /// The profile everything goes into in simple mode.
-    var mainProfile: String { profileNames.first ?? "base" }
+    /// With a single profile, items are simply "saved"; profile names and pickers appear once there is a second one.
+    var simpleMode: Bool { profileNames.count <= 1 }
+    /// The root profile: "default" ("base" in setups made before it was renamed), which the others build on.
+    var mainProfile: String { profileNames.first ?? "default" }
     /// How a profile is named in a sentence ("Remove from Work", or "Remove from your setup" in simple mode).
     func title(of name: String) -> String { simpleMode ? "your setup" : name.capitalized }
     /// A profile's name on a chip or button ("Work", or "Saved" in simple mode).
@@ -291,10 +290,10 @@ final class AppState: ObservableObject {
         }
         device.activeProfiles = device.activeProfiles.filter { profileNames.contains($0) }
         if device.activeProfiles.isEmpty {
-            device.activeProfiles = [profileNames.contains("base") ? "base" : (profileNames.first ?? "base")]
+            device.activeProfiles = [mainProfile]
         }
         if !profileNames.contains(device.editingProfile) {
-            device.editingProfile = layers.last ?? profileNames.first ?? "base"
+            device.editingProfile = layers.last ?? mainProfile
         }
         saveDevice()
         refreshChanges()
@@ -333,7 +332,7 @@ final class AppState: ObservableObject {
     }
 
     func deleteProfile(_ name: String) {
-        guard name != "base" else { return }
+        guard name != mainProfile else { return }
         for other in profileNames where profiles[other]?.extends == name { setParent(nil, of: other) }
         do { try ConfigStore.deleteProfile(name) } catch { errorMessage = error.localizedDescription }
         device.activeProfiles.removeAll { $0 == name }
@@ -487,6 +486,11 @@ final class AppState: ObservableObject {
     func controlOrigin(for def: PreferenceDef) -> PrefOrigin? {
         let all = origins(for: def)
         return all.last(where: \.active) ?? all.last
+    }
+
+    /// Settings in a category that this Mac changed and the setup does not have yet (the sidebar badge).
+    func unsavedCount(in category: PrefCategory) -> Int {
+        PreferenceCatalog.defs(in: category).filter { isChangedHere($0) && !isPlanned($0) }.count
     }
 
     func savedCount(in category: PrefCategory) -> Int {

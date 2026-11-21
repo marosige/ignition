@@ -387,8 +387,8 @@ public struct DeviceConfig: Codable, Equatable {
     /// Branch to sync. Empty means the repository's default branch.
     public var branch: String = ""
     /// Profile names layered in order. `base` should normally come first.
-    public var activeProfiles: [String] = ["base"]
-    public var editingProfile: String = "base"
+    public var activeProfiles: [String] = ["default"]
+    public var editingProfile: String = "default"
     /// When the plan was last applied to this Mac (nil: never).
     public var lastApplied: Date?
     /// Fingerprint of the plan that was applied, to notice later edits.
@@ -410,8 +410,8 @@ public struct DeviceConfig: Codable, Equatable {
         repository = try c.decodeIfPresent(String.self, forKey: .repository) ?? ""
         configFolder = try c.decodeIfPresent(String.self, forKey: .configFolder) ?? "ignition"
         branch = try c.decodeIfPresent(String.self, forKey: .branch) ?? ""
-        activeProfiles = try c.decodeIfPresent([String].self, forKey: .activeProfiles) ?? ["base"]
-        editingProfile = try c.decodeIfPresent(String.self, forKey: .editingProfile) ?? "base"
+        activeProfiles = try c.decodeIfPresent([String].self, forKey: .activeProfiles) ?? ["default"]
+        editingProfile = try c.decodeIfPresent(String.self, forKey: .editingProfile) ?? "default"
         lastApplied = try c.decodeIfPresent(Date.self, forKey: .lastApplied)
         lastAppliedPlan = try c.decodeIfPresent(String.self, forKey: .lastAppliedPlan)
         applySteps = try c.decodeIfPresent([String].self, forKey: .applySteps)

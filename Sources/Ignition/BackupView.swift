@@ -81,7 +81,8 @@ extension AppState {
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         restoreBackup(from: file.url)
-        navigate(to: .apply)
+        // Several profiles: first choose which ones this Mac uses, then apply.
+        navigate(to: profileNames.count > 1 ? .profiles : .apply)
     }
 
     /// Replaces this Mac's profiles with the ones in the backup.
@@ -152,7 +153,7 @@ struct BackupView: View {
         Form {
             Section {
                 ZipButtons()
-                InfoBox("Keep the file somewhere safe, such as iCloud Drive, a USB drive or a network share.")
+                InfoBox("Keep the file off this Mac, for example in iCloud Drive or on a USB drive.")
             } header: {
                 Text("Backup File")
             }

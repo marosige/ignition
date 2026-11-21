@@ -62,7 +62,7 @@ struct OverviewView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Not Saved Yet").font(.title3.weight(.semibold))
-                    Text("Click a row to look it over, or save it right away.").font(.caption).foregroundStyle(.secondary)
+                    Text("Open a row to review it, or save it from here.").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if state.simpleMode {
@@ -570,7 +570,7 @@ struct ApplyView: View {
             } header: {
                 Label("Install by hand (\(missing.count))", systemImage: "globe")
             } footer: {
-                Text("Not in Homebrew or the App Store, so Apply cannot install them. Search for the installer; they leave this list once the app is in Applications.")
+                Text("Ignition can't install these. Download them yourself; they leave this list once they are installed.")
             }
         }
     }

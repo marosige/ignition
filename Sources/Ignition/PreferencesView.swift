@@ -645,7 +645,7 @@ struct MenuBarAppsSection: View {
         } header: {
             Text(MenuBarSettings.title)
         } footer: {
-            Text("Saved in \(state.title(of: target)) and synced with GitHub. Apps you do not list are left as they are.")
+            Text("Apps not listed here are left as they are.")
         }
     }
 }

@@ -357,7 +357,7 @@ struct DockEditorView: View {
             Button("Load", role: .destructive) { importConfirmed = true; importDock() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This reads the Dock as it is on this Mac and overwrites the layout listed here. Your Dock itself is not changed.")
+            Text("The list here is replaced with this Mac's Dock. The Dock itself doesn't change.")
         }
         .sheet(isPresented: $showPicker) {
             AppPickerSheet { app in update { $0.append(DockItem(kind: .app, path: collapseTilde(app.path))) } }
@@ -588,7 +588,7 @@ struct LoginAppsView: View {
                     HStack(spacing: 6) {
                         if agentCurrent {
                             sourceTag("Opened by Ignition", "flame.fill", .secondary,
-                                      help: "Ignition opens this app at login with its own launch agent (installed by Apply). It is not a login item in System Settings and Ignition does not depend on it.")
+                                      help: "Opened at login by Ignition's login script, not by System Settings.")
                         } else {
                             sourceTag("Not applied yet", "exclamationmark.circle", .orange, help: "Apply sets it up on this Mac")
                         }
