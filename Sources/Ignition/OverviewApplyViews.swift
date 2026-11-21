@@ -44,10 +44,6 @@ struct OverviewView: View {
                 ForEach(others.filter { $0.id == "apply" }) { todo in navRow(todo) }
                 if !unsaved.isEmpty { unsavedCard(unsaved) }
                 ForEach(others.filter { $0.id != "apply" }) { todo in navRow(todo) }
-                HStack(spacing: 16) {
-                    Button("Restore from a Backup…") { state.restoreBackupInteractively() }
-                }
-                .buttonStyle(.link).font(.callout)
             }
             .padding(28)
             .frame(maxWidth: 720, alignment: .leading)
