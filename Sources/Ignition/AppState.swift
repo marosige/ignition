@@ -25,6 +25,27 @@ func promptForPassword(retry: Bool) -> String? {
     return Thread.isMainThread ? ask() : DispatchQueue.main.sync(execute: ask)
 }
 
+/// First time administrator rights are needed: how should Ignition get the password?
+func chooseAdminMode() -> PrivilegedMode? {
+    let ask: () -> PrivilegedMode? = {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "How should Ignition ask for your password?"
+        alert.informativeText = "Some changes need administrator rights.\n\nEnter it in Ignition: you type the password once and Ignition keeps it in memory until you quit.\n\nAsk macOS each time: macOS shows its own dialog and Ignition never sees the password.\n\nYou can change this in Settings."
+        alert.addButton(withTitle: "Ask macOS Each Time")
+        alert.addButton(withTitle: "Enter It in Ignition")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.level = .floating
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return .system
+        case .alertSecondButtonReturn: return .remember
+        default: return nil
+        }
+    }
+    return Thread.isMainThread ? ask() : DispatchQueue.main.sync(execute: ask)
+}
+
 /// One profile that sets a preference.
 struct PrefOrigin: Identifiable {
     let profile: String
@@ -108,6 +129,7 @@ final class AppState: ObservableObject {
 
     init() {
         Privileged.passwordProvider = promptForPassword
+        Privileged.modeProvider = chooseAdminMode
         let device = ConfigStore.loadDevice()
         self.device = device
         self.token = AppPaths.isTestRun ? "" : (Keychain.load(account: "github-token") ?? "")

@@ -20,9 +20,17 @@ public enum Privileged {
         }
     }
 
-    /// The mode to use now: the user's choice in Settings, else "enter it once" (one prompt per session instead
-    /// of a system dialog for every command).
-    private static func resolvedMode() -> PrivilegedMode? { mode ?? .remember }
+    /// Asks the user which of the two they want (shown the first time administrator rights are needed).
+    public static var modeProvider: (() -> PrivilegedMode?)?
+
+    /// The mode to use now, asking once if there is no choice yet. Nil when the user cancels.
+    private static func resolvedMode() -> PrivilegedMode? {
+        if let mode { return mode }
+        guard let modeProvider else { return .remember }
+        guard let chosen = modeProvider() else { return nil }
+        mode = chosen
+        return chosen
+    }
 
     /// Asks the user for their password. `retry` is true after a wrong one.
     public static var passwordProvider: ((_ retry: Bool) -> String?)?

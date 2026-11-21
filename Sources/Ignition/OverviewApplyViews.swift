@@ -653,7 +653,7 @@ extension AppState {
 
 /// Choose how Ignition gets administrator rights: type the password once, or let macOS ask every time.
 struct AdminPasswordRow: View {
-    @State private var mode: PrivilegedMode = Privileged.mode ?? .remember
+    @State private var mode: PrivilegedMode? = Privileged.mode
 
     var body: some View {
         HStack(spacing: 12) {
@@ -664,8 +664,9 @@ struct AdminPasswordRow: View {
             }
             Spacer()
             Picker("", selection: Binding(get: { mode }, set: { mode = $0; Privileged.mode = $0 })) {
-                Text("Ask once per session").tag(PrivilegedMode.remember)
-                Text("Ask macOS every time").tag(PrivilegedMode.system)
+                Text("Ask me when needed").tag(PrivilegedMode?.none)
+                Text("Enter it in Ignition").tag(PrivilegedMode?.some(.remember))
+                Text("Ask macOS every time").tag(PrivilegedMode?.some(.system))
             }
             .labelsHidden().fixedSize()
         }
@@ -673,8 +674,9 @@ struct AdminPasswordRow: View {
 
     private var caption: String {
         switch mode {
-        case .remember: return "Ignition asks once and keeps the password in memory until you quit."
-        case .system: return "macOS asks in its own dialog for each change. Ignition never sees the password."
+        case .none: return "Ignition asks the first time a change needs it."
+        case .remember?: return "You type it into Ignition once; it stays in memory until you quit."
+        case .system?: return "macOS asks in its own dialog for each change. Ignition never sees the password."
         }
     }
 }

@@ -10,6 +10,13 @@ struct IgnitionApp: App {
     @StateObject private var installedMemory = InstalledMemory()
     @StateObject private var settingsMemory = SettingsMemory()
 
+    init() {
+        // Run as a regular app even when started from a terminal (without an app bundle), so the window gets
+        // keyboard focus and text fields accept typing.
+        NSApplication.shared.setActivationPolicy(.regular)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
     var body: some Scene {
         WindowGroup("Ignition") {
             ContentView()
