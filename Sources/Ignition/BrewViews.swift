@@ -969,7 +969,7 @@ struct InstalledView: View {
     private var filtered: [SoftwareItem] {
         items.filter { item in
             guard memory.query.isEmpty || item.name.localizedCaseInsensitiveContains(memory.query) || item.desc.localizedCaseInsensitiveContains(memory.query) else { return false }
-            if memory.updatesOnly, store.updates[item.ref.key] == nil { return false }
+            if memory.updatesOnly, store.updates[item.ref.key] == nil, store.updatedTo[item.ref.key] == nil { return false }
             switch memory.sourceFilter {
             case .all: break
             case .apps: if item.source != .cask { return false }
@@ -1004,7 +1004,12 @@ struct InstalledView: View {
                     ContentUnavailableView("Nothing installed yet", systemImage: "mug")
                 }
             } else if filtered.isEmpty {
-                ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle")
+                if memory.updatesOnly {
+                    ContentUnavailableView("All done", systemImage: "checkmark.circle",
+                                           description: Text("Everything is up to date."))
+                } else {
+                    ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle")
+                }
             }
         }
         .navigationTitle("All Software")
@@ -1054,13 +1059,13 @@ struct InstalledView: View {
             [("", "This Mac")]
             + state.profileNames.map { ($0, state.label(of: $0) + (state.layers.contains($0) ? "" : " (not on this Mac)")) }
             + [("~notsaved", "Not saved")]
-            + (store.updates.isEmpty ? [] : [("~updates", "Updatable")])
+            + (store.updates.isEmpty && !memory.updatesOnly ? [] : [("~updates", "Updatable")])
         // Built from buttons rather than a Picker: a native segmented control cannot color one segment, and the
         // updates segment should quietly stand out.
         HStack(spacing: 2) {
             ForEach(options, id: \.tag) { option in
                 let selected = selection.wrappedValue == option.tag
-                let accent = option.tag == "~updates"
+                let accent = option.tag == "~updates" && !store.updates.isEmpty
                 Button { selection.wrappedValue = option.tag } label: {
                     Text(option.title)
                         .font(.callout.weight(selected ? .semibold : .regular))
