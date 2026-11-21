@@ -221,7 +221,77 @@ struct ConnectionSheet: View {
     /// A name to suggest for the repository.
     private let suggestedRepoName = "ignition-data"
 
+    @State private var showHelp = false
+
     var body: some View {
+        if inline { loginBody } else { sheetBody }
+    }
+
+    /// The GitHub side before anything is connected: a sign-in screen, with the guide one click away.
+    private var loginBody: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                Image(systemName: "icloud.and.arrow.up.fill")
+                    .font(.system(size: 40)).foregroundStyle(.white)
+                    .frame(width: 84, height: 84)
+                    .background(Color.black.opacity(0.55), in: .rect(cornerRadius: 24))
+                    .glassEffect(.regular, in: .rect(cornerRadius: 24))
+                VStack(spacing: 6) {
+                    Text("Connect to GitHub").font(.largeTitle.bold())
+                    Text("Your setup is kept in a private repository in your own GitHub account.")
+                        .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                VStack(spacing: 0) {
+                    // The content types let a password manager offer the saved repository and token.
+                    TextField("Repository", text: $state.device.repository, prompt: Text("owner/repo or GitHub URL"))
+                        .textContentType(.username)
+                        .padding(14)
+                    Divider()
+                    SecureField("Access token", text: $state.token, prompt: Text("Fine-grained personal access token"))
+                        .textContentType(.password)
+                        .padding(14)
+                }
+                .textFieldStyle(.plain)
+                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                .frame(maxWidth: 420)
+                Button {
+                    Task { await state.connect() }
+                } label: {
+                    Text(state.busy ? "Connecting…" : "Connect").frame(maxWidth: 420).padding(.vertical, 4)
+                }
+                .buttonStyle(.glassProminent).controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+                .disabled(state.busy || state.device.repository.isEmpty || state.token.isEmpty)
+                VStack(spacing: 10) {
+                    Button { showHelp = true } label: { Label("How do I set this up?", systemImage: "questionmark.circle") }
+                        .buttonStyle(.link)
+                    DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
+                        VStack(spacing: 8) {
+                            TextField("Device name", text: $state.device.deviceName, prompt: Text("Mac mini"))
+                            TextField("Config folder in the repo", text: $state.device.configFolder, prompt: Text("ignition"))
+                            TextField("Branch", text: $state.device.branch, prompt: Text("Repository default"))
+                        }
+                        .textFieldStyle(.roundedBorder).padding(.top, 8)
+                    }
+                    .frame(maxWidth: 420)
+                    Text("The token is stored in your Keychain, never in the plan or the uploaded files.")
+                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 28).padding(.vertical, 40)
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Save & Sync")
+        .sheet(isPresented: $showHelp) {
+            VStack(spacing: 0) {
+                ScrollView { guide.padding(24) }
+                HStack { Spacer(); Button("Done") { showHelp = false }.buttonStyle(.glassProminent) }.padding()
+            }
+            .frame(width: 560, height: 620)
+        }
+    }
+
+    private var sheetBody: some View {
         VStack(spacing: 0) {
             Form {
                 Section {
@@ -270,8 +340,7 @@ struct ConnectionSheet: View {
             }
             .padding()
         }
-        .frame(width: inline ? nil : 560, height: inline ? nil : 640)
-        .navigationTitle(inline ? "Save & Sync" : "")
+        .frame(width: 560, height: 640)
         .onAppear { showGuide = state.device.repository.isEmpty || state.token.isEmpty }
     }
 
