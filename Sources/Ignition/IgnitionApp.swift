@@ -231,8 +231,10 @@ struct SidebarView: View {
         // fades under the window's toolbar.
         list
             .safeAreaBar(edge: .top, spacing: 0) {
-                VStack(spacing: 8) {
+                // One floating panel above the list: the Mac, and the places that are always one click away.
+                VStack(spacing: 6) {
                     DeviceCard()
+                    Divider().opacity(0.5)
                     VStack(spacing: 1) {
                         PinnedRow(title: "Overview", symbol: "flame.fill", color: .orange, destination: .overview, selection: $selection)
                         if !state.simpleMode {
@@ -246,6 +248,9 @@ struct SidebarView: View {
                         PinnedRow(title: "Settings", symbol: "gearshape", color: .secondary, destination: .settings, selection: $selection)
                     }
                 }
+                .padding(8)
+                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
                 .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 12)
             }
             .scrollEdgeEffectStyle(.soft, for: .top)
@@ -357,8 +362,7 @@ struct DeviceCard: View {
             .help("About this Mac")
             .popover(isPresented: $showInfo, arrowEdge: .trailing) { details }
         }
-        .padding(10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+        .padding(.horizontal, 4).padding(.top, 4)
     }
 
     /// "About This Mac", plus the profiles it follows.

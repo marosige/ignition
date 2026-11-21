@@ -12,9 +12,6 @@ struct OverviewView: View {
     @EnvironmentObject var settingsMemory: SettingsMemory
     @EnvironmentObject var installedMemory: InstalledMemory
     @ObservedObject private var updater = AppUpdater.shared
-    /// Hidden rows: row id to the state it was hidden in (it comes back when that changes).
-    @State private var hidden: [String: String] = (AppPaths.defaults.dictionary(forKey: "hiddenTodos") as? [String: String]) ?? [:]
-    @State private var showHidden = false
 
     struct Todo: Identifiable {
         let id: String
@@ -33,8 +30,7 @@ struct OverviewView: View {
 
     var body: some View {
         let all = todos
-        let visible = all.filter { !$0.hideable || hidden[$0.id] != $0.signature || showHidden }
-        let hiddenCount = all.count - all.filter { !$0.hideable || hidden[$0.id] != $0.signature }.count
+        let visible = all
         let unsaved = visible.filter { $0.saveAll != nil }
         let others = visible.filter { $0.saveAll == nil }
         ScrollView {
@@ -49,11 +45,6 @@ struct OverviewView: View {
                 if !unsaved.isEmpty { unsavedCard(unsaved) }
                 ForEach(others.filter { $0.id != "apply" }) { todo in navRow(todo) }
                 HStack(spacing: 16) {
-                    if hiddenCount > 0 {
-                        Button(showHidden ? "Hide dismissed items" : "Show \(hiddenCount) dismissed item\(hiddenCount == 1 ? "" : "s")") {
-                            showHidden.toggle()
-                        }
-                    }
                     Button("Restore from a Backup…") { state.restoreBackupInteractively() }
                 }
                 .buttonStyle(.link).font(.callout)
@@ -77,14 +68,16 @@ struct OverviewView: View {
                 }
                 Spacer()
                 if state.simpleMode {
-                    Button("Save Everything") { for r in rows { r.saveAll?(state.mainProfile) } }
-                        .buttonStyle(.glassProminent).controlSize(.large)
+                    Button { for r in rows { r.saveAll?(state.mainProfile) } } label: {
+                        Label("Save Everything", systemImage: "tray.and.arrow.down.fill")
+                    }
+                    .buttonStyle(.glassProminent).controlSize(.large)
                 } else {
-                    Menu("Save Everything") {
+                    Menu {
                         ForEach(state.profileNames, id: \.self) { name in
                             Button(state.label(of: name)) { for r in rows { r.saveAll?(name) } }
                         }
-                    }
+                    } label: { Label("Save Everything", systemImage: "tray.and.arrow.down.fill") }
                     .menuStyle(.button).buttonStyle(.glassProminent).controlSize(.large).fixedSize()
                 }
             }
@@ -115,17 +108,18 @@ struct OverviewView: View {
             .buttonStyle(.plain)
             if let saveAll = todo.saveAll {
                 if state.simpleMode {
-                    Button(todo.saveLabel == "Save All" ? "Save" : todo.saveLabel) { saveAll(state.mainProfile) }
-                        .buttonStyle(.glass).controlSize(.small)
-                } else {
-                    Menu("Save") {
-                        ForEach(state.profileNames, id: \.self) { name in Button(state.label(of: name)) { saveAll(name) } }
+                    Button { saveAll(state.mainProfile) } label: {
+                        Label(todo.saveLabel == "Save All" ? "Save" : todo.saveLabel, systemImage: "tray.and.arrow.down")
                     }
+                    .buttonStyle(.glass).controlSize(.small)
+                } else {
+                    Menu {
+                        ForEach(state.profileNames, id: \.self) { name in Button(state.label(of: name)) { saveAll(name) } }
+                    } label: { Label("Save", systemImage: "tray.and.arrow.down") }
                     .menuStyle(.button).buttonStyle(.glass).controlSize(.small).fixedSize()
                 }
             }
             Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-            if todo.hideable { hideButton(todo) }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
     }
@@ -141,19 +135,6 @@ struct OverviewView: View {
                 Text("Ignite a reproducible Mac.").font(.title3).foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func hideButton(_ todo: Todo) -> some View {
-        let isHidden = hidden[todo.id] == todo.signature
-        return Button {
-            if isHidden { hidden[todo.id] = nil } else { hidden[todo.id] = todo.signature }
-            AppPaths.defaults.set(hidden, forKey: "hiddenTodos")
-        } label: {
-            Image(systemName: isHidden ? "arrow.uturn.backward.circle.fill" : "xmark.circle.fill")
-                .font(.title3).foregroundStyle(.tertiary)
-        }
-        .buttonStyle(.plain)
-        .help(isHidden ? "Show it again" : "Not needed: hide this until it changes")
     }
 
     /// A row that opens its page; the hide button sits at the end, like on the rows with their own buttons.
@@ -172,7 +153,6 @@ struct OverviewView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            if todo.hideable { hideButton(todo) }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
