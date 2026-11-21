@@ -182,7 +182,7 @@ extension ContentView {
     /// The System Settings page that fixes the permission problem the message talks about (nil: none).
     static func settingsPane(for message: String) -> String? {
         let text = message.lowercased()
-        if text.contains("app management") { return "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles" }
+        if text.contains("app management") || text.contains("operation not permitted") { return "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles" }
         if text.contains("full disk access") { return "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles" }
         if text.contains("automation") { return "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation" }
         return nil
