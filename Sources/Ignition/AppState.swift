@@ -9,6 +9,7 @@ func promptForPassword(retry: Bool) -> String? {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.alertStyle = .informational
+        alert.icon = NSImage(systemSymbolName: "lock.shield", accessibilityDescription: nil)
         alert.messageText = retry ? "Incorrect password" : "Enter your Mac password"
         alert.informativeText = retry
             ? "Try again with the password you use to log in to this Mac."
@@ -34,8 +35,9 @@ func chooseAdminMode() -> PrivilegedMode? {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.alertStyle = .informational
-        alert.messageText = "How should Ignition ask for your password?"
-        alert.informativeText = "Some changes need administrator rights.\n\nEnter it in Ignition: you type the password once and Ignition keeps it in memory until you quit.\n\nAsk macOS each time: macOS shows its own dialog and Ignition never sees the password.\n\nYou can change this in Settings."
+        alert.messageText = "Administrator password"
+        alert.informativeText = "This change needs it. Type it into Ignition once, or let macOS ask each time (Ignition never sees it). You can change this in Settings."
+        alert.icon = NSImage(systemSymbolName: "lock.shield", accessibilityDescription: nil)
         alert.addButton(withTitle: "Ask macOS Each Time")
         alert.addButton(withTitle: "Enter It in Ignition")
         alert.addButton(withTitle: "Cancel")
