@@ -38,15 +38,15 @@ public enum Dotfiles {
     private static func files(of profiles: [String]) -> [String: (String, URL)] {
         var map: [String: (String, URL)] = [:]
         for name in profiles {
-            // Resolved, so the relative paths come out right when the folder sits behind a symlink (/tmp → /private/tmp).
-            let root = AppPaths.dotfilesDir(name).resolvingSymlinksInPath()
-            guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else { continue }
+            let root = AppPaths.dotfilesDir(name)
+            // Relative URLs from the enumerator itself: right even when the folder sits behind a symlink (/tmp).
+            guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                                             options: [.producesRelativePathURLs]) else { continue }
             for case let url as URL in walker {
                 let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                 guard values?.isRegularFile == true || values?.isSymbolicLink == true else { continue }
                 if ignored.contains(url.lastPathComponent) { continue }
-                let rel = String(url.path.dropFirst(root.path.count + 1))
-                map[rel] = (name, url)
+                map[url.relativePath] = (name, root.appendingPathComponent(url.relativePath))
             }
         }
         return map

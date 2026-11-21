@@ -87,11 +87,11 @@ public enum BackupService {
         let fm = FileManager.default
         func files(_ folder: URL) -> [String: URL] {
             var out: [String: URL] = [:]
-            let root = folder.resolvingSymlinksInPath()
-            guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return out }
+            guard let walker = fm.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey],
+                                             options: [.producesRelativePathURLs]) else { return out }
             for case let url as URL in walker where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
                 if [".DS_Store", ".gitkeep"].contains(url.lastPathComponent) { continue }
-                out[String(url.path.dropFirst(root.path.count + 1))] = url
+                out[url.relativePath] = folder.appendingPathComponent(url.relativePath)
             }
             return out
         }
