@@ -35,10 +35,9 @@ struct IgnitionSettingsView: View {
             }
             Section {
                 PermissionsList()
+                InfoBox("Granted in System Settings › Privacy & Security. Ignition works without the optional one.")
             } header: {
                 Text("Permissions")
-            } footer: {
-                Text("Granted in System Settings › Privacy & Security. Ignition works without the optional one.")
             }
             Section {
                 LabeledContent {
@@ -53,10 +52,9 @@ struct IgnitionSettingsView: View {
                     Text("Uninstall Ignition")
                     Text("Clears the local data and moves Ignition to the Trash.")
                 }
+                InfoBox("Apps, settings and files that Apply set up stay as they are. Linked dotfiles are turned into ordinary files first, so they keep working.")
             } header: {
                 Text("Start Over")
-            } footer: {
-                Text("Apps, settings and files that Apply set up stay as they are. Linked dotfiles are turned into ordinary files first, so they keep working.")
             }
         }
         .formStyle(.grouped)

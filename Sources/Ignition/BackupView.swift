@@ -152,10 +152,9 @@ struct BackupView: View {
         Form {
             Section {
                 ZipButtons()
+                InfoBox("Keep the file somewhere safe, such as iCloud Drive, a USB drive or a network share.")
             } header: {
                 Text("Backup File")
-            } footer: {
-                Text("Keep the file somewhere safe, such as iCloud Drive, a USB drive or a network share.")
             }
             Section {
                 if changes.isEmpty {

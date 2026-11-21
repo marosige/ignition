@@ -119,6 +119,24 @@ struct SaveFromMacRow: View {
     }
 }
 
+/// A note in a bordered box with an info icon: the one look for explanations, in lists and forms alike.
+struct InfoBox: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle").foregroundStyle(.secondary)
+            Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .font(.callout)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.14)))
+    }
+}
+
 /// What a page is for, in one or two sentences, as its first row: the same place and look on every page,
 /// instead of notes scattered in headers and footers.
 struct PageIntro: View {
@@ -126,9 +144,7 @@ struct PageIntro: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text)
-            .font(.callout).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        InfoBox(text)
             .padding(.bottom, 4)
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
