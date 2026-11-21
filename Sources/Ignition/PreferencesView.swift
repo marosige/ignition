@@ -78,7 +78,7 @@ struct PreferencesView: View {
                                 Text("This Mac")
                                 Text("Saved").frame(width: PreferenceRow.savedColumn, alignment: .leading)
                             }
-                            .font(.caption).foregroundStyle(.tertiary)
+                            .foregroundStyle(.tertiary)
                         }
                     }
                 }
