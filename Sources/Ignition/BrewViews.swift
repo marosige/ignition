@@ -147,6 +147,8 @@ final class BrewStore: ObservableObject {
     @Published var lastUpdateCheck: Date?
     /// Why the last update failed (shown in an alert on the Installed page).
     @Published var updateError: String?
+    /// Items whose update failed: key to the log, shown as a red pill that opens it (to copy and pass on).
+    @Published var updateFailures: [String: String] = [:]
 
     var installedIDs: Set<String> { Set(installed.map(\.id)) }
 
@@ -235,6 +237,8 @@ final class BrewStore: ObservableObject {
         working.insert(key)
         logs[key] = []
         let before = updates
+        var failedLog: String?
+        if let ref { updateFailures[ref.key] = nil } else { updateFailures = [:] }
         lastUpgradeKey = nil
         if let ref { updatingNow = [ref.key]; updatedTo[ref.key] = nil } else { updatingNow = []; updatedTo = [:] }
         let ok = await Task.detached { [weak self] () -> Bool in
@@ -264,11 +268,15 @@ final class BrewStore: ObservableObject {
                 logs[key, default: []].append("Cancelled: no password, nothing was changed.")
             } else {
                 logs[key, default: []].append("✗ the update did not finish")
-                updateError = "Could not update \(ref?.title ?? "everything")." + (tail.isEmpty ? "" : "\n\n" + String(tail.suffix(700)))
+                failedLog = (logs[key] ?? []).joined(separator: "\n")
             }
         }
         await refreshEverything()
         await checkUpdates(refresh: false)
+        if let failedLog {
+            // One item: its own pill. Everything: the items that are still outdated share the log.
+            if let ref { updateFailures[ref.key] = failedLog } else { for key in updates.keys { updateFailures[key] = failedLog } }
+        }
         // Whatever was outdated before and is not any more got its update.
         for (itemKey, info) in before where updates[itemKey] == nil { updatedTo[itemKey] = info.to }
     }
@@ -281,6 +289,7 @@ final class BrewStore: ObservableObject {
         lastUpgradeKey = nil
         for item in items {
             let key = item.ref.key
+            updateFailures[key] = nil
             updatingNow = [key]
             let ok = await Task.detached { [weak self] () -> Bool in
                 let log: (String) -> Void = { line in Task { @MainActor in self?.logs["all", default: []].append(line) } }
@@ -299,7 +308,7 @@ final class BrewStore: ObservableObject {
                     logs["all", default: []].append("Cancelled: no password, \(item.ref.title) was not changed.")
                 } else {
                     logs["all", default: []].append("✗ \(item.ref.title) did not update")
-                    updateError = "Could not update \(item.ref.title)." + (tail.isEmpty ? "" : "\n\n" + String(tail.suffix(700)))
+                    updateFailures[key] = (logs["all"] ?? []).joined(separator: "\n")
                 }
             }
         }
@@ -1015,7 +1024,7 @@ struct InstalledView: View {
         .navigationTitle("All Software")
         .navigationSubtitle("\(filtered.count) of \(items.count)")
         // The green "Updated to …" only lives while you stay here; later the description is back.
-        .onDisappear { store.updatedTo = [:] }
+        .onDisappear { store.updatedTo = [:]; store.updateFailures = [:] }
         .alert("Update failed", isPresented: Binding(get: { store.updateError != nil }, set: { if !$0 { store.updateError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -1051,6 +1060,7 @@ struct InstalledView: View {
             set: { value in
                 memory.sourceFilter = .all
                 memory.stateFilter = .all
+                if value != "~updates" { store.updatedTo = [:]; store.updateFailures = [:] }
                 memory.updatesOnly = value == "~updates"
                 memory.needsProfileOnly = value == "~notsaved"
                 memory.scope = value.hasPrefix("~") || value.isEmpty ? nil : value
@@ -1284,7 +1294,9 @@ struct InstalledView: View {
                             let waiting = store.working.contains("all")
                             statusPill((waiting ? "Waiting · " : "") + "\(shortVersion(info.from)) → \(shortVersion(info.to))",
                                        color: waiting ? .secondary : .orange)
-                        } else if let to = store.updatedTo[key] {
+                        } else if memory.updatesOnly, let log = store.updateFailures[key] {
+                            UpdateFailurePill(title: item.name, log: log)
+                        } else if memory.updatesOnly, let to = store.updatedTo[key] {
                             statusPill("Updated to \(shortVersion(to))", symbol: "checkmark.circle.fill", color: .green)
                         }
                     }
@@ -1307,6 +1319,48 @@ struct InstalledView: View {
             if item.installed, case .manual(let appName) = item.ref { otherActions(appName) }
             PackagePills(ref: item.ref, comment: item.desc)
             if item.installed { UninstallButton(ref: item.ref, assumeInstalled: true) } else { missingActions(item) }
+        }
+    }
+}
+
+/// A red pill for a failed update; clicking it shows the log, which can be copied.
+struct UpdateFailurePill: View {
+    let title: String
+    let log: String
+    @State private var open = false
+
+    var body: some View {
+        Button { open = true } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                Text("Update failed")
+            }
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(Color.red.opacity(0.16), in: .capsule)
+            .foregroundStyle(Color.red)
+        }
+        .buttonStyle(.plain)
+        .help("Show what went wrong")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(title) could not be updated").font(.headline)
+                ScrollView {
+                    Text(log.isEmpty ? "No output." : String(log.suffix(4000)))
+                        .font(.caption.monospaced()).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: 180)
+                HStack {
+                    Spacer()
+                    Button("Copy Log") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString("\(title): update failed\n\n\(log)", forType: .string)
+                    }
+                    Button("Done") { open = false }.keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(16).frame(width: 420)
         }
     }
 }
