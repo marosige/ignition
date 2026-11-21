@@ -42,7 +42,6 @@ struct ProfileTargetPicker: View {
 
     private var picker: some View {
         HStack(spacing: 10) {
-            Text("Edit for").font(.callout).foregroundStyle(.secondary)
             // A segmented-control sized strip; each profile keeps its own icon and color.
             HStack(spacing: 4) {
                 ForEach(state.profileNames, id: \.self) { name in
@@ -76,9 +75,6 @@ struct ProfileTargetPicker: View {
             }
             .padding(3)
             .background(Color.primary.opacity(0.06), in: .capsule)
-            if !state.layers.contains(state.device.editingProfile) {
-                Text("not on this Mac").font(.caption).foregroundStyle(.orange)
-            }
         }
     }
 }

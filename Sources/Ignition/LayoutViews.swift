@@ -273,7 +273,6 @@ struct DockEditorView: View {
     var body: some View {
         List {
             PageIntro("The apps and folders in your Dock, left to right. Apply arranges the Dock this way. Drag to reorder.")
-            ProfileTargetPicker(count: { name in (state.profiles[name]?.dock ?? []).filter { $0.kind == .app || $0.kind == .folder }.count }).profilePickerRow()
             Section {
                 fixedRow(name: "Finder", note: "always first") {
                     AppIcon(path: "/System/Library/CoreServices/Finder.app", size: 26)
@@ -321,6 +320,7 @@ struct DockEditorView: View {
                current != state.device.editingProfile { state.device.editingProfile = current }
         }
         .toolbar { PageToolbar {
+            ToolbarItem(placement: .principal) { ProfileTargetPicker(count: { name in (state.profiles[name]?.dock ?? []).filter { $0.kind == .app || $0.kind == .folder }.count }) }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("App…") { showPicker = true }
@@ -445,56 +445,25 @@ struct DockEditorView: View {
 struct LoginAppsView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
-    /// Apps System Settings opens at login (nil: not read yet).
-    @State private var systemItems: [String]?
-    /// Ignition's own launch agent is installed and matches what this Mac's profiles plan.
-    @State private var agentCurrent = false
-    /// An item macOS would not remove (the message says which and why).
-    @State private var removeFailure: String?
-    /// An app listed by several profiles that the user is about to remove from all of them.
-    @State private var pendingRemoval: String?
+    @State private var loading = false
 
-    /// One list: every app that a profile opens at login or that System Settings opens, A to Z.
-    /// Adding to or removing from a profile changes a row's pills, never the layout of the page.
-    private var names: [String] {
-        var byKey: [String: String] = [:]
-        for name in systemItems ?? [] { byKey[name.lowercased()] = name }
-        for profile in state.profiles.values {
-            for name in profile.startup.apps { byKey[name.lowercased()] = name }
-        }
-        return byKey.values.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-    }
-
-    /// Planned for this Mac by a profile it follows.
-    private func plannedHere(_ name: String) -> Bool {
-        state.effective.startup.apps.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
-    }
-
-    private func inSystem(_ name: String) -> Bool {
-        (systemItems ?? []).contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    private var apps: [String] {
+        (state.editing.startup.apps).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     var body: some View {
         List {
             PageIntro("Apps that open when you log in. Apply sets them up with a small login script.")
             Section {
-                ForEach(names, id: \.self) { name in row(name) }
-                if names.isEmpty {
-                    if systemItems == nil {
-                        HStack { ProgressView().controlSize(.small); Text("Reading System Settings…").foregroundStyle(.secondary) }
-                            .cardRow()
-                    } else {
-                        EmptyRow(symbol: "power", title: "No login apps saved yet")
-                    }
-                }
+                ForEach(apps, id: \.self) { name in row(name) }
+                if apps.isEmpty { EmptyRow(symbol: "power", title: "No login apps saved yet") }
             } header: {
                 Text("Open at login").listTitle()
             }
-
             Section {
                 Toggle("Close Finder windows after login", isOn: Binding(
-                    get: { state.effective.startup.closeFinderWindows },
-                    set: { setCloseFinderWindows($0) }))
+                    get: { state.editing.startup.closeFinderWindows },
+                    set: { on in update { $0.startup.closeFinderWindows = on } }))
                     .cardRow()
             } header: {
                 Text("Option").listTitle()
@@ -502,46 +471,28 @@ struct LoginAppsView: View {
         }
         .cardList()
         .navigationTitle("Login Apps")
-        .task { await loadSystemItems() }
-        .confirmationDialog(
-            "Remove “\(pendingRemoval ?? "")” from every profile?",
-            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
-            presenting: pendingRemoval
-        ) { name in
-            Button("Remove from \(profilesListing(name).map(state.title(of:)).joined(separator: ", "))", role: .destructive) {
-                removeFromAllProfiles(name)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("It is no longer opened at login on Macs that follow those profiles.")
-        }
-        .alert("Could not remove it", isPresented: Binding(get: { removeFailure != nil }, set: { if !$0 { removeFailure = nil } })) {
-            Button("Open Login Items Settings") { openLoginItemsSettings() }
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(removeFailure ?? "")
-        }
         .toolbar { PageToolbar {
+            ToolbarItem(placement: .principal) {
+                ProfileTargetPicker(count: { name in state.profiles[name]?.startup.apps.count ?? 0 })
+            }
             ToolbarItem(placement: .primaryAction) {
-                Button { showPicker = true } label: { Label("Add", systemImage: "plus") }
+                Button { showPicker = true } label: { Label("Add…", systemImage: "plus") }
                     .labelStyle(.titleAndIcon)
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
-                Button { openLoginItemsSettings() } label: { Label("System Settings", systemImage: "gearshape") }
-                    .labelStyle(.titleAndIcon)
-                    .help("Open Login Items & Extensions in System Settings")
+                Button { Task { await loadFromMac() } } label: {
+                    if loading { ProgressView().controlSize(.small) }
+                    else { Label("Load from This Mac", systemImage: "square.and.arrow.down") }
+                }
+                .labelStyle(.titleAndIcon)
+                .modifier(ProminentWhen(on: apps.isEmpty))
+                .help("Add the apps System Settings opens at login on this Mac")
             }
         } }
         .sheet(isPresented: $showPicker) {
             AppPickerSheet { app in
-                // New apps go to the profile this Mac follows last; the pills move them elsewhere.
-                let target = state.layers.last ?? state.device.editingProfile
-                guard var profile = state.profiles[target] else { return }
-                if !profile.startup.apps.contains(where: { $0.caseInsensitiveCompare(app.name) == .orderedSame }) {
-                    profile.startup.apps.append(app.name)
-                    state.profiles[target] = profile
-                    state.persist(target)
+                update { p in
+                    if !p.startup.apps.contains(where: { $0.caseInsensitiveCompare(app.name) == .orderedSame }) { p.startup.apps.append(app.name) }
                 }
             }
         }
@@ -549,153 +500,35 @@ struct LoginAppsView: View {
 
     private func row(_ name: String) -> some View {
         HStack(spacing: 12) {
-            let installedHere = AppIconIndex.path(for: [name]) != nil
-            if let path = AppIconIndex.path(for: [name]) { AppIcon(path: path, size: 26) }
-            else { MissingAppIcon() }
+            let path = AppIconIndex.path(for: [name])
+            if let path { AppIcon(path: path, size: 26) } else { MissingAppIcon() }
             VStack(alignment: .leading, spacing: 1) {
                 Text(name)
-                if !installedHere {
-                    Text("Not installed on this Mac").font(.caption).foregroundStyle(.orange)
-                }
+                if path == nil { Text("Not installed on this Mac").font(.caption).foregroundStyle(.orange) }
             }
             Spacer()
-            LoginAppPills(name: name)
-            // Fixed column, so rows line up whether or not the app is also in System Settings:
-            // a tag that says it is a login item on this Mac, and a trash button to take it out.
-            Group {
-                if inSystem(name) {
-                    HStack(spacing: 6) {
-                        sourceTag("System Settings", "gearshape", .secondary,
-                                  help: "A login item in System Settings on this Mac")
-                        Button {
-                            Task {
-                                let failure = await Task.detached { Setup.removeSystemLoginItem(name) }.value
-                                await loadSystemItems()
-                                // Still listed: macOS refused (permission for System Events, or an item that
-                                // belongs to an app's own background setting).
-                                if inSystem(name) {
-                                    removeFailure = "“\(name)” could not be removed here" + (failure.map { ": \($0)" } ?? ".")
-                                        + " Remove it in System Settings > General > Login Items & Extensions."
-                                }
-                            }
-                        } label: { Image(systemName: "trash") }
-                        .buttonStyle(.borderless)
-                        .help("Remove from the Login Items in System Settings on this Mac")
-                    }
-                } else if plannedHere(name) {
-                    // Opened by Ignition's own launch agent: that is how a profile's login apps work.
-                    HStack(spacing: 6) {
-                        if agentCurrent {
-                            sourceTag("Opened by Ignition", "flame.fill", .secondary,
-                                      help: "Opened at login by Ignition's login script, not by System Settings.")
-                        } else {
-                            sourceTag("Not applied yet", "exclamationmark.circle", .orange, help: "Apply sets it up on this Mac")
-                        }
-                        Button { removeFromProfiles(name) } label: { Image(systemName: "trash") }
-                            .buttonStyle(.borderless)
-                            .help("Stop opening it at login: remove it from the profiles that list it")
-                    }
-                } else {
-                    Color.clear
-                }
+            Button { update { $0.startup.apps.removeAll { $0.caseInsensitiveCompare(name) == .orderedSame } } } label: {
+                Image(systemName: "minus.circle")
             }
-            .frame(width: 160, alignment: .trailing)
+            .buttonStyle(.borderless)
+            .help("Stop opening it at login")
         }
         .cardRow()
     }
 
-    /// One switch for this Mac: on sets it in the profile this Mac follows last, off clears it everywhere it is set.
-    private func setCloseFinderWindows(_ on: Bool) {
-        let targets = on ? Array(state.layers.suffix(1)) : state.layers
-        for name in targets {
-            guard var profile = state.profiles[name], profile.startup.closeFinderWindows != on else { continue }
-            profile.startup.closeFinderWindows = on
-            state.profiles[name] = profile
-            state.persist(name)
+    private func loadFromMac() async {
+        loading = true
+        let items = await Task.detached { Setup.systemLoginItems() }.value
+        loading = false
+        update { p in
+            for name in items where !p.startup.apps.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { p.startup.apps.append(name) }
         }
-    }
-
-    private func profilesListing(_ name: String) -> [String] {
-        state.profileNames.filter { profile in
-            (state.profiles[profile]?.startup.apps ?? []).contains { $0.caseInsensitiveCompare(name) == .orderedSame }
-        }
-    }
-
-    /// One profile lists it: gone right away. Several: ask first.
-    private func removeFromProfiles(_ name: String) {
-        if profilesListing(name).count > 1 { pendingRemoval = name } else { removeFromAllProfiles(name) }
-    }
-
-    private func removeFromAllProfiles(_ name: String) {
-        for profile in profilesListing(name) {
-            guard var p = state.profiles[profile] else { continue }
-            p.startup.apps.removeAll { $0.caseInsensitiveCompare(name) == .orderedSame }
-            state.profiles[profile] = p
-            state.persist(profile)
-        }
-    }
-
-    private func openLoginItemsSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") { NSWorkspace.shared.open(url) }
-    }
-
-    /// All tags are the same width, so the tags and their trash buttons line up from row to row.
-    private func sourceTag(_ title: String, _ symbol: String, _ color: Color, help: String) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.caption2.weight(.semibold))
-            .frame(width: 128)
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(color.opacity(0.15), in: .capsule)
-            .foregroundStyle(color)
-            .help(help)
-    }
-
-    private func loadSystemItems() async {
-        let startup = state.effective.startup
-        agentCurrent = await Task.detached { Setup.startupIsCurrent(startup) }.value
-        systemItems = await Task.detached { Setup.systemLoginItems() }.value
     }
 
     private func update(_ change: (inout Profile) -> Void) {
         var p = state.editing
         change(&p)
         state.editing = p
-    }
-}
-
-/// Which profiles open this app at login, as pills like the settings pages: click a pill to remove it,
-/// + to add the app to another profile.
-struct LoginAppPills: View {
-    @EnvironmentObject var state: AppState
-    let name: String
-
-    private func has(_ profile: String) -> Bool {
-        (state.profiles[profile]?.startup.apps ?? []).contains { $0.caseInsensitiveCompare(name) == .orderedSame }
-    }
-
-    private func change(_ profile: String, add: Bool) {
-        guard var p = state.profiles[profile] else { return }
-        p.startup.apps.removeAll { $0.caseInsensitiveCompare(name) == .orderedSame }
-        if add { p.startup.apps.append(name) }
-        state.profiles[profile] = p
-        state.persist(profile)
-    }
-
-    var body: some View {
-        let have = state.profileNames.filter(has)
-        let missing = state.profileNames.filter { !have.contains($0) }
-        HStack(spacing: 5) {
-            ForEach(have, id: \.self) { profile in
-                Menu {
-                    Button("Remove from \(state.title(of: profile))", role: .destructive) { change(profile, add: false) }
-                } label: {
-                    ProfileChip(name: profile, dimmed: !state.layers.contains(profile), showName: true)
-                }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .help("Opens at login in \(state.title(of: profile)) – click to remove")
-            }
-            AddPill(targets: missing) { change($0, add: true) }
-        }
     }
 }
 
@@ -709,7 +542,6 @@ struct FinderSidebarView: View {
     var body: some View {
         List {
             PageIntro("The folders in the Finder sidebar, top to bottom. Apply sets them up this way. Drag to reorder.")
-            ProfileTargetPicker(count: { name in state.profiles[name]?.finderSidebar?.count ?? 0 }).profilePickerRow()
             Section {
                 ForEach(items) { item in
                     HStack(spacing: 12) {
@@ -748,6 +580,7 @@ struct FinderSidebarView: View {
                current != state.device.editingProfile { state.device.editingProfile = current }
         }
         .toolbar { PageToolbar {
+            ToolbarItem(placement: .principal) { ProfileTargetPicker(count: { name in state.profiles[name]?.finderSidebar?.count ?? 0 }) }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     let panel = NSOpenPanel()
@@ -835,7 +668,6 @@ struct DirectoriesView: View {
     var body: some View {
         List {
             PageIntro("Folders Apply creates when they are missing. Existing folders and their contents are left alone.")
-            ProfileTargetPicker(count: { name in state.profiles[name]?.directories.count ?? 0 }).profilePickerRow()
             Section {
                 if adding { editRow(id: nil) }
                 ForEach(sorted) { dir in
@@ -867,6 +699,7 @@ struct DirectoriesView: View {
             Text("\(rename.children) other folder\(rename.children == 1 ? " is" : "s are") inside “\(rename.old)”. Change that part to “\(rename.new)” as well?")
         }
         .toolbar { PageToolbar {
+            ToolbarItem(placement: .principal) { ProfileTargetPicker(count: { name in state.profiles[name]?.directories.count ?? 0 }) }
             ToolbarItem(placement: .primaryAction) {
                 Button { browse() } label: { Label("Choose Folder…", systemImage: "folder") }
                     .labelStyle(.titleAndIcon)

@@ -17,6 +17,8 @@ final class InstalledMemory: ObservableObject {
     @Published var query = ""
     /// nil: what is installed on this Mac; a profile name: what that profile lists.
     @Published var scope: String?
+    /// With several profiles, the one the saved list shows (nil: all of them).
+    @Published var profile: String?
     /// On "This Mac": only software that none of this Mac's profiles has.
     @Published var needsProfileOnly = false
     @Published var sourceFilter: InstalledView.SourceFilter = .all
@@ -27,7 +29,7 @@ final class InstalledMemory: ObservableObject {
 
     /// Back to "This Mac" with nothing filtered.
     func resetView() {
-        scope = nil; needsProfileOnly = false; updatesOnly = false; adoptableOnly = false
+        scope = nil; profile = nil; needsProfileOnly = false; updatesOnly = false; adoptableOnly = false
         sourceFilter = .all; stateFilter = .all; query = ""
     }
 }

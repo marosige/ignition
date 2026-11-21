@@ -11,7 +11,6 @@ struct DotfilesView: View {
     var body: some View {
         List {
             PageIntro("Configuration files from your home folder. Apply puts them back on every Mac. Don't save passwords or keys here.")
-            ProfileTargetPicker(count: { Dotfiles.trackedPaths(profiles: [$0]).count }).profilePickerRow()
             Section {
                 if entries.isEmpty {
                     EmptyRow(symbol: "doc.text", title: "No files saved yet",
@@ -87,6 +86,7 @@ struct DotfilesView: View {
         .cardList()
         .navigationTitle("Dotfiles")
         .toolbar { PageToolbar {
+            ToolbarItem(placement: .principal) { ProfileTargetPicker(count: { Dotfiles.trackedPaths(profiles: [$0]).count }) }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     let panel = NSOpenPanel()

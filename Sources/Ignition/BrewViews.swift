@@ -959,8 +959,12 @@ struct InstalledView: View {
     }
 
     private var items: [SoftwareItem] {
-        if let scope = memory.scope { return profileItems(scope) }
-        return thisMacItems
+        guard memory.scope == "~saved" else { return thisMacItems }
+        if let profile = memory.profile, state.profileNames.contains(profile) { return profileItems(profile) }
+        // All profiles: everything any of them lists, once.
+        var seen = Set<String>()
+        return state.profileNames.flatMap(profileItems).filter { seen.insert($0.ref.key).inserted }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// Installed here, but none of the profiles this Mac follows has it (in no profile at all, or only in a
@@ -1003,8 +1007,8 @@ struct InstalledView: View {
         .formStyle(.grouped)
         .overlay {
             if items.isEmpty {
-                if let scope = memory.scope {
-                    ContentUnavailableView("\(state.title(of: scope)) has no software yet", systemImage: "shippingbox",
+                if memory.scope == "~saved" {
+                    ContentUnavailableView("No apps saved yet", systemImage: "shippingbox",
                                            description: Text("Save apps from This Mac, or install new ones."))
                 } else {
                     ContentUnavailableView("Nothing installed yet", systemImage: "mug")
@@ -1032,11 +1036,20 @@ struct InstalledView: View {
         .rememberScroll("installed")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) { scopePicker }
+            if memory.scope == "~saved", !state.simpleMode {
+                ToolbarItem(placement: .primaryAction) { profileMenu }
+            }
             if memory.scope == nil, !memory.updatesOnly, !memory.adoptableOnly, !unsavedShown.isEmpty {
                 ToolbarItem(placement: .primaryAction) { saveAllButton }
             }
             if memory.updatesOnly, !store.updates.isEmpty {
                 ToolbarItem(placement: .primaryAction) { updateAllButton }
+            }
+            if !store.updates.isEmpty || memory.updatesOnly {
+                ToolbarItem(placement: .primaryAction) { updatesToggle }
+            }
+            if adoptableCount > 0 || memory.adoptableOnly {
+                ToolbarItem(placement: .primaryAction) { homebrewToggle }
             }
 
         } }
@@ -1055,55 +1068,68 @@ struct InstalledView: View {
     /// Apps installed from the web that Homebrew has a cask for: worth letting Homebrew manage them.
     private var adoptableCount: Int { store.otherApps.filter { store.otherMatches[$0.name] != nil }.count }
 
-    /// What the list shows, in the middle of the toolbar: this Mac, what is saved, what is not, and the updates.
+    /// What the list shows, in the middle of the toolbar: this Mac, what is saved, or what is not.
     @ViewBuilder
     private var scopePicker: some View {
-        let selection = Binding<String>(
+        Picker("Show", selection: Binding<String>(
             get: {
-                if memory.updatesOnly { return "~updates" }
-                if memory.adoptableOnly { return "~homebrew" }
-                if memory.needsProfileOnly, memory.scope == nil { return "~notsaved" }
-                return memory.scope ?? ""
+                if memory.scope == "~saved" { return "~saved" }
+                return memory.needsProfileOnly ? "~notsaved" : ""
             },
             set: { value in
                 memory.sourceFilter = .all
                 memory.stateFilter = .all
-                if value != "~updates" { store.updatedTo = [:]; store.updateFailures = [:] }
-                memory.updatesOnly = value == "~updates"
-                memory.adoptableOnly = value == "~homebrew"
+                memory.updatesOnly = false
+                memory.adoptableOnly = false
+                store.updatedTo = [:]; store.updateFailures = [:]
                 memory.needsProfileOnly = value == "~notsaved"
-                memory.scope = value.hasPrefix("~") || value.isEmpty ? nil : value
-            })
-        let options: [(tag: String, title: String)] =
-            [("", "This Mac")]
-            + state.profileNames.map { ($0, state.label(of: $0) + (state.layers.contains($0) ? "" : " (not on this Mac)")) }
-            + [("~notsaved", "Not saved")]
-            + (store.updates.isEmpty && !memory.updatesOnly ? [] : [("~updates", "Updatable")])
-            + (adoptableCount == 0 && !memory.adoptableOnly ? [] : [("~homebrew", "Use Homebrew")])
-        // Built from buttons rather than a Picker: a native segmented control cannot color one segment, and the
-        // updates segment should quietly stand out.
-        HStack(spacing: 2) {
-            ForEach(options, id: \.tag) { option in
-                let selected = selection.wrappedValue == option.tag
-                let accent = (option.tag == "~updates" && !store.updates.isEmpty) || (option.tag == "~homebrew" && adoptableCount > 0)
-                Button { selection.wrappedValue = option.tag } label: {
-                    Text(option.title)
-                        .font(.callout.weight(selected ? .semibold : .regular))
-                        .foregroundStyle(accent ? Color.accentColor : (selected ? Color.primary : Color.secondary))
-                        .padding(.horizontal, 12).padding(.vertical, 3)
-                        .background {
-                            if selected { Capsule().fill(accent ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.12)) }
-                            else if accent { Capsule().fill(Color.accentColor.opacity(0.07)) }
-                        }
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-            }
+                memory.scope = value == "~saved" ? "~saved" : nil
+            })) {
+            Text("This Mac").tag("")
+            Text(state.simpleMode ? "Saved" : "In a profile").tag("~saved")
+            Text(state.simpleMode ? "Not saved" : "Not in a profile").tag("~notsaved")
         }
-        .padding(2)
-        .background(Color.primary.opacity(0.06), in: .capsule)
-        .fixedSize()
-        .help("Show what is installed on this Mac, what is saved, what is not, or what can be updated")
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        .help("Show what is installed on this Mac, what is saved, or what is not")
+    }
+
+    /// Which profile the saved list shows (only when there are several).
+    private var profileMenu: some View {
+        Menu {
+            Button { memory.profile = nil } label: {
+                if memory.profile == nil { Label("All Profiles", systemImage: "checkmark") } else { Text("All Profiles") }
+            }
+            Divider()
+            ForEach(state.profileNames, id: \.self) { name in
+                Button { memory.profile = name } label: {
+                    if memory.profile == name { Label(state.label(of: name), systemImage: "checkmark") } else { Text(state.label(of: name)) }
+                }
+            }
+        } label: {
+            Label(memory.profile.map { state.label(of: $0) } ?? "All Profiles", systemImage: "square.stack.3d.up")
+        }
+        .labelStyle(.titleAndIcon)
+        .help("Show the apps of one profile")
+    }
+
+    /// Quiet extras in the accent color, only while there is something to do: updates, and apps Homebrew can take over.
+    private var updatesToggle: some View {
+        Toggle(isOn: Binding(get: { memory.updatesOnly }, set: { on in
+            memory.updatesOnly = on; memory.adoptableOnly = false
+            memory.scope = nil; memory.needsProfileOnly = false
+            if !on { store.updatedTo = [:]; store.updateFailures = [:] }
+        })) { Label("Updates", systemImage: "arrow.down.circle") }
+            .toggleStyle(.button).tint(.accentColor).labelStyle(.titleAndIcon)
+            .help("Show only the apps with a newer version")
+    }
+
+    private var homebrewToggle: some View {
+        Toggle(isOn: Binding(get: { memory.adoptableOnly }, set: { on in
+            memory.adoptableOnly = on; memory.updatesOnly = false
+            memory.scope = nil; memory.needsProfileOnly = false
+        })) { Label("Use Homebrew", systemImage: "shippingbox") }
+            .toggleStyle(.button).tint(.accentColor).labelStyle(.titleAndIcon)
+            .help("Show apps installed from the web that Homebrew can manage")
     }
 
     /// The listed apps that are not saved yet: what Save All saves (on "This Mac" too).
