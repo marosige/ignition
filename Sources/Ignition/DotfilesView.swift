@@ -10,6 +10,7 @@ struct DotfilesView: View {
 
     var body: some View {
         List {
+            PageIntro("Configuration files from your home folder. Apply puts them back on every Mac. Don't save passwords or keys here.")
             ProfileTargetPicker(count: { Dotfiles.trackedPaths(profiles: [$0]).count }).profilePickerRow()
             Section {
                 if entries.isEmpty {
@@ -58,9 +59,6 @@ struct DotfilesView: View {
                 }
             } header: {
                 Text("Tracked files").listTitle()
-            } footer: {
-                Text("Files live in the config repo and are symlinked into your home folder, so editing ~/.zshrc edits the repo. Some apps ignore symlinks (keyboard layouts, for example) – set those to Copy. Don’t track secrets – the repo is only as private as your GitHub account.")
-                    .listCaption()
             }
             if !suggestions.isEmpty {
                 Section {

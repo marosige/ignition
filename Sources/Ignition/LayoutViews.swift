@@ -119,6 +119,22 @@ struct SaveFromMacRow: View {
     }
 }
 
+/// What a page is for, in one or two sentences, as its first row: the same place and look on every page,
+/// instead of notes scattered in headers and footers.
+struct PageIntro: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.callout).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.bottom, 4)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+}
+
 /// The standard empty state inside a card list.
 struct EmptyRow: View {
     let symbol: String
@@ -240,6 +256,7 @@ struct DockEditorView: View {
 
     var body: some View {
         List {
+            PageIntro("The apps and folders in your Dock, left to right. Apply arranges the Dock this way. Drag to reorder.")
             ProfileTargetPicker(count: { name in (state.profiles[name]?.dock ?? []).filter { $0.kind == .app || $0.kind == .folder }.count }).profilePickerRow()
             Section {
                 fixedRow(name: "Finder", note: "always first") {
@@ -278,11 +295,6 @@ struct DockEditorView: View {
                 fixedRow(name: "Trash", note: "always last") {
                     Image(systemName: "trash.fill").foregroundStyle(.secondary).frame(width: 26, height: 26)
                 }
-            } header: {
-                Text("Dock, left to right").listTitle()
-            } footer: {
-                Text(state.simpleMode ? "Drag to reorder." : "Drag to reorder. The layout is stored in the “\(state.title(of: state.device.editingProfile))” profile; a profile without a Dock layout leaves the Dock of lower layers untouched.")
-                    .listCaption()
             }
         }
         .cardList()
@@ -448,6 +460,7 @@ struct LoginAppsView: View {
 
     var body: some View {
         List {
+            PageIntro("Apps that open when you log in. Apply sets them up with a small login script.")
             Section {
                 ForEach(names, id: \.self) { name in row(name) }
                 if names.isEmpty {
@@ -460,20 +473,7 @@ struct LoginAppsView: View {
                     }
                 }
             } header: {
-                HStack {
-                    Text("Open at login, A to Z").listTitle()
-                    Spacer()
-                    Text("Pills: planned in a profile. Tag: how it opens on this Mac.")
-                        .font(.caption).foregroundStyle(.tertiary).padding(.top, 6)
-                }
-            } footer: {
-                HStack {
-                    Text("Profile apps are opened by one launch agent that Ignition installs, in order, a few seconds after login. System Settings items are opened by macOS itself.")
-                    Spacer()
-                    Button("Open Login Items Settings") { openLoginItemsSettings() }
-                    .buttonStyle(.link)
-                }
-                .listCaption()
+                Text("Open at login, A to Z").listTitle()
             }
 
             Section {
@@ -483,8 +483,6 @@ struct LoginAppsView: View {
                     .cardRow()
             } header: {
                 Text("Option").listTitle()
-            } footer: {
-                Text("Applies to this Mac, through the profile it follows last.").listCaption()
             }
         }
         .cardList()
@@ -695,6 +693,7 @@ struct FinderSidebarView: View {
 
     var body: some View {
         List {
+            PageIntro("The folders in the Finder sidebar, top to bottom. Apply sets them up this way. Drag to reorder.")
             ProfileTargetPicker(count: { name in state.profiles[name]?.finderSidebar?.count ?? 0 }).profilePickerRow()
             Section {
                 ForEach(items) { item in
@@ -725,11 +724,6 @@ struct FinderSidebarView: View {
                     EmptyRow(symbol: "sidebar.left", title: "No favorites in this profile yet",
                              hint: "Add a folder, or import the favorites from this Mac.")
                 }
-            } header: {
-                Text("Finder sidebar favorites, top to bottom").listTitle()
-            } footer: {
-                Text("Drag to reorder. Requires the mysides tool, which Ignition installs with your packages.")
-                    .listCaption()
             }
         }
         .cardList()
@@ -825,6 +819,7 @@ struct DirectoriesView: View {
 
     var body: some View {
         List {
+            PageIntro("Folders Apply creates when they are missing. Existing folders and their contents are left alone.")
             ProfileTargetPicker(count: { name in state.profiles[name]?.directories.count ?? 0 }).profilePickerRow()
             Section {
                 if adding { editRow(id: nil) }
@@ -837,9 +832,6 @@ struct DirectoriesView: View {
                 }
             } header: {
                 Text("Folders, A to Z").listTitle()
-            } footer: {
-                Text("Apply creates these folders on every Mac that follows this profile, if they do not exist yet. Existing folders are left alone.")
-                    .listCaption()
             }
         }
         .cardList()
