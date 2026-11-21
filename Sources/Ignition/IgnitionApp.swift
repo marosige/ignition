@@ -276,7 +276,7 @@ struct SidebarView: View {
                         .tag(Destination.pref(c))
                 }
             }
-            Section("Desktop") {
+            Section("Workspace") {
                 Label("Dock Layout", systemImage: "dock.rectangle").tag(Destination.dock)
                 Label("Finder Favorites", systemImage: "sidebar.left").tag(Destination.finderSidebar)
                 Label("Login Apps", systemImage: "power").tag(Destination.loginApps)
