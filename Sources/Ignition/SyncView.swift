@@ -39,13 +39,6 @@ struct SyncView: View {
                     ChangeList(side: .theirs)
                 } header: { Text("New on GitHub") }
             }
-            Section {
-                ZipButtons()
-            } header: {
-                Text("Extra copy")
-            } footer: {
-                Text("A single file with everything Ignition keeps: an extra copy you can store anywhere, besides GitHub.")
-            }
         }
         .formStyle(.grouped)
         .navigationTitle("Save & Sync")
@@ -219,6 +212,8 @@ struct ChangeList: View {
 struct ConnectionSheet: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
+    /// Shown as a page of its own (the GitHub side of Save & Sync before anything is connected), not as a sheet.
+    var inline = false
     @State private var showAdvanced = false
     @State private var showGuide = false
     @State private var copied = false
@@ -262,12 +257,12 @@ struct ConnectionSheet: View {
             }
             .formStyle(.grouped)
             HStack {
-                Button("Done") { state.saveCredentials(); dismiss() }.buttonStyle(.glass)
+                if !inline { Button("Done") { state.saveCredentials(); dismiss() }.buttonStyle(.glass) }
                 Spacer()
                 Button(state.connected ? "Save and reconnect" : "Connect") {
                     Task {
                         await state.connect()
-                        if state.connected, state.errorMessage == nil { dismiss() }
+                        if state.connected, state.errorMessage == nil, !inline { dismiss() }
                     }
                 }
                 .buttonStyle(.glassProminent)
@@ -275,7 +270,8 @@ struct ConnectionSheet: View {
             }
             .padding()
         }
-        .frame(width: 560, height: 640)
+        .frame(width: inline ? nil : 560, height: inline ? nil : 640)
+        .navigationTitle(inline ? "Save & Sync" : "")
         .onAppear { showGuide = state.device.repository.isEmpty || state.token.isEmpty }
     }
 

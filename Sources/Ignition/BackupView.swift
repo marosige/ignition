@@ -39,7 +39,9 @@ extension AppState {
         }
         guard let url = target else { return }
         do {
+            let pending = changesSinceBackup()
             let count = try BackupService.export(to: url)
+            recordBackup(file: url.lastPathComponent, changes: pending)
             let now = Date()
             AppPaths.defaults.set(now, forKey: "lastBackupDate")
             AppPaths.defaults.set(profilesFingerprint, forKey: "lastBackupFingerprint")
@@ -104,9 +106,47 @@ extension AppState {
 
 // MARK: - Page
 
-/// The "backup file" side of Save & Sync: collect, save everything to one file, load it back.
+/// One saved backup, with what changed in it compared with the one before.
+struct BackupHistoryEntry: Codable, Identifiable {
+    var date: Date
+    var file: String
+    var changes: [String]
+    var id: Date { date }
+}
+
+extension AppState {
+    var backupHistory: [BackupHistoryEntry] {
+        get {
+            guard let data = AppPaths.defaults.data(forKey: "backupHistory") else { return [] }
+            return (try? JSONDecoder().decode([BackupHistoryEntry].self, from: data)) ?? []
+        }
+        set { AppPaths.defaults.set(try? JSONEncoder().encode(Array(newValue.prefix(30))), forKey: "backupHistory") }
+    }
+
+    /// What differs from the last backup, in the same plain terms as the GitHub change list.
+    func changesSinceBackup() -> [PlanChange] {
+        var names = Set(profileNames)
+        if BackupService.hasSnapshot { names.formUnion(BackupService.snapshotProfileNames()) }
+        return names.sorted().flatMap { name -> [PlanChange] in
+            let old = BackupService.hasSnapshot ? BackupService.snapshotProfile(name) : nil
+            let new = profiles[name]
+            let dot = BackupService.hasSnapshot ? BackupService.dotfileChanges(profile: name) : []
+            return planChanges(ProfileDelta(name: name, old: old, new: new, dotfiles: dot))
+        }
+    }
+
+    /// Writes the change log entry for a backup that was just saved (call before the snapshot is replaced).
+    func recordBackup(file: String, changes: [PlanChange]) {
+        var history = backupHistory
+        history.insert(BackupHistoryEntry(date: Date(), file: file, changes: changes.map(\.title)), at: 0)
+        backupHistory = history
+    }
+}
+
+/// The "backup file" side of Save & Sync: save and restore, what changed since the last backup, and the history.
 struct BackupView: View {
     @EnvironmentObject var state: AppState
+    @State private var changes: [PlanChange] = []
 
     var body: some View {
         Form {
@@ -115,30 +155,58 @@ struct BackupView: View {
             } header: {
                 Text("Backup File")
             } footer: {
-                Text("Keep the file somewhere safe, such as iCloud Drive, a USB drive or a network share. Restoring replaces the setup on this Mac; nothing changes on the Mac itself until you apply it.")
+                Text("Keep the file somewhere safe, such as iCloud Drive, a USB drive or a network share.")
             }
             Section {
-                Label("Apps and tools, settings, Dock layout, Finder favorites, login items, folders and the configuration files you saved.",
-                      systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.primary)
-                Label("Not included: documents, photos, projects and other personal files. Copy them separately, for example with Time Machine.",
-                      systemImage: "xmark.circle.fill")
-                    .foregroundStyle(.secondary)
+                if changes.isEmpty {
+                    Label(state.lastBackup == nil ? "Nothing saved yet" : "Nothing changed since the last backup",
+                          systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+                } else {
+                    ForEach(changes) { change in
+                        HStack(spacing: 10) {
+                            Image(systemName: change.kind.symbol).foregroundStyle(change.kind.color)
+                            Image(systemName: change.symbol).foregroundStyle(.secondary).frame(width: 20)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(change.title)
+                                if let detail = change.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                            }
+                            Spacer()
+                            if !state.simpleMode { ProfileChip(name: change.profile) }
+                        }
+                    }
+                }
             } header: {
-                Text("What a Backup Contains")
+                Text(state.lastBackup == nil ? "To Back Up" : "Changes Since the Last Backup")
             }
-            Section("Stored on This Mac") {
-                LabeledContent {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([BackupService.dataFolder]) }
-                        .disabled(!FileManager.default.fileExists(atPath: BackupService.dataFolder.path))
-                } label: {
-                    Text(BackupService.dataFolder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                        .font(.callout.monospaced()).textSelection(.enabled)
+            if !state.backupHistory.isEmpty {
+                Section("History") {
+                    ForEach(state.backupHistory) { entry in
+                        DisclosureGroup {
+                            ForEach(Array(entry.changes.prefix(40).enumerated()), id: \.offset) { _, title in
+                                Text(title).font(.callout).foregroundStyle(.secondary)
+                            }
+                            if entry.changes.count > 40 { Text("and \(entry.changes.count - 40) more").font(.caption).foregroundStyle(.tertiary) }
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(entry.date.formatted(date: .abbreviated, time: .shortened))
+                                    Text(entry.file).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text("\(entry.changes.count) change\(entry.changes.count == 1 ? "" : "s")")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .disabled(entry.changes.isEmpty)
+                    }
                 }
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("Backup")
+        .navigationTitle("Save & Sync")
+        .task(id: "\(state.profilesFingerprint)|\(state.lastBackup?.timeIntervalSince1970 ?? 0)") {
+            changes = await Task.detached { await MainActor.run { state.changesSinceBackup() } }.value
+        }
     }
 }
 
@@ -187,40 +255,28 @@ struct ZipButtons: View {
 
 // MARK: - The combined page
 
-/// One place to keep your setup safe: sync with a private GitHub repository, or save it to a ZIP file.
+/// One place to keep your setup safe. The segment in the toolbar picks where: a backup file (the default) or
+/// a private GitHub repository. Without a connection the GitHub side is a full page to set it up.
 struct SaveSyncView: View {
     @EnvironmentObject var state: AppState
 
     var body: some View {
         Group {
-            if state.usesGitHub { SyncView() } else { BackupView() }
+            if !state.usesGitHub { BackupView() }
+            else if state.sync == nil || !state.connected { ConnectionSheet(inline: true) }
+            else { SyncView() }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            modeBar
-        }
-    }
-
-    private var modeBar: some View {
-        HStack(spacing: 10) {
-            Text("Keep the setup in").font(.callout).foregroundStyle(.secondary)
-            Picker("", selection: Binding(
-                get: { state.usesGitHub },
-                set: { github in
-                    state.setSyncMode(github ? "github" : "local")
-                    if github, state.device.repository.isEmpty { state.showConnection = true }
-                })) {
-                Label("GitHub", systemImage: "icloud").tag(true)
-                Label("A backup file", systemImage: "externaldrive").tag(false)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Keep the setup in", selection: Binding(
+                    get: { state.usesGitHub },
+                    set: { state.setSyncMode($0 ? "github" : "local") })) {
+                    Text("Backup File").tag(false)
+                    Text("GitHub").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .help("Keep the setup in a backup file, or sync it through a private GitHub repository")
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            Spacer()
-            Text(state.usesGitHub
-                 ? "Syncs through a private repository of yours."
-                 : "No account needed. Stays on this Mac until you back it up.")
-                .font(.caption).foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 24).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.bar)
     }
 }

@@ -76,7 +76,7 @@ struct PermissionsList: View {
                     switch status {
                     case .granted: tag("Granted", .green)
                     case .missing: tag("Not granted", .orange)
-                    case .unknown: EmptyView()
+                    case .unknown: tag("macOS asks when needed", .secondary)
                     }
                 }
                 Text(permission.reason).font(.caption).foregroundStyle(.secondary)

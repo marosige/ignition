@@ -17,20 +17,21 @@ struct IgnitionSettingsView: View {
             }
             Section {
                 Toggle(isOn: Binding(get: { !state.simpleMode }, set: { state.multipleProfiles = $0 })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Use profiles")
-                        Text(state.profileNames.count > 1
-                             ? "You have \(state.profileNames.count) profiles, so profiles stay on."
-                             : "Keep separate sets of apps and settings, for example a shared base plus extras for some Macs.")
-                            .font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.stack.3d.up").font(.title3).foregroundStyle(.secondary).frame(width: 26)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Use profiles").font(.headline)
+                            Text(state.profileNames.count > 1
+                                 ? "You have \(state.profileNames.count) profiles, so profiles stay on."
+                                 : "Keep separate sets of apps and settings, for example a shared base plus extras for some Macs.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .toggleStyle(.switch)
                 .disabled(state.profileNames.count > 1)
             } header: {
                 Text("Profiles")
-            } footer: {
-                Text("When this is off, everything you save goes into one setup, and Ignition does not mention profiles.")
             }
             Section {
                 PermissionsList()

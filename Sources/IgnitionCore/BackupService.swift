@@ -32,6 +32,7 @@ public enum BackupService {
         guard r.ok, fm.fileExists(atPath: destination.path) else {
             throw BackupError(message: "Could not create the ZIP file." + (r.combined.isEmpty ? "" : "\n\n" + r.combined))
         }
+        saveSnapshot()
         return ConfigStore.profileNames().count
     }
 
@@ -52,7 +53,57 @@ public enum BackupService {
         try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
         try fm.copyItem(at: extracted.root, to: dest)
+        saveSnapshot()
         return extracted.profileCount
+    }
+
+    // MARK: The state at the last backup (for the change log)
+
+    /// A copy of the data as it was when the last backup was saved or restored.
+    public static var snapshotFolder: URL { AppPaths.support.appendingPathComponent("last-backup", isDirectory: true) }
+
+    public static func saveSnapshot() {
+        let fm = FileManager.default
+        try? fm.removeItem(at: snapshotFolder)
+        try? fm.copyItem(at: dataFolder, to: snapshotFolder)
+    }
+
+    public static var hasSnapshot: Bool { FileManager.default.fileExists(atPath: snapshotFolder.appendingPathComponent("profiles").path) }
+
+    public static func snapshotProfileNames() -> [String] {
+        let dir = snapshotFolder.appendingPathComponent("profiles")
+        let kids = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        return kids.filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("profile.json").path) }.map(\.lastPathComponent)
+    }
+
+    public static func snapshotProfile(_ name: String) -> Profile? {
+        let file = snapshotFolder.appendingPathComponent("profiles/\(name)/profile.json")
+        return (try? Data(contentsOf: file)).flatMap { try? ConfigStore.profile(from: $0) }
+    }
+
+    /// Dotfiles of a profile that differ from the snapshot: status "A" (new), "M" (changed) or "D" (gone), with the path
+    /// the diff views expect (`…/<profile>/dotfiles/<file>`).
+    public static func dotfileChanges(profile name: String) -> [(status: String, path: String)] {
+        let fm = FileManager.default
+        func files(_ root: URL) -> [String: URL] {
+            var out: [String: URL] = [:]
+            guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return out }
+            for case let url as URL in walker where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                if [".DS_Store", ".gitkeep"].contains(url.lastPathComponent) { continue }
+                out[String(url.path.dropFirst(root.path.count + 1))] = url
+            }
+            return out
+        }
+        let old = files(snapshotFolder.appendingPathComponent("profiles/\(name)/dotfiles"))
+        let new = files(AppPaths.dotfilesDir(name))
+        var out: [(String, String)] = []
+        func path(_ rel: String) -> String { "profiles/\(name)/dotfiles/\(rel)" }
+        for (rel, url) in new.sorted(by: { $0.key < $1.key }) {
+            if let before = old[rel] { if !fm.contentsEqual(atPath: before.path, andPath: url.path) { out.append(("M", path(rel))) } }
+            else { out.append(("A", path(rel))) }
+        }
+        for rel in old.keys.sorted() where new[rel] == nil { out.append(("D", path(rel))) }
+        return out
     }
 
     // MARK: Reading a backup
