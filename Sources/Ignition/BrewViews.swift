@@ -1041,7 +1041,11 @@ struct InstalledView: View {
             }
         } }
         .task {
+            // The catalog is what tells which apps from the web Homebrew can take over ("Use Homebrew").
+            async let catalog: Void = store.loadCatalog()
             await store.refreshEverything()
+            await catalog
+            store.updateOtherMatches()
             await store.checkUpdates(refresh: false)
         }
     }
