@@ -70,7 +70,7 @@ extension AppState {
     /// Asks for a backup file and, when this Mac already has a setup, confirms before replacing it.
     func restoreBackupInteractively() {
         guard let file = chooseBackupFile() else { return }
-        if hasConfig {
+        if profiles.values.contains(where: { $0 != Profile() }) {
             let alert = NSAlert()
             alert.messageText = "Replace your setup with this backup?"
             alert.informativeText = "The setup on this Mac is replaced with the one in “\(file.url.lastPathComponent)”. Nothing on the Mac changes until you apply it."

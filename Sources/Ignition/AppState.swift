@@ -140,6 +140,8 @@ final class AppState: ObservableObject {
         self.token = AppPaths.isTestRun ? "" : (Keychain.load(account: "github-token") ?? "")
         self.connected = FileManager.default.fileExists(atPath: AppPaths.repo.appendingPathComponent(".git").path)
         reloadProfiles()
+        // First launch: an empty setup to start from. The Overview lists what to do; restoring is one click away.
+        if profileNames.isEmpty { createProfile("base"); reloadProfiles() }
         // Test runs only: IGNITION_OPEN=settings|sync|apply|software|dock opens that page first.
         if AppPaths.isTestRun, let page = ProcessInfo.processInfo.environment["IGNITION_OPEN"] {
             let pages: [String: Destination] = ["settings": .settings, "sync": .sync, "apply": .apply, "software": .brewInstalled, "dock": .dock,

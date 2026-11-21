@@ -35,23 +35,28 @@ struct OverviewView: View {
         let all = todos
         let visible = all.filter { !$0.hideable || hidden[$0.id] != $0.signature || showHidden }
         let hiddenCount = all.count - all.filter { !$0.hideable || hidden[$0.id] != $0.signature }.count
+        let unsaved = visible.filter { $0.saveAll != nil }
+        let others = visible.filter { $0.saveAll == nil }
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 20) {
                 header
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(visible.isEmpty ? "All Done" : "To Do").font(.headline).foregroundStyle(.secondary)
-                    if visible.isEmpty {
-                        NavCard(symbol: "checkmark.circle.fill", color: .green, title: "Everything is saved and applied",
-                                detail: "Ignition shows here when something on this Mac is not saved yet.") {}
-                    }
-                    ForEach(visible) { todo in row(todo) }
+                if visible.isEmpty {
+                    NavCard(symbol: "checkmark.circle.fill", color: .green, title: "Everything is saved and applied",
+                            detail: "Ignition shows here when something on this Mac is not saved yet.") {}
+                }
+                // First what to put on this Mac, when a setup was restored.
+                ForEach(others.filter { $0.id == "apply" }) { todo in navRow(todo) }
+                if !unsaved.isEmpty { unsavedCard(unsaved) }
+                ForEach(others.filter { $0.id != "apply" }) { todo in navRow(todo) }
+                HStack(spacing: 16) {
                     if hiddenCount > 0 {
                         Button(showHidden ? "Hide dismissed items" : "Show \(hiddenCount) dismissed item\(hiddenCount == 1 ? "" : "s")") {
                             showHidden.toggle()
                         }
-                        .buttonStyle(.link).font(.callout)
                     }
+                    Button("Restore from a Backup…") { state.restoreBackupInteractively() }
                 }
+                .buttonStyle(.link).font(.callout)
             }
             .padding(28)
             .frame(maxWidth: 720, alignment: .leading)
@@ -59,6 +64,70 @@ struct OverviewView: View {
         }
         .navigationTitle("Overview")
         .task { await updater.check() }
+    }
+
+    /// Everything this Mac has that the setup does not: one card, one row per part, one button for all of it.
+    /// A row opens its page for a look; "Save" on a row saves just that part.
+    private func unsavedCard(_ rows: [Todo]) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Not Saved Yet").font(.title3.weight(.semibold))
+                    Text("Click a row to look it over, or save it right away.").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if state.simpleMode {
+                    Button("Save Everything") { for r in rows { r.saveAll?(state.mainProfile) } }
+                        .buttonStyle(.glassProminent).controlSize(.large)
+                } else {
+                    Menu("Save Everything") {
+                        ForEach(state.profileNames, id: \.self) { name in
+                            Button(state.label(of: name)) { for r in rows { r.saveAll?(name) } }
+                        }
+                    }
+                    .menuStyle(.button).buttonStyle(.glassProminent).controlSize(.large).fixedSize()
+                }
+            }
+            .padding(16)
+            ForEach(rows) { todo in
+                Divider().padding(.leading, 58)
+                compactRow(todo)
+            }
+        }
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+    }
+
+    private func compactRow(_ todo: Todo) -> some View {
+        HStack(spacing: 10) {
+            Button(action: todo.open) {
+                HStack(spacing: 12) {
+                    Image(systemName: todo.symbol).font(.title3).foregroundStyle(todo.color).frame(width: 30)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(todo.title).font(.headline)
+                        if !todo.detail.isEmpty {
+                            Text(todo.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            if let saveAll = todo.saveAll {
+                if state.simpleMode {
+                    Button(todo.saveLabel == "Save All" ? "Save" : todo.saveLabel) { saveAll(state.mainProfile) }
+                        .buttonStyle(.glass).controlSize(.small)
+                } else {
+                    Menu("Save") {
+                        ForEach(state.profileNames, id: \.self) { name in Button(state.label(of: name)) { saveAll(name) } }
+                    }
+                    .menuStyle(.button).buttonStyle(.glass).controlSize(.small).fixedSize()
+                }
+            }
+            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            if todo.hideable { hideButton(todo) }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
     }
 
     private var header: some View {
@@ -72,38 +141,6 @@ struct OverviewView: View {
                 Text("Ignite a reproducible Mac.").font(.title3).foregroundStyle(.secondary)
             }
         }
-    }
-
-    @ViewBuilder
-    private func row(_ todo: Todo) -> some View {
-        if let saveAll = todo.saveAll { actionRow(todo, saveAll: saveAll) } else { navRow(todo) }
-    }
-
-    /// A row with its own buttons: Save All, Review (opens the page), and hide.
-    private func actionRow(_ todo: Todo, saveAll: @escaping (String) -> Void) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: todo.symbol).font(.title2).foregroundStyle(todo.color).frame(width: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(todo.title).font(.headline)
-                if !todo.detail.isEmpty { Text(todo.detail).font(.caption).foregroundStyle(.secondary) }
-            }
-            Spacer()
-            if state.simpleMode {
-                Button(todo.saveLabel) { saveAll(state.mainProfile) }
-                    .buttonStyle(.glassProminent)
-            } else {
-                Menu(todo.saveLabel) {
-                    ForEach(state.profileNames, id: \.self) { name in Button(state.label(of: name)) { saveAll(name) } }
-                }
-                .menuStyle(.button).buttonStyle(.glass).fixedSize()
-            }
-            Button("Review", action: todo.open).buttonStyle(.glass)
-            if todo.hideable { hideButton(todo) }
-        }
-        .controlSize(.small)
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
     }
 
     private func hideButton(_ todo: Todo) -> some View {

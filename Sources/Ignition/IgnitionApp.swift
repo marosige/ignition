@@ -81,8 +81,7 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            // First launch: one question, without the sidebar. Everything else comes after it.
-            if state.hasConfig { main } else { StartView() }
+            main
         }
         .sheet(isPresented: $state.showDiff) { DiffSheet() }
         .sheet(isPresented: $state.showConnection) { ConnectionSheet() }
