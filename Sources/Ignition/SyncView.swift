@@ -245,16 +245,22 @@ struct ConnectionSheet: View {
                 }
                 VStack(spacing: 0) {
                     // The content types let a password manager offer the saved repository and token.
-                    TextField("Repository", text: $state.device.repository, prompt: Text("owner/repo or GitHub URL"))
-                        .textContentType(.username)
-                        .autocorrectionDisabled()
-                        .focused($loginFocus, equals: .repository)
-                        .padding(14)
+                    HStack {
+                        TextField("Repository", text: $state.device.repository, prompt: Text("owner/repo or GitHub URL"))
+                            .textContentType(.username)
+                            .autocorrectionDisabled()
+                            .focused($loginFocus, equals: .repository)
+                        FieldInfo("The private repository in your GitHub account where Ignition keeps your setup, written as owner/name.")
+                    }
+                    .padding(14)
                     Divider()
-                    SecureField("Access token", text: $state.token, prompt: Text("Fine-grained personal access token"))
-                        .textContentType(.password)
-                        .focused($loginFocus, equals: .token)
-                        .padding(14)
+                    HStack {
+                        SecureField("Access token", text: $state.token, prompt: Text("Fine-grained personal access token"))
+                            .textContentType(.password)
+                            .focused($loginFocus, equals: .token)
+                        FieldInfo("The key that lets Ignition write to that one repository. It expires; when it does, create a new one and paste it here. It is kept in your Keychain.")
+                    }
+                    .padding(14)
                 }
                 .textFieldStyle(.plain)
                 .glassEffect(.regular, in: .rect(cornerRadius: 16))
@@ -265,7 +271,7 @@ struct ConnectionSheet: View {
                         if state.connected, state.errorMessage == nil { state.justConnected = true }
                     }
                 } label: {
-                    Text(state.busy ? "Connecting…" : "Connect").frame(maxWidth: 420).padding(.vertical, 4)
+                    Text(state.busy ? "Connecting…" : "Connect").frame(minWidth: 140).padding(.vertical, 3)
                 }
                 .buttonStyle(.glassProminent).controlSize(.large)
                 .keyboardShortcut(.defaultAction)
@@ -367,10 +373,6 @@ struct ConnectionSheet: View {
             step(3, "Create an access token", "A fine-grained token for that one repository only, with the permission Contents: Read and write. GitHub shows it once, so copy it right away.",
                  link: "Create a token", url: "https://github.com/settings/personal-access-tokens/new")
             step(4, "Paste them below", "The repository as owner/name (for example you/\(suggestedRepoName)) and the token. Press Connect.", link: nil, url: nil)
-            Divider()
-            term("Repository", "the private storage space on GitHub where Ignition keeps your setup, written as owner/name.")
-            term("Token", "the key that lets Ignition write to that repository. It only works for that one repository and it expires: when it does, create a new one and paste it here.")
-            term("Device name", "shows up in the save history, so you can see which Mac made a change.")
         }
     }
 
@@ -397,12 +399,6 @@ struct ConnectionSheet: View {
         }
     }
 
-    private func term(_ name: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(name).font(.headline)
-            Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-    }
 }
 
 /// Right after connecting from the sign-in screen: the one thing worth checking, this Mac's name.
@@ -429,6 +425,21 @@ struct ConnectedSheet: View {
         }
         .padding(28)
         .frame(width: 400)
+    }
+}
+
+/// A small ⓘ next to a field: what it is, in a popover.
+struct FieldInfo: View {
+    let text: String
+    @State private var open = false
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Button { open.toggle() } label: { Image(systemName: "info.circle").foregroundStyle(.secondary) }
+            .buttonStyle(.plain)
+            .popover(isPresented: $open, arrowEdge: .trailing) {
+                Text(text).fixedSize(horizontal: false, vertical: true).padding(14).frame(width: 280)
+            }
     }
 }
 
