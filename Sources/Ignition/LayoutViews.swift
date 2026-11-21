@@ -89,6 +89,14 @@ extension View {
     }
 }
 
+/// The call-to-action look (accent fill) for a toolbar button, only while `on`.
+struct ProminentWhen: ViewModifier {
+    let on: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if on { content.buttonStyle(.borderedProminent) } else { content }
+    }
+}
+
 /// A notice at the top of a layout page whose part is not saved yet, with the button that saves this Mac's version.
 struct SaveFromMacRow: View {
     let title: String
@@ -233,11 +241,6 @@ struct DockEditorView: View {
     var body: some View {
         List {
             ProfileTargetPicker(count: { name in (state.profiles[name]?.dock ?? []).filter { $0.kind == .app || $0.kind == .folder }.count }).profilePickerRow()
-            if state.profiles[state.device.editingProfile]?.dock == nil {
-                SaveFromMacRow(title: "This Mac's Dock is not saved",
-                               detail: "Save it as it is now; you can rearrange it here afterwards.",
-                               button: "Save This Mac's Dock") { importDock() }
-            }
             Section {
                 fixedRow(name: "Finder", note: "always first") {
                     AppIcon(path: "/System/Library/CoreServices/Finder.app", size: 26)
@@ -302,12 +305,15 @@ struct DockEditorView: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItemGroup(placement: .primaryAction) {
+                let unsaved = state.editing.dock == nil
                 Button {
-                    if importConfirmed { importDock() } else { confirmImport = true }
+                    // Nothing saved yet: nothing to overwrite, so no question.
+                    if unsaved || importConfirmed { importDock() } else { confirmImport = true }
                 } label: {
-                    Label("Import", systemImage: "square.and.arrow.down")
+                    Label(unsaved ? "Save This Mac's Dock" : "Import", systemImage: "square.and.arrow.down")
                 }
                 .labelStyle(.titleAndIcon)
+                .modifier(ProminentWhen(on: unsaved))
                 .help("Replace this layout with the Dock as it is on this Mac right now")
             }
             ToolbarItem(placement: .primaryAction) {
@@ -690,14 +696,6 @@ struct FinderSidebarView: View {
     var body: some View {
         List {
             ProfileTargetPicker(count: { name in state.profiles[name]?.finderSidebar?.count ?? 0 }).profilePickerRow()
-            if state.profiles[state.device.editingProfile]?.finderSidebar == nil {
-                SaveFromMacRow(title: "This Mac's Finder favorites are not saved",
-                               detail: "Save them as they are now; you can change the list here afterwards.",
-                               button: "Save Favorites") {
-                    if let current = Setup.currentSidebar() { update { $0 = current } }
-                    else { state.errorMessage = "Finder favorites can only be read with the mysides tool. Apply installs it." }
-                }
-            }
             Section {
                 ForEach(items) { item in
                     HStack(spacing: 12) {
@@ -754,11 +752,13 @@ struct FinderSidebarView: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
+                let unsaved = state.editing.finderSidebar == nil
                 Button {
                     if let current = Setup.currentSidebar() { update { $0 = current } }
                     else { state.errorMessage = "Install the mysides tool first (it is in the Software list)." }
-                } label: { Label("Import", systemImage: "square.and.arrow.down") }
+                } label: { Label(unsaved ? "Save This Mac's Favorites" : "Import", systemImage: "square.and.arrow.down") }
                 .labelStyle(.titleAndIcon)
+                .modifier(ProminentWhen(on: unsaved))
                 .help("Replace this list with the Finder favorites as they are on this Mac right now")
             }
             ToolbarItem(placement: .primaryAction) {
