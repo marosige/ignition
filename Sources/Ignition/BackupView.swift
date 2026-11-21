@@ -213,42 +213,24 @@ struct BackupView: View {
 /// Save to ZIP and Load from ZIP, with the last backup time and the confirmation before loading.
 struct ZipButtons: View {
     @EnvironmentObject var state: AppState
-    @State private var pendingRestore: (url: URL, profiles: Int)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Image(systemName: state.lastBackup == nil ? "externaldrive.badge.exclamationmark" : "externaldrive.badge.checkmark")
-                    .font(.title2).foregroundStyle(state.lastBackup == nil ? Color.orange : Color.green).frame(width: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(state.lastBackup.map { "Last backup \(ago($0))" } ?? "No backup yet").font(.headline)
-                    if let message = state.backupMessage {
-                        Text(message).font(.caption).foregroundStyle(.secondary)
-                    }
+        HStack(spacing: 12) {
+            Image(systemName: state.lastBackup == nil ? "externaldrive.badge.exclamationmark" : "externaldrive.badge.checkmark")
+                .font(.title2).foregroundStyle(state.lastBackup == nil ? Color.orange : Color.green).frame(width: 30)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(state.lastBackup.map { "Last backup \(ago($0))" } ?? "No backup yet").font(.headline)
+                if let message = state.backupMessage {
+                    Text(message).font(.caption).foregroundStyle(.secondary)
                 }
-                Spacer()
-                Button { pendingRestore = state.chooseBackupFile() } label: { Text("Restore…") }
-                Button { state.saveBackupToZip() } label: { Text("Back Up…") }
-                    .buttonStyle(.glassProminent)
-                    .disabled(!state.hasConfig)
             }
-        }
-        .confirmationDialog(
-            "Replace your setup with this backup?",
-            isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Replace", role: .destructive) {
-                if let file = pendingRestore { state.restoreBackup(from: file.url) }
-                pendingRestore = nil
-            }
-            Button("Cancel", role: .cancel) { pendingRestore = nil }
-        } message: {
-            if let file = pendingRestore {
-                Text(state.simpleMode && file.profiles == 1
-                     ? "The setup on this Mac is replaced with the one in “\(file.url.lastPathComponent)”. Back up first if you are not sure."
-                     : "“\(file.url.lastPathComponent)” has \(file.profiles) profiles. They replace the profiles on this Mac. Back up first if you are not sure.")
-            }
+            Spacer()
+            // The same restore as File › Restore from Backup: asks only when there is something to replace,
+            // then goes on to Apply (or to Profiles when the backup has several).
+            Button("Restore…") { state.restoreBackupInteractively() }
+            Button("Back Up…") { state.saveBackupToZip() }
+                .buttonStyle(.glassProminent)
+                .disabled(!state.hasConfig)
         }
     }
 }

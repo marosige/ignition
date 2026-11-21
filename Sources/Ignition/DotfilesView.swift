@@ -14,8 +14,8 @@ struct DotfilesView: View {
             ProfileTargetPicker(count: { Dotfiles.trackedPaths(profiles: [$0]).count }).profilePickerRow()
             Section {
                 if entries.isEmpty {
-                    EmptyRow(symbol: "doc.text", title: "No dotfiles tracked in this profile yet",
-                             hint: "Pick one from the suggestions below, or track any file in your home folder.")
+                    EmptyRow(symbol: "doc.text", title: "No files saved yet",
+                             hint: "Save one found on this Mac below, or add any file from your home folder.")
                 }
                 ForEach(entries) { entry in
                     HStack(spacing: 10) {
@@ -58,7 +58,7 @@ struct DotfilesView: View {
                     .cardRow()
                 }
             } header: {
-                Text("Tracked files").listTitle()
+                Text("Saved files").listTitle()
             }
             if !suggestions.isEmpty {
                 Section {
@@ -74,7 +74,7 @@ struct DotfilesView: View {
                                 Image(systemName: "folder")
                             }
                             .buttonStyle(.borderless).help("Show in Finder")
-                            Button("Track") { track(URL(fileURLWithPath: NSHomeDirectory() + "/" + rel)) }.buttonStyle(.glass)
+                            Button("Save") { track(URL(fileURLWithPath: NSHomeDirectory() + "/" + rel)) }.buttonStyle(.glass)
                         }
                         .cardRow()
                     }
@@ -95,7 +95,7 @@ struct DotfilesView: View {
                     panel.canChooseDirectories = true
                     panel.showsHiddenFiles = true
                     if panel.runModal() == .OK, let url = panel.url { track(url) }
-                } label: { Label("Track a File or Folder", systemImage: "plus") }
+                } label: { Label("Add…", systemImage: "plus") }
                 .help("Track a file or folder from your home folder")
             }
         } }

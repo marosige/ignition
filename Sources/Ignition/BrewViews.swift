@@ -1044,6 +1044,7 @@ struct InstalledView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button { state.navigate(to: .brewDiscover) } label: { Label("Install…", systemImage: "plus") }
+                    .labelStyle(.titleAndIcon)
                     .help("Find and install apps and tools from Homebrew and the App Store")
             }
         } }

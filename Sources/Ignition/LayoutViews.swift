@@ -174,7 +174,7 @@ struct EmptyRow: View {
 
 extension View {
     /// Section title on a card list.
-    func listTitle() -> some View { self.font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 6) }
+    func listTitle() -> some View { self.font(.headline).foregroundStyle(.primary).padding(.top, 6) }
     /// Explanation under a card list section.
     func listCaption() -> some View { self.font(.caption).foregroundStyle(.secondary).padding(.top, 6) }
     /// The "Edit for" row at the top of the profile pages.
@@ -484,12 +484,11 @@ struct LoginAppsView: View {
                         HStack { ProgressView().controlSize(.small); Text("Reading System Settings…").foregroundStyle(.secondary) }
                             .cardRow()
                     } else {
-                        EmptyRow(symbol: "power", title: "No login apps yet",
-                                 hint: "Add an app to open it when you log in.")
+                        EmptyRow(symbol: "power", title: "No login apps saved yet")
                     }
                 }
             } header: {
-                Text("Open at login, A to Z").listTitle()
+                Text("Open at login").listTitle()
             }
 
             Section {
@@ -737,8 +736,8 @@ struct FinderSidebarView: View {
                 .onMove { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
                 .onDelete { offsets in update { $0.remove(atOffsets: offsets) } }
                 if items.isEmpty {
-                    EmptyRow(symbol: "sidebar.left", title: "No favorites in this profile yet",
-                             hint: "Add a folder, or import the favorites from this Mac.")
+                    EmptyRow(symbol: "sidebar.left", title: "No favorites saved yet",
+                             hint: "Load them from this Mac, or add folders one by one.")
                 }
             }
         }
@@ -843,11 +842,10 @@ struct DirectoriesView: View {
                     if editingID == dir.id { editRow(id: dir.id) } else { row(dir) }
                 }
                 if state.editing.directories.isEmpty && !adding {
-                    EmptyRow(symbol: "folder.badge.plus", title: "No folders in this profile yet",
-                             hint: "Add a folder to have Apply create it on every Mac that follows this profile.")
+                    EmptyRow(symbol: "folder.badge.plus", title: "No folders saved yet")
                 }
             } header: {
-                Text("Folders, A to Z").listTitle()
+                Text("Folders").listTitle()
             }
         }
         .cardList()
@@ -870,12 +868,12 @@ struct DirectoriesView: View {
         }
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { browse() } label: { Label("Existing", systemImage: "folder") }
+                Button { browse() } label: { Label("Choose Folder…", systemImage: "folder") }
                     .labelStyle(.titleAndIcon)
                     .help("Pick a folder that already exists on this Mac")
             }
             ToolbarItem(placement: .primaryAction) {
-                Button { startAdding() } label: { Label("New", systemImage: "plus") }
+                Button { startAdding() } label: { Label("Type a Path", systemImage: "plus") }
                     .labelStyle(.titleAndIcon)
                     .help("Type a path; Apply creates the folder if it does not exist yet")
             }

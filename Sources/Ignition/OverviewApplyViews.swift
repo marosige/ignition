@@ -433,12 +433,14 @@ struct ApplyView: View {
                     Text(subtitle).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button { Task { await run() } } label: {
-                    if running { ProgressView().controlSize(.small) }
-                    else { Text(firstRun ? "Set up this Mac" : "Apply all") }
+                if running || plan?.isEmpty == false {
+                    Button { Task { await run() } } label: {
+                        if running { ProgressView().controlSize(.small) }
+                        else { Text(firstRun ? "Set Up This Mac" : "Apply All") }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(running || !state.hasConfig)
                 }
-                .buttonStyle(.glassProminent)
-                .disabled(running || (plan?.isEmpty ?? true) || !state.hasConfig)
             }
             .padding(.vertical, 6)
         }
