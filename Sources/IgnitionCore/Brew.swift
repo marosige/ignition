@@ -291,9 +291,14 @@ public enum Mas {
     /// password here. Run it as root ourselves: `sudo -A mas …` with the askpass helper.
     private static func sudoMas(_ script: (_ mas: String) -> String, log: @escaping (String) -> Void) -> ShellResult {
         guard let path = Shell.path(of: "mas") else { return ShellResult(status: 127, out: "", err: "mas is not installed") }
-        return Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
-            Shell.run("/usr/bin/sudo", ["-A", "/bin/sh", "-c", script(Shell.quote(path))], env: env, onLine: log)
-        }
+        // As root through Ignition's administrator route: macOS's own password window, or the password typed
+        // into Ignition, depending on the Settings choice.
+        Privileged.cancelledByUser = false
+        let result = Privileged.run(script(Shell.quote(path)))
+        let text = (result.err + result.out).lowercased()
+        if text.contains("cancelled") || text.contains("user canceled") || text.contains("(-128)") { Privileged.cancelledByUser = true }
+        for line in result.out.components(separatedBy: "\n") where !line.isEmpty { log(line) }
+        return result
     }
 
     @discardableResult

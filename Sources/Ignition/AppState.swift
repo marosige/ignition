@@ -35,8 +35,8 @@ func chooseAdminMode() -> PrivilegedMode? {
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = "Administrator password"
-        alert.informativeText = "This change needs it. Type it into Ignition once (kept in memory), or let macOS ask each time (Ignition never sees it). You can change this in Settings."
-        alert.addButton(withTitle: "Ask macOS Each Time")
+        alert.informativeText = "This change needs it. Type it into Ignition once (kept in memory), or enter it on the macOS password screen each time (Ignition never sees it). You can change this in Settings."
+        alert.addButton(withTitle: "Enter on macOS Screen")
         alert.addButton(withTitle: "Enter It in Ignition")
         alert.addButton(withTitle: "Cancel")
         alert.window.level = .floating
