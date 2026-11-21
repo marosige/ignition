@@ -227,33 +227,7 @@ struct SidebarView: View {
     }
 
     var body: some View {
-        // The pinned part is a bar above the list: what scrolls up fades out softly under it, the way content
-        // fades under the window's toolbar.
         list
-            .safeAreaBar(edge: .top, spacing: 0) {
-                // One floating panel above the list: the Mac, and the places that are always one click away.
-                VStack(spacing: 6) {
-                    DeviceCard()
-                    Divider().opacity(0.5)
-                    VStack(spacing: 1) {
-                        PinnedRow(title: "Overview", symbol: "flame.fill", color: .orange, destination: .overview, selection: $selection)
-                        if !state.simpleMode {
-                            PinnedRow(title: "Profiles", symbol: "square.stack.3d.up", color: .secondary, destination: .profiles, selection: $selection)
-                        }
-                        PinnedRow(title: state.usesGitHub ? "Save & Sync" : "Backup", symbol: syncSymbol, color: syncColor,
-                                  badge: syncBadge, destination: .sync, selection: $selection)
-                        PinnedRow(title: "Apply to this Mac", symbol: state.needsApply ? "play.circle.fill" : "checkmark.circle.fill",
-                                  color: state.needsApply ? .orange : .green, badge: state.needsApply ? applyCount : 0,
-                                  destination: .apply, selection: $selection)
-                        PinnedRow(title: "Settings", symbol: "gearshape", color: .secondary, destination: .settings, selection: $selection)
-                    }
-                }
-                .padding(8)
-                .glassEffect(.regular, in: .rect(cornerRadius: 16))
-                .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
-                .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 12)
-            }
-            .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
     /// How the setup is kept safe: the sync state with GitHub, or the state of the backup file.
@@ -272,6 +246,29 @@ struct SidebarView: View {
 
     private var list: some View {
         List(selection: $selection) {
+            Section {
+                DeviceCard()
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 10, trailing: 0))
+                    .listRowBackground(Color.clear)
+            }
+            Section {
+                Label { Text("Overview") } icon: { Image(systemName: "flame.fill").foregroundStyle(.orange) }
+                    .tag(Destination.overview)
+                if !state.simpleMode {
+                    Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
+                }
+                Label { Text(state.usesGitHub ? "Save & Sync" : "Backup") } icon: { Image(systemName: syncSymbol).foregroundStyle(syncColor) }
+                    .badge(syncBadge)
+                    .tag(Destination.sync)
+                Label { Text("Apply to this Mac") } icon: {
+                    Image(systemName: state.needsApply ? "play.circle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(state.needsApply ? Color.orange : Color.green)
+                }
+                .badge(state.needsApply ? applyCount : 0)
+                .tag(Destination.apply)
+                Label("Settings", systemImage: "gearshape").tag(Destination.settings)
+            }
             Section("Settings") {
                 ForEach(PrefCategory.allCases.filter { !PreferenceCatalog.defs(in: $0).isEmpty }) { c in
                     Label(c.title, systemImage: c.symbol)
@@ -299,32 +296,6 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-    }
-}
-
-/// A row in the pinned part of the sidebar: an icon whose color tells how things stand, the title, and a count.
-struct PinnedRow: View {
-    let title: String
-    let symbol: String
-    let color: Color
-    var badge = 0
-    let destination: Destination
-    @Binding var selection: Destination?
-
-    var body: some View {
-        let selected = selection == destination
-        Button { selection = destination } label: {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).foregroundStyle(color).frame(width: 20)
-                Text(title).lineLimit(1)
-                Spacer(minLength: 4)
-                if badge > 0 { Text("\(badge)").font(.callout).foregroundStyle(.secondary).monospacedDigit() }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(selected ? Color.primary.opacity(0.14) : Color.clear, in: .rect(cornerRadius: 9))
-            .contentShape(.rect(cornerRadius: 9))
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -362,7 +333,8 @@ struct DeviceCard: View {
             .help("About this Mac")
             .popover(isPresented: $showInfo, arrowEdge: .trailing) { details }
         }
-        .padding(.horizontal, 4).padding(.top, 4)
+        .padding(10)
+        .glassEffect(.regular, in: .rect(cornerRadius: 14))
     }
 
     /// "About This Mac", plus the profiles it follows.

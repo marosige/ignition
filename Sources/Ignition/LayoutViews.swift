@@ -305,12 +305,12 @@ struct DockEditorView: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItemGroup(placement: .primaryAction) {
-                let unsaved = state.editing.dock == nil
+                let unsaved = items.isEmpty
                 Button {
-                    // Nothing saved yet: nothing to overwrite, so no question.
+                    // An empty list has nothing to overwrite, so no question.
                     if unsaved || importConfirmed { importDock() } else { confirmImport = true }
                 } label: {
-                    Label(unsaved ? "Save This Mac's Dock" : "Import", systemImage: "square.and.arrow.down")
+                    Label("Load from This Mac", systemImage: "square.and.arrow.down")
                 }
                 .labelStyle(.titleAndIcon)
                 .modifier(ProminentWhen(on: unsaved))
@@ -325,8 +325,8 @@ struct DockEditorView: View {
                     }
             }
         } }
-        .confirmationDialog("Replace this layout with your current Dock?", isPresented: $confirmImport, titleVisibility: .visible) {
-            Button("Import", role: .destructive) { importConfirmed = true; importDock() }
+        .confirmationDialog("Replace this layout with this Mac's Dock?", isPresented: $confirmImport, titleVisibility: .visible) {
+            Button("Load", role: .destructive) { importConfirmed = true; importDock() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This reads the Dock as it is on this Mac and overwrites the layout listed here. Your Dock itself is not changed.")
@@ -752,11 +752,11 @@ struct FinderSidebarView: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
-                let unsaved = state.editing.finderSidebar == nil
+                let unsaved = (state.editing.finderSidebar ?? []).isEmpty
                 Button {
                     if let current = Setup.currentSidebar() { update { $0 = current } }
                     else { state.errorMessage = "Install the mysides tool first (it is in the Software list)." }
-                } label: { Label(unsaved ? "Save This Mac's Favorites" : "Import", systemImage: "square.and.arrow.down") }
+                } label: { Label("Load from This Mac", systemImage: "square.and.arrow.down") }
                 .labelStyle(.titleAndIcon)
                 .modifier(ProminentWhen(on: unsaved))
                 .help("Replace this list with the Finder favorites as they are on this Mac right now")
