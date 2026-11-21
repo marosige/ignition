@@ -165,6 +165,10 @@ struct PreferenceRow: View {
 
     /// The state column at the right edge: the same width on every row, so it reads as one column.
     static let savedColumn: CGFloat = 150
+    /// The macOS default pill's column, left of the control.
+    static let defaultColumn: CGFloat = 120
+    /// Controls are right-aligned in a column of one width, so the default pills line up above each other.
+    static let controlColumn: CGFloat = 190
 
     var body: some View {
         let origins = state.origins(for: def)
@@ -178,16 +182,18 @@ struct PreferenceRow: View {
                         Image(systemName: "lock").font(.caption).foregroundStyle(.secondary)
                             .help("Needs administrator rights")
                     }
-                    // The macOS default, next to the name, only when this Mac has something else.
-                    if changed { DefaultPill(def: def, origins: origins) }
                 }
                 if let detail = def.detail {
                     Text(detail).font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 12)
+            // The macOS default, in its own untitled column left of the control: only when this Mac has something else.
+            Group { if changed { DefaultPill(def: def, origins: origins) } }
+                .frame(width: Self.defaultColumn, alignment: .trailing)
             // This Mac, right-aligned like System Settings: changes the Mac right away.
             PrefValueControl(def: def, value: live) { state.applyLive(def, $0) }
+                .frame(width: Self.controlColumn, alignment: .trailing)
             // Whether it is saved: "Save", "Saved", or "Saved: <other value>".
             ChipFlowLayout(spacing: 4) {
                 if origins.isEmpty {
