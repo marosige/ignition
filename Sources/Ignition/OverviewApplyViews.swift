@@ -27,6 +27,7 @@ struct OverviewView: View {
         var hideable = true
         /// Saves everything the row counts, into the given profile (shown as "Save All" next to "Review").
         var saveAll: ((String) -> Void)?
+        var saveLabel = "Save All"
         let open: () -> Void
     }
 
@@ -88,10 +89,10 @@ struct OverviewView: View {
             }
             Spacer()
             if state.simpleMode {
-                Button("Save All") { saveAll(state.mainProfile) }
+                Button(todo.saveLabel) { saveAll(state.mainProfile) }
                     .buttonStyle(.glassProminent)
             } else {
-                Menu("Save All") {
+                Menu(todo.saveLabel) {
                     ForEach(state.profileNames, id: \.self) { name in Button(state.label(of: name)) { saveAll(name) } }
                 }
                 .menuStyle(.button).buttonStyle(.glass).fixedSize()
@@ -194,19 +195,36 @@ struct OverviewView: View {
         }
         if state.effective.dock == nil {
             out.append(Todo(id: "dock", signature: "unsaved", symbol: "dock.rectangle", color: .orange,
-                            title: "Your Dock layout is not saved", detail: "The apps and folders in your Dock, in their order.") {
+                            title: "Your Dock layout is not saved", detail: "The apps and folders in your Dock, in their order.",
+                            saveAll: { target in state.updateProfile(target) { $0.dock = Setup.currentDock() } },
+                            saveLabel: "Save") {
                 state.navigate(to: .dock)
             })
         }
         if state.effective.finderSidebar == nil, Shell.which("mysides") {
             out.append(Todo(id: "finder", signature: "unsaved", symbol: "sidebar.left", color: .orange,
-                            title: "Your Finder favorites are not saved", detail: "The folders in the Finder sidebar.") {
+                            title: "Your Finder favorites are not saved", detail: "The folders in the Finder sidebar.",
+                            saveAll: { target in
+                                if let current = Setup.currentSidebar() { state.updateProfile(target) { $0.finderSidebar = current } }
+                            },
+                            saveLabel: "Save") {
                 state.navigate(to: .finderSidebar)
             })
         }
         if state.effective.startup.apps.isEmpty {
             out.append(Todo(id: "login", signature: "unsaved", symbol: "power", color: .orange,
-                            title: "Your login apps are not saved", detail: "Apps that should open when you log in.") {
+                            title: "Your login apps are not saved", detail: "Apps that should open when you log in.",
+                            saveAll: { target in
+                                Task {
+                                    let items = await Task.detached { Setup.systemLoginItems() }.value
+                                    state.updateProfile(target) { p in
+                                        for app in items where !p.startup.apps.contains(where: { $0.caseInsensitiveCompare(app) == .orderedSame }) {
+                                            p.startup.apps.append(app)
+                                        }
+                                    }
+                                }
+                            },
+                            saveLabel: "Save") {
                 state.navigate(to: .loginApps)
             })
         }
@@ -214,7 +232,16 @@ struct OverviewView: View {
         if !files.isEmpty {
             out.append(Todo(id: "dotfiles", signature: files.joined(separator: ","), symbol: "doc.text", color: .orange,
                             title: "\(files.count) configuration file\(files.count == 1 ? " is" : "s are") not saved",
-                            detail: files.prefix(3).map { "~/" + $0 }.joined(separator: ", ") + (files.count > 3 ? "…" : "")) {
+                            detail: files.prefix(3).map { "~/" + $0 }.joined(separator: ", ") + (files.count > 3 ? "…" : ""),
+                            saveAll: { target in
+                                var copied: [String] = []
+                                for rel in files {
+                                    let url = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(rel)
+                                    if let done = try? Dotfiles.adopt(url, into: target, copy: true) { copied += done }
+                                }
+                                state.updateProfile(target) { p in for rel in copied where !p.copyFiles.contains(rel) { p.copyFiles.append(rel) } }
+                            },
+                            saveLabel: "Save") {
                 state.navigate(to: .dotfiles)
             })
         }

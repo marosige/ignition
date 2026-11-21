@@ -516,6 +516,14 @@ final class AppState: ObservableObject {
         persist(profileName)
     }
 
+    /// Changes a profile and saves it (creating the profile first when there is none yet).
+    func updateProfile(_ name: String, _ change: (inout Profile) -> Void) {
+        guard var p = profiles[name] else { return }
+        change(&p)
+        profiles[name] = p
+        persist(name)
+    }
+
     /// Plans several values in one profile with a single write ("Save All").
     func set(_ values: [(PreferenceDef, PrefValue)], in profileName: String) {
         guard var profile = profiles[profileName], !values.isEmpty else { return }
