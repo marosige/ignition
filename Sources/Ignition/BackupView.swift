@@ -203,7 +203,7 @@ struct BackupView: View {
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("Save & Sync")
+        .navigationTitle("Backup")
         .task(id: "\(state.profilesFingerprint)|\(state.lastBackup?.timeIntervalSince1970 ?? 0)") {
             changes = await Task.detached { await MainActor.run { state.changesSinceBackup() } }.value
         }
