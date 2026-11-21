@@ -37,8 +37,10 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 if visible.isEmpty {
-                    NavCard(symbol: "checkmark.circle.fill", color: .green, title: "Everything is saved and applied",
-                            detail: "Ignition shows here when something on this Mac is not saved yet.") {}
+                    NavCard(symbol: "checkmark.circle.fill", color: .green, title: "Everything is in place",
+                            detail: state.usesGitHub
+                                ? "This Mac matches your saved setup, and your setup is synced with GitHub."
+                                : "This Mac matches your saved setup, and your setup is backed up.") {}
                 }
                 // First what to put on this Mac, when a setup was restored.
                 ForEach(others.filter { $0.id == "apply" }) { todo in navRow(todo) }
@@ -462,7 +464,8 @@ struct ApplyView: View {
     private var subtitle: String {
         if plan == nil { return "Comparing your profiles with what is on this Mac." }
         if plan?.isEmpty == true {
-            return state.device.lastApplied.map { "Last applied \(ago($0)). Nothing differs from your profiles." } ?? "Nothing differs from your profiles."
+            let what = state.simpleMode ? "your saved setup" : "your profiles"
+            return state.device.lastApplied.map { "Last applied \(ago($0)). This Mac matches \(what)." } ?? "This Mac matches \(what)."
         }
         return "Apply everything, or one section at a time. Right-click a row for more options."
     }
