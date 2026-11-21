@@ -20,6 +20,9 @@ func promptForPassword(retry: Bool) -> String? {
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
         alert.window.level = .floating
+        alert.layout()
+        // The field takes the keyboard as soon as the dialog is up, so the password can be typed right away.
+        DispatchQueue.main.async { alert.window.makeFirstResponder(field) }
         return alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
     }
     return Thread.isMainThread ? ask() : DispatchQueue.main.sync(execute: ask)
