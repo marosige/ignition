@@ -152,12 +152,6 @@ struct BackupView: View {
     var body: some View {
         Form {
             Section {
-                ZipButtons()
-                InfoBox("Keep the file off this Mac, for example in iCloud Drive or on a USB drive.")
-            } header: {
-                Text("Backup File")
-            }
-            Section {
                 if changes.isEmpty {
                     Label(state.lastBackup == nil ? "Nothing saved yet" : "Nothing changed since the last backup",
                           systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
@@ -176,7 +170,10 @@ struct BackupView: View {
                     }
                 }
             } header: {
-                Text(state.lastBackup == nil ? "To Back Up" : "Changes Since the Last Backup")
+                VStack(alignment: .leading, spacing: 28) {
+                    BackupHeader()
+                    Text(state.lastBackup == nil ? "To Back Up" : "Changes Since the Last Backup")
+                }
             }
             if !state.backupHistory.isEmpty {
                 Section("History") {
@@ -211,27 +208,39 @@ struct BackupView: View {
 }
 
 /// Save to ZIP and Load from ZIP, with the last backup time and the confirmation before loading.
-struct ZipButtons: View {
+/// The top of the Backup page, in the same style as the GitHub sign-in: where things stand and the two actions.
+struct BackupHeader: View {
     @EnvironmentObject var state: AppState
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: state.lastBackup == nil ? "externaldrive.badge.exclamationmark" : "externaldrive.badge.checkmark")
-                .font(.title2).foregroundStyle(state.lastBackup == nil ? Color.orange : Color.green).frame(width: 30)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(state.lastBackup.map { "Last backup \(ago($0))" } ?? "No backup yet").font(.headline)
-                if let message = state.backupMessage {
-                    Text(message).font(.caption).foregroundStyle(.secondary)
-                }
+        VStack(spacing: 14) {
+            Image(systemName: "externaldrive.fill")
+                .font(.system(size: 38)).foregroundStyle(.white)
+                .frame(width: 80, height: 80)
+                .background(Color.accentColor.opacity(0.85), in: .rect(cornerRadius: 22))
+            VStack(spacing: 4) {
+                Text(state.lastBackup.map { "Last backup \(ago($0))" } ?? "No backup yet").font(.title.bold())
+                Text(state.backupMessage ?? "Save your setup to a file, and restore it on this or another Mac.")
+                    .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
-            Spacer()
-            // The same restore as File › Restore from Backup: asks only when there is something to replace,
-            // then goes on to Apply (or to Profiles when the backup has several).
-            Button("Restore…") { state.restoreBackupInteractively() }
-            Button("Back Up…") { state.saveBackupToZip() }
+            HStack(spacing: 12) {
+                Button { state.restoreBackupInteractively() } label: {
+                    Label("Restore…", systemImage: "arrow.down.doc").frame(minWidth: 130).padding(.vertical, 3)
+                }
+                .buttonStyle(.glass)
+                Button { state.saveBackupToZip() } label: {
+                    Label("Back Up…", systemImage: "externaldrive.badge.plus").frame(minWidth: 130).padding(.vertical, 3)
+                }
                 .buttonStyle(.glassProminent)
                 .disabled(!state.hasConfig)
+            }
+            .controlSize(.large)
+            Text("Keep the file off this Mac, for example in iCloud Drive or on a USB drive.")
+                .font(.callout).foregroundStyle(.secondary)
         }
+        .textCase(nil)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 12)
     }
 }
 
@@ -260,5 +269,6 @@ struct SaveSyncView: View {
                 .help("Keep the setup in a backup file, or sync it through a private GitHub repository")
             }
         }
+        .sheet(isPresented: $state.justConnected) { ConnectedSheet() }
     }
 }

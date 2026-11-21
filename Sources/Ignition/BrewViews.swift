@@ -673,23 +673,19 @@ struct BrewDiscoverView: View {
                 .formStyle(.grouped)
             }
         }
-        .navigationTitle("Install Software")
+        .navigationTitle("Install")
         .rememberScroll("discover")
         .searchable(text: $memory.query, placement: .toolbar, prompt: "Search apps and tools")
         .searchFocused($toolbarFocused)
         .onSubmit(of: .search) { searchStore() }
-        // The source choice sits above the results, not in the toolbar (there it pushed buttons into the overflow).
-        .safeAreaInset(edge: .top, spacing: 0) {
-            HStack {
+        // Where to search, in the middle of the toolbar like the other pages' views.
+        .toolbar {
+            ToolbarItem(placement: .principal) {
                 Picker("Source", selection: $memory.kind) { ForEach(KindFilter.allCases) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
-                Spacer()
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 10)
-            .background(.bar)
         }
-        
+
         .task {
             await store.loadCatalog()
             await store.refreshEverything()
@@ -1042,11 +1038,7 @@ struct InstalledView: View {
             if memory.updatesOnly, !store.updates.isEmpty {
                 ToolbarItem(placement: .primaryAction) { updateAllButton }
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button { state.navigate(to: .brewDiscover) } label: { Label("Install…", systemImage: "plus") }
-                    .labelStyle(.titleAndIcon)
-                    .help("Find and install apps and tools from Homebrew and the App Store")
-            }
+
         } }
         .task {
             // The catalog is what tells which apps from the web Homebrew can take over ("Use Homebrew").

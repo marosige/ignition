@@ -260,28 +260,18 @@ struct ConnectionSheet: View {
                 .glassEffect(.regular, in: .rect(cornerRadius: 16))
                 .frame(maxWidth: 420)
                 Button {
-                    Task { await state.connect() }
+                    Task {
+                        await state.connect()
+                        if state.connected, state.errorMessage == nil { state.justConnected = true }
+                    }
                 } label: {
                     Text(state.busy ? "Connecting…" : "Connect").frame(maxWidth: 420).padding(.vertical, 4)
                 }
                 .buttonStyle(.glassProminent).controlSize(.large)
                 .keyboardShortcut(.defaultAction)
                 .disabled(state.busy || state.device.repository.isEmpty || state.token.isEmpty)
-                VStack(spacing: 10) {
-                    Button { showHelp = true } label: { Label("How do I set this up?", systemImage: "questionmark.circle") }
-                        .buttonStyle(.link)
-                    DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
-                        VStack(spacing: 8) {
-                            TextField("Device name", text: $state.device.deviceName, prompt: Text("Mac mini"))
-                            TextField("Config folder in the repo", text: $state.device.configFolder, prompt: Text("ignition"))
-                            TextField("Branch", text: $state.device.branch, prompt: Text("Repository default"))
-                        }
-                        .textFieldStyle(.roundedBorder).padding(.top, 8)
-                    }
-                    .frame(maxWidth: 420)
-                    Text("The token is stored in your Keychain, never in the plan or the uploaded files.")
-                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
+                Button { showHelp = true } label: { Label("How do I set this up?", systemImage: "questionmark.circle") }
+                    .buttonStyle(.link)
             }
             .padding(.horizontal, 28).padding(.vertical, 40)
             .frame(maxWidth: .infinity)
@@ -412,6 +402,33 @@ struct ConnectionSheet: View {
             Text(name).font(.headline)
             Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// Right after connecting from the sign-in screen: the one thing worth checking, this Mac's name.
+struct ConnectedSheet: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 40)).foregroundStyle(.green)
+            Text("Connected").font(.title2.bold())
+            Text("Your setup is synced with \(state.device.repository).")
+                .foregroundStyle(.secondary).multilineTextAlignment(.center)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Name of this Mac").font(.headline)
+                TextField("Name of this Mac", text: $state.device.deviceName, prompt: Text("Mac mini"))
+                    .textFieldStyle(.roundedBorder)
+                Text("Shown next to the changes it saves, so you can tell your Macs apart.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Button("Done") { state.saveDevice(); dismiss() }
+                .buttonStyle(.glassProminent).controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding(28)
+        .frame(width: 400)
     }
 }
 

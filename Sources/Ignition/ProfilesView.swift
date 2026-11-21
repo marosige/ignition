@@ -25,7 +25,7 @@ struct ProfilesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 InfoBox(state.simpleMode
-                    ? "Everything you save goes into \(state.mainProfile.capitalized). One profile is enough when your Macs are set up the same way. If they differ, add a profile per kind of Mac, for example Work: it gets everything in \(state.mainProfile.capitalized) plus its own apps and settings."
+                    ? "One profile is enough if you have one Mac, or all your Macs are set up the same way. If they differ, keep what they share in \(state.mainProfile.capitalized) and add a profile per kind of Mac, for example Work and Home, both built on \(state.mainProfile.capitalized). Each gets everything in \(state.mainProfile.capitalized), plus its own apps and settings."
                     : "Switch on the profiles this Mac uses. A profile built on another one gets everything in it, plus its own additions.")
                     .padding(.bottom, 4)
                 ForEach(tree, id: \.name) { entry in

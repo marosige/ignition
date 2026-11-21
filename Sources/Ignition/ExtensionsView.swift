@@ -69,19 +69,19 @@ struct ExtensionsView: View {
         let names = store.extensionNames(for: tool, state: state)
         let present = store.toolsInstalled.contains(tool.id) || (tool.id == "vscode" && store.vscodeAvailable)
         Section {
+            // What to know about this tool comes first, under its title.
+            if !present {
+                InfoBox("\(tool.title) is not installed on this Mac. Apply installs its extensions once it is.")
+            } else if !tool.canListInstalled {
+                InfoBox("\(tool.title) doesn't report its installed plugins. Add the ones you want here; remove them in \(tool.title).")
+            }
             addRow(tool)
             ForEach(names, id: \.self) { name in row(tool, name, toolPresent: present) }
             if names.isEmpty {
-                Text("No extensions installed or listed yet.").foregroundStyle(.secondary)
+                Text("No extensions saved yet.").foregroundStyle(.secondary)
             }
         } header: {
             Label("\(tool.title) · \(names.count)", systemImage: tool.symbol)
-        } footer: {
-            if !present {
-                Text("\(tool.title) is not installed on this Mac. Its extensions are installed by Apply once it is.")
-            } else if !tool.canListInstalled {
-                Text("\(tool.title) doesn't report its installed plugins. Add the ones you want here; remove them in \(tool.title).")
-            }
         }
     }
 

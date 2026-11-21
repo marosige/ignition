@@ -109,8 +109,10 @@ public enum Dotfiles {
             if (try? fm.destinationOfSymbolicLink(atPath: file.path)) == target.path { continue }
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
-            try fm.copyItem(at: file, to: target)
-            if !copy {
+            // A link (for example into a dotfiles repository) is saved as the file it points to.
+            try fm.copyItem(at: file.resolvingSymlinksInPath(), to: target)
+            // A test run never replaces files in the real home folder.
+            if !copy && !AppPaths.isTestRun {
                 try fm.removeItem(at: file)
                 try fm.createSymbolicLink(at: file, withDestinationURL: target)
             }
@@ -138,19 +140,44 @@ public enum Dotfiles {
         try fm.removeItem(at: e.source)
     }
 
-    /// Well-known config files that exist on this Mac but are not tracked yet.
+    /// Well-known configuration files (paths relative to $HOME). Files that usually hold secrets (.npmrc, .netrc,
+    /// docker and cloud credentials, SSH keys) are left out on purpose.
+    public static let commonFiles: [String] = [
+        // Shells
+        ".zshrc", ".zshenv", ".zprofile", ".zlogin", ".p10k.zsh", ".bashrc", ".bash_profile", ".profile", ".inputrc",
+        ".aliases", ".exports", ".functions", ".hushlogin", ".env.sh",
+        ".config/fish/config.fish", ".config/fish/fish_plugins", ".config/starship.toml",
+        // Git
+        ".gitconfig", ".gitignore_global", ".gitignore", ".config/git/config", ".config/git/ignore", ".config/gh/config.yml",
+        ".config/lazygit/config.yml",
+        // Editors
+        ".vimrc", ".ideavimrc", ".config/nvim/init.lua", ".config/nvim/init.vim", ".editorconfig", ".nanorc",
+        "Library/Application Support/Code/User/settings.json", "Library/Application Support/Code/User/keybindings.json",
+        "Library/Application Support/Cursor/User/settings.json", "Library/Application Support/Cursor/User/keybindings.json",
+        ".config/zed/settings.json", ".config/zed/keymap.json",
+        // Terminals and tools
+        ".tmux.conf", ".config/tmux/tmux.conf", ".config/ghostty/config", ".config/alacritty/alacritty.toml",
+        ".config/kitty/kitty.conf", ".wezterm.lua", ".config/wezterm/wezterm.lua", ".config/btop/btop.conf",
+        ".config/htop/htoprc", ".config/karabiner/karabiner.json", ".hammerspoon/init.lua", ".config/aerospace/aerospace.toml",
+        ".aerospace.toml", ".ssh/config", ".curlrc", ".wgetrc", ".psqlrc", ".sqliterc", ".irbrc", ".gemrc",
+        ".tool-versions", ".config/mise/config.toml", ".asdfrc",
+    ]
+
+    /// Common configuration files that exist on this Mac and are not tracked yet. A link counts too (for example
+    /// into a dotfiles repository), unless it already points into Ignition's own data.
     public static func suggestions(tracked: Set<String>) -> [String] {
-        let candidates = [
-            ".zshrc", ".zprofile", ".bashrc", ".bash_profile", ".gitconfig", ".gitignore_global", ".vimrc",
-            ".tmux.conf", ".config/fish/config.fish", ".config/starship.toml", ".config/btop/btop.conf",
-            ".config/git/ignore", ".config/ghostty/config", ".config/zed/settings.json", ".ssh/config",
-            "Library/Application Support/Code/User/settings.json", "Library/Application Support/Code/User/keybindings.json",
-            ".env.sh", ".hushlogin", ".editorconfig",
-        ]
         let home = NSHomeDirectory()
-        return candidates.filter { rel in
-            !tracked.contains(rel) && fm.fileExists(atPath: home + "/" + rel)
-                && (try? fm.destinationOfSymbolicLink(atPath: home + "/" + rel)) == nil
+        let own = AppPaths.support.resolvingSymlinksInPath().path
+        return commonFiles.filter { rel in
+            let path = home + "/" + rel
+            guard !tracked.contains(rel), fm.fileExists(atPath: path) else { return false }
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue { return false }
+            if let target = try? fm.destinationOfSymbolicLink(atPath: path) {
+                let absolute = target.hasPrefix("/") ? target : (path as NSString).deletingLastPathComponent + "/" + target
+                return !URL(fileURLWithPath: absolute).resolvingSymlinksInPath().path.hasPrefix(own)
+            }
+            return true
         }
     }
 }

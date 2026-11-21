@@ -83,6 +83,8 @@ final class AppState: ObservableObject {
     @Published var showConnection = false
     /// Where to go once GitHub is connected (the welcome screen's "back up" or "set up" choice).
     @Published var afterConnect: Destination?
+    /// Just connected from the sign-in screen: ask for this Mac's name once.
+    @Published var justConnected = false
     /// A setting to scroll to and flash after navigating from Apply or a diff.
     @Published var focusPref: String?
     @Published var checking = false

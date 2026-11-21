@@ -290,6 +290,7 @@ struct SidebarView: View {
                 if !store.relevantTools(state: state).isEmpty {
                     Label("Extensions", systemImage: "puzzlepiece.extension").tag(Destination.extensions)
                 }
+                Label("Install", systemImage: "arrow.down.app").tag(Destination.brewDiscover)
             }
         }
         .listStyle(.sidebar)
