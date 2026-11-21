@@ -54,14 +54,11 @@ public enum Privileged {
         guard let chosen = resolvedMode() else { return nil }
         let script = AppPaths.support.appendingPathComponent("askpass.sh")
         if chosen == .system {
-            // macOS' own dialog, every time: osascript asks and sudo gets the answer; Ignition never holds it.
-            let text = "#!/bin/sh\n/usr/bin/osascript -e 'text returned of (display dialog \"Homebrew needs your Mac password to continue.\" default answer \"\" with hidden answer with title \"Ignition\" with icon caution)' 2>/dev/null\n"
-            do {
-                try FileManager.default.createDirectory(at: AppPaths.support, withIntermediateDirectories: true)
-                try text.write(to: script, atomically: true, encoding: .utf8)
-                try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-            } catch { return nil }
-            return ["SUDO_ASKPASS": script.path]
+            // macOS's own administrator password window (through `do shell script … with administrator privileges`),
+            // once per task: it lets this user run sudo without a password until the task ends, when
+            // `clearAskpass()` takes it back. Ignition never sees the password.
+            guard elevateViaMacOS() else { return nil }
+            return ["SUDO_ASKPASS": "/usr/bin/false"]
         }
         guard passwordProvider != nil, run("/usr/bin/true").ok else { return nil }
         lock.lock(); let current = password; lock.unlock()
@@ -78,6 +75,30 @@ public enum Privileged {
 
     public static func clearAskpass() {
         try? FileManager.default.removeItem(at: secretFile)
+        revokeMacOSElevation()
+    }
+
+    // MARK: Elevation through macOS's password window
+
+    private static let elevationFile = "/etc/sudoers.d/ignition-session"
+    private static var elevated = false
+
+    /// Shows macOS's own password window and, when it is accepted, lets this user run `sudo` without a password
+    /// until `revokeMacOSElevation()`. False when the window was cancelled.
+    private static func elevateViaMacOS() -> Bool {
+        let f = Shell.quote(elevationFile)
+        let rule = Shell.quote("\(NSUserName()) ALL=(ALL) NOPASSWD: ALL")
+        let script = "echo \(rule) > \(f) && chmod 440 \(f) && /usr/sbin/visudo -cf \(f) >/dev/null || { rm -f \(f); exit 1; }"
+        let result = Shell.runPrivilegedViaOsascript(script)
+        elevated = result.ok
+        return result.ok
+    }
+
+    /// Takes the passwordless sudo back (it needs no password: it is still active at this point).
+    public static func revokeMacOSElevation() {
+        guard elevated || FileManager.default.fileExists(atPath: elevationFile) else { return }
+        Shell.run("/usr/bin/sudo", ["-n", "/bin/rm", "-f", elevationFile])
+        elevated = false
     }
 
     /// Set when the user turned the password prompt down (or no password could be obtained).

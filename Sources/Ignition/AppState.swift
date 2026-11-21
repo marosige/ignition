@@ -133,6 +133,8 @@ final class AppState: ObservableObject {
     init() {
         Privileged.passwordProvider = promptForPassword
         Privileged.modeProvider = chooseAdminMode
+        // A task that was interrupted may have left the temporary sudo rule behind: take it back.
+        Privileged.revokeMacOSElevation()
         let device = ConfigStore.loadDevice()
         self.device = device
         self.token = AppPaths.isTestRun ? "" : (Keychain.load(account: "github-token") ?? "")
