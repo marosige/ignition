@@ -89,7 +89,8 @@ struct PreferencesView: View {
         .navigationTitle(category.title)
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) { filterPicker }
-            if !state.simpleMode {
+            // Which profile only matters when looking at what is in a profile.
+            if !state.simpleMode, filter == .planned || profileFilter != nil {
                 ToolbarItem(placement: .primaryAction) { profileMenu }
             }
             ToolbarItem(placement: .primaryAction) { saveAllButton }
