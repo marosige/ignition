@@ -81,12 +81,12 @@ extension BrewStore {
             await refreshEverything()
         } else if !Privileged.cancelledByUser {
             let text = result.combined.trimmingCharacters(in: .whitespacesAndNewlines)
-            var message = "Homebrew could not take over \(package.name)."
             if text.lowercased().contains("operation not permitted") {
-                // macOS protects apps from being changed by other apps unless they were allowed to.
-                message += " macOS blocked the change. Allow Ignition under Privacy & Security › App Management, then quit and reopen Ignition and try again."
+                // macOS protects apps from being changed by other apps unless they were allowed to: no log, just the way out.
+                state.errorMessage = "To change \(package.name), Ignition needs your OK in Privacy & Security › App Management. Switch Ignition on there, reopen Ignition, and try again."
+            } else {
+                state.errorMessage = "Homebrew could not take over \(package.name).\n\n" + String(text.suffix(500))
             }
-            state.errorMessage = message + "\n\n" + String(text.suffix(500))
         }
     }
 }

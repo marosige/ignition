@@ -103,17 +103,17 @@ struct ContentView: View {
             }
             state.refreshLive()
         }
-        .alert("Something went wrong", isPresented: Binding(
+        .alert(state.errorMessage.flatMap(Self.settingsPane(for:)) != nil ? "Permission needed" : "Something went wrong", isPresented: Binding(
             get: { state.errorMessage != nil },
             set: { if !$0 { state.errorMessage = nil } })
         ) {
             // When macOS blocked something for lack of permission, offer to open the place where it is granted.
             if let pane = state.errorMessage.flatMap(Self.settingsPane(for:)) {
-                Button("Open Settings") {
+                Button("Open Privacy & Security") {
                     if let url = URL(string: pane) { NSWorkspace.shared.open(url) }
                 }
             }
-            Button("OK", role: .cancel) {}
+            Button(state.errorMessage.flatMap(Self.settingsPane(for:)) != nil ? "Not Now" : "OK", role: .cancel) {}
         } message: {
             Text(state.errorMessage ?? "")
         }
