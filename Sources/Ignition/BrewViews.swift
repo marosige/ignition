@@ -1037,7 +1037,7 @@ struct InstalledView: View {
         .rememberScroll("installed")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) { scopePicker }
-            if memory.scope == nil, memory.needsProfileOnly, !filtered.isEmpty {
+            if memory.scope == nil, !memory.updatesOnly, !memory.adoptableOnly, !unsavedShown.isEmpty {
                 ToolbarItem(placement: .primaryAction) { saveAllButton }
             }
             if memory.updatesOnly, !store.updates.isEmpty {
@@ -1110,10 +1110,13 @@ struct InstalledView: View {
         .help("Show what is installed on this Mac, what is saved, what is not, or what can be updated")
     }
 
+    /// The listed apps that are not saved yet: what Save All saves (on "This Mac" too).
+    private var unsavedShown: [SoftwareItem] { filtered.filter { needsProfile($0) } }
+
     /// After looking the list over: save everything it shows, in one go.
     @ViewBuilder
     private var saveAllButton: some View {
-        let refs = filtered.map(\.ref)
+        let refs = unsavedShown.map(\.ref)
         if state.simpleMode {
             Button { Task { await store.saveAll(refs, to: state.mainProfile, state: state) } } label: {
                 Label("Save All (\(refs.count))", systemImage: "tray.and.arrow.down")
