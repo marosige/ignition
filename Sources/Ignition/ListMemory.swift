@@ -21,11 +21,13 @@ final class InstalledMemory: ObservableObject {
     @Published var needsProfileOnly = false
     @Published var sourceFilter: InstalledView.SourceFilter = .all
     @Published var updatesOnly = false
+    /// Only apps from the web that Homebrew could take over.
+    @Published var adoptableOnly = false
     @Published var stateFilter: InstalledView.StateFilter = .all
 
     /// Back to "This Mac" with nothing filtered.
     func resetView() {
-        scope = nil; needsProfileOnly = false; updatesOnly = false
+        scope = nil; needsProfileOnly = false; updatesOnly = false; adoptableOnly = false
         sourceFilter = .all; stateFilter = .all; query = ""
     }
 }

@@ -979,6 +979,7 @@ struct InstalledView: View {
         items.filter { item in
             guard memory.query.isEmpty || item.name.localizedCaseInsensitiveContains(memory.query) || item.desc.localizedCaseInsensitiveContains(memory.query) else { return false }
             if memory.updatesOnly, store.updates[item.ref.key] == nil, store.updatedTo[item.ref.key] == nil { return false }
+            if memory.adoptableOnly, !(item.source == .other && store.otherMatches[item.name] != nil) { return false }
             switch memory.sourceFilter {
             case .all: break
             case .apps: if item.source != .cask { return false }
@@ -1016,6 +1017,9 @@ struct InstalledView: View {
                 if memory.updatesOnly {
                     ContentUnavailableView("All done", systemImage: "checkmark.circle",
                                            description: Text("Everything is up to date."))
+                } else if memory.adoptableOnly {
+                    ContentUnavailableView("All done", systemImage: "checkmark.circle",
+                                           description: Text("Homebrew manages everything it can."))
                 } else {
                     ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle")
                 }
@@ -1052,12 +1056,16 @@ struct InstalledView: View {
 
     // MARK: Scope picker ("Show: This Mac / Base / Personal / Work")
 
+    /// Apps installed from the web that Homebrew has a cask for: worth letting Homebrew manage them.
+    private var adoptableCount: Int { store.otherApps.filter { store.otherMatches[$0.name] != nil }.count }
+
     /// What the list shows, in the middle of the toolbar: this Mac, what is saved, what is not, and the updates.
     @ViewBuilder
     private var scopePicker: some View {
         let selection = Binding<String>(
             get: {
                 if memory.updatesOnly { return "~updates" }
+                if memory.adoptableOnly { return "~homebrew" }
                 if memory.needsProfileOnly, memory.scope == nil { return "~notsaved" }
                 return memory.scope ?? ""
             },
@@ -1066,6 +1074,7 @@ struct InstalledView: View {
                 memory.stateFilter = .all
                 if value != "~updates" { store.updatedTo = [:]; store.updateFailures = [:] }
                 memory.updatesOnly = value == "~updates"
+                memory.adoptableOnly = value == "~homebrew"
                 memory.needsProfileOnly = value == "~notsaved"
                 memory.scope = value.hasPrefix("~") || value.isEmpty ? nil : value
             })
@@ -1074,12 +1083,13 @@ struct InstalledView: View {
             + state.profileNames.map { ($0, state.label(of: $0) + (state.layers.contains($0) ? "" : " (not on this Mac)")) }
             + [("~notsaved", "Not saved")]
             + (store.updates.isEmpty && !memory.updatesOnly ? [] : [("~updates", "Updatable")])
+            + (adoptableCount == 0 && !memory.adoptableOnly ? [] : [("~homebrew", "Use Homebrew")])
         // Built from buttons rather than a Picker: a native segmented control cannot color one segment, and the
         // updates segment should quietly stand out.
         HStack(spacing: 2) {
             ForEach(options, id: \.tag) { option in
                 let selected = selection.wrappedValue == option.tag
-                let accent = option.tag == "~updates" && !store.updates.isEmpty
+                let accent = (option.tag == "~updates" && !store.updates.isEmpty) || (option.tag == "~homebrew" && adoptableCount > 0)
                 Button { selection.wrappedValue = option.tag } label: {
                     Text(option.title)
                         .font(.callout.weight(selected ? .semibold : .regular))
