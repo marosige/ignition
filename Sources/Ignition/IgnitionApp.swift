@@ -196,12 +196,7 @@ struct DetailRouter: View {
     var body: some View {
         switch destination {
         case .overview:
-            OverviewView().toolbar { PageToolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { state.navigate(to: .settings) } label: { Label("Settings", systemImage: "gearshape") }
-                        .help("Ignition settings: updates, permissions, administrator password, reset")
-                }
-            } }
+            OverviewView()
         case .profiles: ProfilesView()
         case .sync: SaveSyncView()
         case .apply: ApplyView()
@@ -233,29 +228,46 @@ struct SidebarView: View {
     }
 
     var body: some View {
-        // The Mac card is a bar above the list: what scrolls up fades out softly under it, the way content
+        // The pinned part is a bar above the list: what scrolls up fades out softly under it, the way content
         // fades under the window's toolbar.
         list
             .safeAreaBar(edge: .top, spacing: 0) {
-                DeviceCard().padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 14)
+                VStack(spacing: 8) {
+                    DeviceCard()
+                    VStack(spacing: 1) {
+                        PinnedRow(title: "Overview", symbol: "flame.fill", color: .orange, destination: .overview, selection: $selection)
+                        if !state.simpleMode {
+                            PinnedRow(title: "Profiles", symbol: "square.stack.3d.up", color: .secondary, destination: .profiles, selection: $selection)
+                        }
+                        PinnedRow(title: state.usesGitHub ? "Save & Sync" : "Backup", symbol: syncSymbol, color: syncColor,
+                                  badge: syncBadge, destination: .sync, selection: $selection)
+                        PinnedRow(title: "Apply to this Mac", symbol: state.needsApply ? "play.circle.fill" : "checkmark.circle.fill",
+                                  color: state.needsApply ? .orange : .green, badge: state.needsApply ? applyCount : 0,
+                                  destination: .apply, selection: $selection)
+                        PinnedRow(title: "Settings", symbol: "gearshape", color: .secondary, destination: .settings, selection: $selection)
+                    }
+                }
+                .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 12)
             }
             .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
+    /// How the setup is kept safe: the sync state with GitHub, or the state of the backup file.
+    private var syncColor: Color {
+        if state.usesGitHub { return state.syncKind.color }
+        if state.lastBackup == nil { return .red }
+        return state.changedSinceBackup ? .orange : .green
+    }
+    private var syncSymbol: String {
+        if state.usesGitHub { return state.syncKind.symbol }
+        return state.lastBackup == nil || state.changedSinceBackup ? "externaldrive.badge.exclamationmark" : "externaldrive.badge.checkmark"
+    }
+    private var syncBadge: Int {
+        state.usesGitHub ? state.changeCount : 0
+    }
+
     private var list: some View {
         List(selection: $selection) {
-            Section {
-                Label("Overview", systemImage: "flame").tag(Destination.overview)
-                if !state.simpleMode {
-                    Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
-                }
-                Label(state.usesGitHub ? "Save & Sync" : "Backup", systemImage: state.usesGitHub ? "arrow.triangle.2.circlepath.icloud" : "externaldrive")
-                    .badge(state.usesGitHub ? state.changeCount : (state.lastBackup == nil || state.changedSinceBackup ? 1 : 0))
-                    .tag(Destination.sync)
-                Label("Apply to this Mac", systemImage: "play.circle")
-                    .badge(applyCount)
-                    .tag(Destination.apply)
-            }
             Section("Settings") {
                 ForEach(PrefCategory.allCases.filter { !PreferenceCatalog.defs(in: $0).isEmpty }) { c in
                     Label(c.title, systemImage: c.symbol)
@@ -283,6 +295,32 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+    }
+}
+
+/// A row in the pinned part of the sidebar: an icon whose color tells how things stand, the title, and a count.
+struct PinnedRow: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    var badge = 0
+    let destination: Destination
+    @Binding var selection: Destination?
+
+    var body: some View {
+        let selected = selection == destination
+        Button { selection = destination } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).foregroundStyle(color).frame(width: 20)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 4)
+                if badge > 0 { Text("\(badge)").font(.callout).foregroundStyle(.secondary).monospacedDigit() }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(selected ? Color.primary.opacity(0.14) : Color.clear, in: .rect(cornerRadius: 9))
+            .contentShape(.rect(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -319,16 +357,6 @@ struct DeviceCard: View {
             .buttonStyle(.plain)
             .help("About this Mac")
             .popover(isPresented: $showInfo, arrowEdge: .trailing) { details }
-            // Where this Mac stands, and the one-click actions for it.
-            if state.hasConfig {
-                HStack(spacing: 6) {
-                    ApplyButton()
-                    SyncButton()
-                }
-                .controlSize(.small)
-                .buttonStyle(.glass)
-                .labelStyle(.titleAndIcon)
-            }
         }
         .padding(10)
         .glassEffect(.regular, in: .rect(cornerRadius: 14))
@@ -408,67 +436,6 @@ struct ChipFlowLayout: Layout {
 
 // MARK: - Toolbar
 
-
-struct ApplyButton: View {
-    @EnvironmentObject var state: AppState
-
-    var body: some View {
-        let needs = state.needsApply
-        let count = state.pending.count
-        Button { state.navigate(to: .apply) } label: {
-            Label {
-                Text(needs ? (count > 0 ? "Apply (\(count))" : "Apply") : "Applied")
-            } icon: {
-                Image(systemName: needs ? "play.circle.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(needs ? Color.orange : Color.green)
-            }
-        }
-        .help(needs
-              ? "The plan has changes that are not on this Mac yet – review and apply"
-              : "This Mac matches the plan")
-    }
-}
-
-struct SyncButton: View {
-    @EnvironmentObject var state: AppState
-
-    var body: some View {
-        if state.usesGitHub { button } else { BackUpButton() }
-    }
-
-    private var button: some View {
-        let kind = state.syncKind
-        return Button {
-            Task { await state.syncPrimary() }
-        } label: {
-            Label {
-                Text(kind.buttonTitle)
-            } icon: {
-                Image(systemName: kind.symbol).foregroundStyle(kind.color)
-            }
-        }
-        .disabled(state.busy)
-        .help(kind.summary)
-    }
-}
-
-/// The ZIP counterpart of the Sync button: saves a backup into the folder of the last one (asks the first time).
-struct BackUpButton: View {
-    @EnvironmentObject var state: AppState
-
-    var body: some View {
-        let old = state.lastBackup.map { Date().timeIntervalSince($0) > 7 * 86_400 } ?? true
-        Button { state.saveBackupToZip(ask: false) } label: {
-            Label {
-                Text("Back Up")
-            } icon: {
-                Image(systemName: old ? "externaldrive.fill" : "checkmark.circle.fill").foregroundStyle(old ? Color.orange : Color.green)
-            }
-        }
-        .disabled(!state.hasConfig)
-        .help(state.lastBackup.map { "Last backup \(ago($0)). Saves a new backup file next to the last one." } ?? "Save your setup to a backup file")
-    }
-}
 
 extension SyncKind {
     var color: Color {
