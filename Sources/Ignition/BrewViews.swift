@@ -1050,18 +1050,35 @@ struct InstalledView: View {
                 memory.needsProfileOnly = value == "~notsaved"
                 memory.scope = value.hasPrefix("~") || value.isEmpty ? nil : value
             })
-        let picker = Picker("Show", selection: selection) {
-            Text("This Mac").tag("")
-            ForEach(state.profileNames, id: \.self) { name in
-                Text(state.label(of: name) + (state.layers.contains(name) ? "" : " (not on this Mac)")).tag(name)
+        let options: [(tag: String, title: String)] =
+            [("", "This Mac")]
+            + state.profileNames.map { ($0, state.label(of: $0) + (state.layers.contains($0) ? "" : " (not on this Mac)")) }
+            + [("~notsaved", "Not saved")]
+            + (store.updates.isEmpty ? [] : [("~updates", "Updatable")])
+        // Built from buttons rather than a Picker: a native segmented control cannot color one segment, and the
+        // updates segment should quietly stand out.
+        HStack(spacing: 2) {
+            ForEach(options, id: \.tag) { option in
+                let selected = selection.wrappedValue == option.tag
+                let accent = option.tag == "~updates"
+                Button { selection.wrappedValue = option.tag } label: {
+                    Text(option.title)
+                        .font(.callout.weight(selected ? .semibold : .regular))
+                        .foregroundStyle(accent ? Color.accentColor : (selected ? Color.primary : Color.secondary))
+                        .padding(.horizontal, 12).padding(.vertical, 3)
+                        .background {
+                            if selected { Capsule().fill(accent ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.12)) }
+                            else if accent { Capsule().fill(Color.accentColor.opacity(0.07)) }
+                        }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
             }
-            Text("Not saved").tag("~notsaved")
-            if !store.updates.isEmpty { Text("Updatable").tag("~updates") }
         }
-        .labelsHidden()
+        .padding(2)
+        .background(Color.primary.opacity(0.06), in: .capsule)
         .fixedSize()
         .help("Show what is installed on this Mac, what is saved, what is not, or what can be updated")
-        if state.profileNames.count <= 2 { picker.pickerStyle(.segmented) } else { picker.pickerStyle(.menu) }
     }
 
     /// After looking the list over: save everything it shows, in one go.
