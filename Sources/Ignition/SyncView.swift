@@ -222,6 +222,8 @@ struct ConnectionSheet: View {
     private let suggestedRepoName = "ignition-data"
 
     @State private var showHelp = false
+    private enum LoginField { case repository, token }
+    @FocusState private var loginFocus: LoginField?
 
     var body: some View {
         if inline { loginBody } else { sheetBody }
@@ -245,10 +247,13 @@ struct ConnectionSheet: View {
                     // The content types let a password manager offer the saved repository and token.
                     TextField("Repository", text: $state.device.repository, prompt: Text("owner/repo or GitHub URL"))
                         .textContentType(.username)
+                        .autocorrectionDisabled()
+                        .focused($loginFocus, equals: .repository)
                         .padding(14)
                     Divider()
                     SecureField("Access token", text: $state.token, prompt: Text("Fine-grained personal access token"))
                         .textContentType(.password)
+                        .focused($loginFocus, equals: .token)
                         .padding(14)
                 }
                 .textFieldStyle(.plain)
@@ -282,6 +287,8 @@ struct ConnectionSheet: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Save & Sync")
+        // The repository field is focused when the screen opens, so macOS offers the saved logins there too.
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { loginFocus = .repository } }
         .sheet(isPresented: $showHelp) {
             VStack(spacing: 0) {
                 ScrollView { guide.padding(24) }
