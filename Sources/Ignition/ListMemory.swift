@@ -22,6 +22,12 @@ final class InstalledMemory: ObservableObject {
     @Published var sourceFilter: InstalledView.SourceFilter = .all
     @Published var updatesOnly = false
     @Published var stateFilter: InstalledView.StateFilter = .all
+
+    /// Back to "This Mac" with nothing filtered.
+    func resetView() {
+        scope = nil; needsProfileOnly = false; updatesOnly = false
+        sourceFilter = .all; stateFilter = .all; query = ""
+    }
 }
 
 /// The "All / In a profile / Not in a profile" choice of each settings page.

@@ -75,6 +75,7 @@ enum Destination: Hashable {
 }
 
 struct ContentView: View {
+    @EnvironmentObject var installedMemory: InstalledMemory
     @EnvironmentObject var state: AppState
     @EnvironmentObject var store: BrewStore
 
@@ -135,7 +136,11 @@ extension ContentView {
     private var main: some View {
     // The sidebar stays open at a fixed width: no collapsing, no squeezing it until the text is cut off.
         NavigationSplitView(columnVisibility: .constant(.all)) {
-            SidebarView(selection: Binding(get: { state.destination }, set: { state.navigate(to: $0) }))
+            SidebarView(selection: Binding(get: { state.destination }, set: { new in
+                // Opening All Software from the sidebar starts on "This Mac"; the Overview's rows pick their own view.
+                if new == .brewInstalled, state.destination != .brewInstalled { installedMemory.resetView() }
+                state.navigate(to: new)
+            }))
                 .frame(minWidth: 250, idealWidth: 270)
                 .navigationSplitViewColumnWidth(min: 250, ideal: 270, max: 340)
                 .toolbar(removing: .sidebarToggle)
