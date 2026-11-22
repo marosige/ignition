@@ -203,6 +203,15 @@ struct OverviewView: View {
                 state.navigate(to: .allSettings)
             })
         }
+        let hidden = state.unsavedHiddenMenuBarApps
+        if !hidden.isEmpty {
+            out.append(Todo(id: "menubar", signature: hidden.map(\.bundleID).joined(separator: ","), symbol: "menubar.rectangle", color: .orange,
+                            title: "\(hidden.count) hidden menu bar app\(hidden.count == 1 ? " is" : "s are") not saved",
+                            detail: hidden.prefix(3).map(\.name).joined(separator: ", ") + (hidden.count > 3 ? "…" : ""),
+                            saveAll: { target in state.saveMenuBar(hidden, in: target) }) {
+                state.navigate(to: .pref(MenuBarSettings.category))
+            })
+        }
         let apps = state.unplannedCount(store: store)
         if apps > 0 {
             out.append(Todo(id: "apps", signature: "\(apps)", symbol: "square.grid.2x2", color: .orange,
@@ -369,7 +378,7 @@ struct ApplyView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if plan?.isEmpty == true, !running, output.isEmpty, state.effective.packages.manual.allSatisfy({ AppIconIndex.path(for: [$0.name]) != nil }), state.effective.menuBarApps.isEmpty {
+            if plan?.isEmpty == true, !running, output.isEmpty, state.effective.packages.manual.allSatisfy({ AppIconIndex.path(for: [$0.name]) != nil }), state.menuBarByHand.isEmpty {
                 // Nothing to do: one calm message in the middle instead of an empty list.
                 VStack(spacing: 14) {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(.green)
@@ -549,7 +558,7 @@ struct ApplyView: View {
     /// the whole section is applied with "Apply section" in its header.
     @ViewBuilder
     private func rowMenu(_ action: ApplyAction) -> some View {
-        if action.prefID != nil || action.directory != nil {
+        if action.prefID != nil || action.directory != nil || action.menuBar != nil {
             Button("Apply Only This") { Task { await applyRow(action) } }
         }
         if action.prefID != nil {
@@ -575,6 +584,7 @@ struct ApplyView: View {
                 return Setup.applyPreferences([id: value], log: { _ in })
             }
             if let dir = action.directory { return Setup.createDirectories([dir], log: { _ in }) }
+            if let change = action.menuBar { return Setup.applyMenuBar([change.item.name: change.wanted], log: { _ in }) }
             return false
         }.value
         if !ok { state.errorMessage = "“\(action.title)” could not be applied." }
@@ -607,21 +617,23 @@ struct ApplyView: View {
         }
     }
 
+    /// Menu bar apps Ignition cannot switch itself.
     @ViewBuilder
     private var reminderSection: some View {
-        let menuBar = state.effective.menuBarApps
-        if !menuBar.isEmpty {
+        let byHand = state.menuBarByHand
+        if !byHand.isEmpty {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(MenuBarSettings.title).font(.headline)
                         Spacer()
-                        Button("Open System Settings") {
-                            if let url = URL(string: MenuBarSettings.settingsURL) { NSWorkspace.shared.open(url) }
-                        }.buttonStyle(.glass)
+                        if state.menuBar == .noAccess {
+                            Button("Allow Full Disk Access…") { openSettings(MenuBarSettings.fullDiskURL) }.buttonStyle(.glass)
+                        }
+                        Button("Open System Settings") { openSettings(MenuBarSettings.settingsURL) }.buttonStyle(.glass)
                     }
                     ForEach(MenuBarVisibility.allCases) { visibility in
-                        let apps = menuBar.filter { $0.value == visibility }.keys.sorted()
+                        let apps = byHand.filter { $0.value == visibility }.keys.sorted()
                         if !apps.isEmpty {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Image(systemName: visibility == .allowed ? "checkmark.circle.fill" : "eye.slash.fill")
@@ -632,8 +644,18 @@ struct ApplyView: View {
                         }
                     }
                 }
-            } header: { Text("Do by hand") } footer: { Text("macOS does not allow scripts to change these.") }
+            } header: { Text("Do by hand") } footer: {
+                switch state.menuBar {
+                case .noAccess: Text("With Full Disk Access, Ignition sets these for you.")
+                case .unknownFormat: Text("This version of macOS keeps the list in a way Ignition does not know yet.")
+                case .items, nil: Text("macOS lists an app once it has shown its icon. Open these, then Apply hides them.")
+                }
+            }
         }
+    }
+
+    private func openSettings(_ address: String) {
+        if let url = URL(string: address) { NSWorkspace.shared.open(url) }
     }
 
     private var logView: some View {
@@ -674,6 +696,8 @@ struct ApplyView: View {
         results = [:]
         let profile = state.effective
         let names = state.layers
+        let setsValues = planned.contains { $0.prefID != nil }
+        let setsMenuBar = planned.contains { $0.menuBar != nil }
         let live = LineSink { line in Task { @MainActor in output.append(line) } }
 
         for step in ApplyStep.allCases where planned.contains(where: { $0.step == step }) {
@@ -684,7 +708,11 @@ struct ApplyView: View {
                 case .folders: return Setup.createDirectories(profile.directories, log: log)
                 case .packages: return Setup.installPackages(profile.packages, tools: .ignitionTools(for: profile), log: log)
                 case .dotfiles: return Setup.linkDotfiles(profiles: names, copyFiles: profile.copyFiles, log: log)
-                case .preferences: return Setup.applyPreferences(profile.preferences, log: log)
+                case .preferences:
+                    // Only the part that differs: settings restart the Dock and Finder, the menu bar restarts Control Center.
+                    let settings = !setsValues || Setup.applyPreferences(profile.preferences, log: log)
+                    let bar = !setsMenuBar || Setup.applyMenuBar(profile.menuBarApps, log: log)
+                    return settings && bar
                 case .dock: return profile.dock.map { Setup.applyDock($0, log: log) } ?? true
                 case .sidebar: return profile.finderSidebar.map { Setup.applySidebar($0, log: log) } ?? true
                 case .startup: return Setup.applyStartup(profile.startup, log: log)

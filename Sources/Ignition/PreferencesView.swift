@@ -83,7 +83,7 @@ struct PreferencesView: View {
                     }
                 }
             }
-            if category == MenuBarSettings.category { MenuBarAppsSection() }
+            if category == MenuBarSettings.category { MenuBarAppsSection(filter: filter, profile: profileFilter) }
         }
         .formStyle(.grouped)
         // Whose settings, only while looking at what is in a profile.
@@ -100,6 +100,9 @@ struct PreferencesView: View {
             ToolbarItem(placement: .primaryAction) { saveAllButton }
         } }
         .onAppear { state.refreshLive() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if category == MenuBarSettings.category { Task { await state.refreshMenuBar() } }
+        }
     }
 
     private var shownCount: Int { defs.filter(visible).count }
@@ -124,20 +127,26 @@ struct PreferencesView: View {
         // What is changed on this Mac and not saved yet, of the rows shown (on "All" too).
         let rows = defs.filter { visible($0) && !state.isPlanned($0) && state.isChangedHere($0) }
             .compactMap { def in state.liveValue(def).map { (def, $0) } }
-        if !rows.isEmpty {
+        let bar = category == MenuBarSettings.category ? state.unsavedHiddenMenuBarApps : []
+        let count = rows.count + bar.count
+        let save = { (name: String) in
+            if !rows.isEmpty { state.set(rows, in: name) }
+            if !bar.isEmpty { state.saveMenuBar(bar, in: name) }
+        }
+        if count > 0 {
             if state.simpleMode {
-                Button { state.set(rows, in: state.mainProfile) } label: {
-                    Label("Save All (\(rows.count))", systemImage: "tray.and.arrow.down")
+                Button { save(state.mainProfile) } label: {
+                    Label("Save All (\(count))", systemImage: "tray.and.arrow.down")
                 }
                 .labelStyle(.titleAndIcon)
                 .help("Save every setting on this page that is changed on this Mac and not saved yet")
             } else {
                 Menu {
                     ForEach(state.profileNames, id: \.self) { name in
-                        Button(state.label(of: name)) { state.set(rows, in: name) }
+                        Button(state.label(of: name)) { save(name) }
                     }
                 } label: {
-                    Label("Add All (\(rows.count))", systemImage: "tray.and.arrow.down")
+                    Label("Add All (\(count))", systemImage: "tray.and.arrow.down")
                 }
                 .labelStyle(.titleAndIcon)
                 .help("Add every setting on this page that is changed on this Mac to a profile")
@@ -552,36 +561,218 @@ struct DefaultPill: View {
 
 // MARK: - Menu bar apps
 
-/// The "Allow in the Menu Bar" list as two choices per app, saved in the profile.
+/// "Allow in the Menu Bar": this Mac's list with a switch per app and what is saved, laid out like the settings above it.
+/// Without Full Disk Access only the saved side, with apps added by name.
 struct MenuBarAppsSection: View {
     @EnvironmentObject var state: AppState
+    let filter: PreferencesView.Filter
+    let profile: String?
     @State private var newName = ""
     @State private var newVisibility = MenuBarVisibility.hidden
 
-    /// Changes go into the most specific profile on this Mac.
-    private var target: String { state.layers.last ?? state.device.editingProfile }
-
-    /// App name to its visibility and the profile that decided it (the last layer wins).
-    private var entries: [(name: String, visibility: MenuBarVisibility, origin: String)] {
-        var result: [String: (MenuBarVisibility, String)] = [:]
-        for layer in state.layers {
-            for (app, visibility) in state.profiles[layer]?.menuBarApps ?? [:] { result[app] = (visibility, layer) }
-        }
-        return result.map { (name: $0.key, visibility: $0.value.0, origin: $0.value.1) }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    private struct Row: Identifiable {
+        let name: String
+        let item: MenuBarItem?
+        var id: String { name.lowercased() }
     }
 
-    private func set(_ app: String, _ visibility: MenuBarVisibility?) {
-        guard var profile = state.profiles[target] else { return }
-        profile.menuBarApps[app] = visibility
-        state.profiles[target] = profile
-        state.persist(target)
+    private var readable: Bool { state.menuBar?.items != nil }
+
+    /// This Mac's apps and the saved ones it does not list.
+    private var rows: [Row] {
+        var out = (state.menuBar?.items ?? []).filter { $0.path != nil }.map { Row(name: $0.name, item: $0) }
+        var seen = Set(out.map(\.id))
+        for name in state.allProfilesOrdered.flatMap({ state.profiles[$0]?.menuBarApps.keys.sorted() ?? [] }) {
+            if seen.insert(name.lowercased()).inserted { out.append(Row(name: name, item: nil)) }
+        }
+        return out.filter(visible).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private func visible(_ row: Row) -> Bool {
+        let origins = state.menuBarOrigins(of: row.name)
+        if let profile { return origins.contains { $0.profile == profile } }
+        switch filter {
+        case .all: return true
+        case .planned: return !origins.isEmpty
+        // Allowed is what macOS starts with.
+        case .open: return origins.isEmpty && row.item?.visibility == .hidden
+        }
+    }
+
+    var body: some View {
+        let rows = rows
+        if !rows.isEmpty || filter == .all {
+            Section {
+                if !readable, state.menuBar != nil { note }
+                ForEach(rows) { row in rowView(row) }
+                if !readable, filter == .all, profile == nil { addRow }
+            } header: {
+                HStack(spacing: 12) {
+                    Text(MenuBarSettings.title)
+                    Spacer()
+                    Group {
+                        if readable { Text("This Mac") }
+                        Text("Saved").frame(width: PreferenceRow.savedColumn, alignment: .leading)
+                    }
+                    .foregroundStyle(.tertiary)
+                }
+            } footer: {
+                Text(readable ? "Control Center restarts for a moment when you switch one. Some apps show their icon only after they are reopened."
+                              : "Apps not listed here are left as they are.")
+            }
+        }
+    }
+
+    /// Why this Mac's side is missing, and the way to it.
+    private var note: some View {
+        HStack(spacing: 10) {
+            Label {
+                Text(state.menuBar == .noAccess
+                     ? "With Full Disk Access, Ignition shows and sets this list. Without it, Apply lists what to switch."
+                     : "This version of macOS keeps the list in a way Ignition does not know yet. Apply lists what to switch.")
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: state.menuBar == .noAccess ? "lock" : "hand.point.up.left")
+            }
+            .foregroundStyle(.secondary)
+            Spacer()
+            if state.menuBar == .noAccess {
+                Button("Allow…") { open(MenuBarSettings.fullDiskURL) }.buttonStyle(.glass)
+                    .help("Switch on Ignition under Full Disk Access, then reopen it")
+            }
+            Button("Open System Settings") { open(MenuBarSettings.settingsURL) }.buttonStyle(.glass)
+        }
+    }
+
+    private func open(_ address: String) {
+        if let url = URL(string: address) { NSWorkspace.shared.open(url) }
+    }
+
+    private func rowView(_ row: Row) -> some View {
+        HStack(spacing: 12) {
+            let path = row.item?.path ?? AppIconIndex.path(for: [row.name])
+            if let path { AppIcon(path: path, size: 22) } else { MissingAppIcon(name: row.name, size: 22) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.name)
+                if path == nil {
+                    Text("Not installed on this Mac").font(.caption).foregroundStyle(.secondary)
+                } else if readable, row.item == nil {
+                    Text("macOS lists it once it has shown its icon").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 12)
+            if let item = row.item {
+                Toggle("", isOn: Binding(get: { item.visibility == .allowed },
+                                         set: { state.applyMenuBarLive(item, $0 ? .allowed : .hidden) }))
+                    .labelsHidden().toggleStyle(.switch)
+                    .help("Show \(row.name) in the menu bar of this Mac")
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) { savedCell(row, names: true) }
+                ChipFlowLayout(spacing: 4) { savedCell(row, names: false) }
+            }
+            .frame(width: PreferenceRow.savedColumn, alignment: .leading)
+        }
+        .padding(.vertical, 3)
+    }
+
+    @ViewBuilder
+    private func savedCell(_ row: Row, names: Bool) -> some View {
+        let origins = state.menuBarOrigins(of: row.name)
+        // The last profile of this Mac that has it decides.
+        let winner = origins.last { state.layers.contains($0.profile) }?.profile
+        ForEach(origins, id: \.profile) { origin in
+            pill(row, origin.visibility, profile: origin.profile, wins: origin.profile == winner, names: names)
+        }
+        if let item = row.item, origins.isEmpty || (!state.simpleMode && origins.count < state.profileNames.count) {
+            saveButton(item, labelled: origins.isEmpty)
+        }
+    }
+
+    private func pill(_ row: Row, _ visibility: MenuBarVisibility, profile: String, wins: Bool, names: Bool) -> some View {
+        // Orange when this Mac has it the other way round (it changes on the next Apply).
+        let differs = wins && row.item.map { $0.visibility != visibility } == true
+        let color: Color = differs ? .orange : (state.simpleMode ? .green : state.color(of: profile))
+        return Menu {
+            Picker("", selection: Binding(get: { visibility }, set: { state.setMenuBar(row.name, $0, in: profile) })) {
+                ForEach(MenuBarVisibility.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.inline).labelsHidden()
+            Divider()
+            Button("Remove", systemImage: "minus.circle") { state.setMenuBar(row.name, nil, in: profile) }
+        } label: {
+            HStack(spacing: 4) {
+                if state.simpleMode {
+                    if !differs, row.item != nil { Image(systemName: "checkmark"); Text("Saved") }
+                    else { Text("Saved: \(visibility.label)") }
+                } else {
+                    ProfileMark(name: profile, showName: names)
+                    Text(visibility.label)
+                }
+            }
+            .font(.caption2.weight(.semibold)).lineLimit(1)
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(color.opacity(wins ? 0.22 : 0.10), in: .capsule)
+            .foregroundStyle(color.opacity(wins ? 1 : 0.6))
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .help("\(state.title(of: profile)): \(visibility.label) – click to change or remove")
+    }
+
+    /// Saves what this Mac has: orange when the app is hidden here and not saved, faint when it is as macOS starts.
+    @ViewBuilder
+    private func saveButton(_ item: MenuBarItem, labelled: Bool) -> some View {
+        let tint: Color = labelled && item.visibility == .hidden ? .orange : .secondary
+        let label = HStack(spacing: 3) {
+            Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+            if labelled { Text(state.simpleMode ? "Save" : "Add").font(.caption2.weight(.semibold)) }
+        }
+        .padding(.horizontal, labelled ? 9 : 8).padding(.vertical, 3)
+        .background(tint.opacity(0.15), in: .capsule)
+        .overlay(Capsule().strokeBorder(tint.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+        .foregroundStyle(tint)
+        Group {
+            if state.simpleMode {
+                Button { state.saveMenuBar([item], in: state.mainProfile) } label: { label }.buttonStyle(.plain)
+            } else {
+                Menu {
+                    Section("Save \(item.visibility.label) to") {
+                        ForEach(state.profileNames, id: \.self) { name in
+                            Button { state.setMenuBar(item.name, item.visibility, in: name) } label: {
+                                Label(state.title(of: name), systemImage: state.symbol(of: name))
+                            }
+                        }
+                    }
+                } label: { label }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            }
+        }
+        .fixedSize()
+        .opacity(labelled && item.visibility == .allowed ? 0.45 : 1)
+        .help("Save that \(item.name) is \(item.visibility.label.lowercased()) (this Mac now)")
+    }
+
+    // MARK: By name, while this Mac's list cannot be read
+
+    /// Added to the most specific profile on this Mac.
+    private var target: String { state.layers.last ?? state.device.editingProfile }
+
+    private var addRow: some View {
+        HStack(spacing: 8) {
+            TextField("App name", text: $newName).onSubmit(add)
+            Button("Choose…", action: chooseApp).buttonStyle(.glass)
+            Picker("", selection: $newVisibility) {
+                ForEach(MenuBarVisibility.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 170)
+            AddButton(help: "Add the app", action: add).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
     }
 
     private func add() {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        set(name, newVisibility)
+        state.setMenuBar(name, newVisibility, in: target)
         newName = ""
     }
 
@@ -592,55 +783,6 @@ struct MenuBarAppsSection: View {
         panel.canChooseFiles = true
         if panel.runModal() == .OK, let url = panel.url {
             newName = url.deletingPathExtension().lastPathComponent
-        }
-    }
-
-    var body: some View {
-        Section {
-            Label {
-                Text("Not scriptable – Apply lists what to switch in System Settings.")
-            } icon: {
-                Image(systemName: "hand.point.up.left")
-            }
-            .foregroundStyle(.secondary)
-            Button {
-                if let url = URL(string: MenuBarSettings.settingsURL) { NSWorkspace.shared.open(url) }
-            } label: {
-                Label("Open System Settings", systemImage: "arrow.up.forward.app")
-            }
-            .buttonStyle(.glass)
-
-            ForEach(entries, id: \.name) { entry in
-                HStack(spacing: 10) {
-                    Text(entry.name)
-                    if entry.origin != target { ProfileChip(name: entry.origin, showName: true) }
-                    Spacer()
-                    Picker("", selection: Binding(
-                        get: { entry.visibility },
-                        set: { set(entry.name, $0) })) {
-                        ForEach(MenuBarVisibility.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 170)
-                    Button { set(entry.name, nil) } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless)
-                        .disabled(entry.origin != target)
-                        .help(entry.origin == target ? "Remove from the list" : "Set by the \(state.title(of: entry.origin)) profile")
-                }
-            }
-
-            HStack(spacing: 8) {
-                TextField("App name", text: $newName).onSubmit(add)
-                Button("Choose…", action: chooseApp).buttonStyle(.glass)
-                Picker("", selection: $newVisibility) {
-                    ForEach(MenuBarVisibility.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 170)
-                AddButton(help: "Add the app", action: add).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        } header: {
-            Text(MenuBarSettings.title)
-        } footer: {
-            Text("Apps not listed here are left as they are.")
         }
     }
 }

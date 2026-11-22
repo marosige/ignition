@@ -267,7 +267,7 @@ public struct Startup: Codable, Equatable {
 // MARK: - Menu bar apps
 
 /// Whether an app may show its icon in the menu bar ("Allow in the Menu Bar" in System Settings).
-public enum MenuBarVisibility: String, Codable, CaseIterable, Identifiable {
+public enum MenuBarVisibility: String, Codable, CaseIterable, Identifiable, Sendable {
     case allowed, hidden
     public var id: String { rawValue }
     public var label: String { self == .allowed ? "Allowed" : "Hidden" }

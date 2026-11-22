@@ -52,6 +52,8 @@ struct ApplyAction: Identifiable {
     var directory: DirectorySpec? = nil
     /// An App Store app: its id, to open its store page when Ignition cannot install it itself.
     var storeID: Int? = nil
+    /// An app to show or hide in the menu bar (part of the Settings step).
+    var menuBar: MenuBarChange? = nil
 }
 
 extension AppState {
@@ -75,10 +77,16 @@ extension AppState {
                                         detail: "\(formatted($0.def, $0.from)) → \(formatted($0.def, $0.to))",
                                         symbol: $0.def.category.symbol, prefID: $0.def.id) }
             : []
-        let rest = await Task.detached(priority: .userInitiated) {
-            AppState.inspect(profile: profile, layers: layerNames, steps: steps)
+        let (rest, access) = await Task.detached(priority: .userInitiated) {
+            (AppState.inspect(profile: profile, layers: layerNames, steps: steps), MenuBarStore.access())
         }.value
-        let plan = (prefActions + rest).sorted {
+        menuBar = access
+        let barActions: [ApplyAction] = steps.contains(.preferences)
+            ? MenuBarStore.changes(profile.menuBarApps, in: access.items ?? []).map {
+                ApplyAction(step: .preferences, title: "\($0.item.name) in the menu bar",
+                            detail: "\($0.item.visibility.label) → \($0.wanted.label)", symbol: "menubar.rectangle", menuBar: $0) }
+            : []
+        let plan = (prefActions + barActions + rest).sorted {
             (ApplyStep.allCases.firstIndex(of: $0.step) ?? 0) < (ApplyStep.allCases.firstIndex(of: $1.step) ?? 0)
         }
         // The toolbar's Apply button follows this result, so it agrees with the Apply page.

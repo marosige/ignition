@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import ApplicationServices
+import IgnitionCore
 
 /// A macOS permission Ignition can use, what it is for, and where to grant it.
 struct AppPermission: Identifiable {
@@ -23,7 +24,7 @@ struct AppPermission: Identifiable {
                       symbol: "gearshape.2", pane: "Privacy_Automation", optional: false,
                       check: { automationStatus("com.apple.systemevents") }),
         AppPermission(id: "fulldisk", title: "Full Disk Access",
-                      reason: "Read settings of protected apps such as Safari and Mail. Optional: only those settings need it.",
+                      reason: "Read settings of protected apps such as Safari and Mail, and set which apps show in the menu bar. Optional: only those need it.",
                       symbol: "internaldrive", pane: "Privacy_AllFiles", optional: true,
                       check: { fullDiskStatus() }),
     ]
@@ -45,11 +46,12 @@ private func automationStatus(_ bundleID: String) -> AppPermission.Status {
     }
 }
 
-/// Whether Ignition can read a folder that only apps with Full Disk Access may read.
 private func fullDiskStatus() -> AppPermission.Status {
-    let probe = NSHomeDirectory() + "/Library/Safari"
-    guard FileManager.default.fileExists(atPath: probe) else { return .unknown }
-    return (try? FileManager.default.contentsOfDirectory(atPath: probe)) != nil ? .granted : .missing
+    switch FullDiskAccess.granted {
+    case true?: return .granted
+    case false?: return .missing
+    case nil: return .unknown
+    }
 }
 
 /// Overview card: the permissions Ignition works best with, with a button to open each one.

@@ -116,6 +116,10 @@ final class AppState: ObservableObject {
     @Published var iconRevision = 0
     /// Dock, Finder and login pages: This Mac (true) or a profile (false); nil until it was chosen.
     @Published var workspaceThisMac: Bool?
+    /// "Allow in the Menu Bar" on this Mac, as far as Ignition may read it (nil: not looked yet).
+    @Published var menuBar: MenuBarAccess?
+    private var menuBarTask: Task<Void, Never>?
+    private var pendingMenuBar: [String: Bool] = [:]
     private var someUnreadable = false
     /// What the Apply page found for the plan with this fingerprint (how many things it would do).
     @Published var planCheck: (fingerprint: String, count: Int)?
@@ -156,6 +160,7 @@ final class AppState: ObservableObject {
                 "overview": .overview, "settings": .settings, "sync": .sync, "apply": .apply, "software": .brewInstalled,
                 "dock": .dock, "finder": .finderSidebar, "login": .loginApps, "folders": .directories, "dotfiles": .dotfiles,
                 "extensions": .extensions, "discover": .brewDiscover, "profiles": .profiles, "allsettings": .allSettings,
+                "menubar": .pref(MenuBarSettings.category),
                 "prefs": .pref(PrefCategory.allCases.first { !PreferenceCatalog.defs(in: $0).isEmpty }!)]
             if let d = pages[page] { destination = d; history = [d] }
         }
@@ -396,6 +401,7 @@ final class AppState: ObservableObject {
                     if FileManager.default.fileExists(atPath: path) { dockPaths[AppIconStore.key(item.title)] = path }
                 }
                 names += profile.startup.apps
+                names += profile.menuBarApps.keys
             }
             let apps = names.map { name in (name: name, path: dockPaths[AppIconStore.key(name)] ?? AppIconIndex.path(for: [name])) }
             let changed = await Task.detached(priority: .utility) { AppIconStore.sync(apps: apps) }.value
@@ -558,6 +564,7 @@ final class AppState: ObservableObject {
         // The preference cache can lag behind a write we just made; trust our own write briefly.
         for (id, entry) in lastWritten where Date().timeIntervalSince(entry.1) < 5 { merged[id] = entry.0 }
         live = merged
+        await refreshMenuBar()
     }
 
     /// The value a setting starts with when you add it to a profile: what this Mac has now,
@@ -669,6 +676,7 @@ final class AppState: ObservableObject {
     /// Settings in a category that this Mac changed and the setup does not have yet (the sidebar badge).
     func unsavedCount(in category: PrefCategory) -> Int {
         PreferenceCatalog.defs(in: category).filter { isChangedHere($0) && !isPlanned($0) }.count
+            + (category == MenuBarSettings.category ? unsavedHiddenMenuBarApps.count : 0)
     }
 
     func savedCount(in category: PrefCategory) -> Int {
@@ -731,6 +739,71 @@ final class AppState: ObservableObject {
         live[def.id] = value
         lastWritten[def.id] = (value, Date())
         scheduleRestart(def.restart)
+    }
+
+    // MARK: Menu bar apps
+
+    func refreshMenuBar() async {
+        let access = await Task.detached(priority: .utility) { MenuBarStore.access() }.value
+        // Switches that are still on their way to macOS keep what was clicked.
+        guard pendingMenuBar.isEmpty else { return }
+        if menuBar != access { menuBar = access }
+    }
+
+    /// Saved menu bar apps Ignition cannot switch itself: all of them without access to the list, else the ones macOS
+    /// does not list yet.
+    var menuBarByHand: [String: MenuBarVisibility] {
+        guard let menuBar else { return [:] }
+        guard let items = menuBar.items else { return effective.menuBarApps }
+        return Dictionary(uniqueKeysWithValues: MenuBarStore.notListedYet(effective.menuBarApps, in: items).map { ($0, .hidden) })
+    }
+
+    /// Apps hidden on this Mac that nothing saved says anything about. (Allowed is what macOS starts with.)
+    var unsavedHiddenMenuBarApps: [MenuBarItem] {
+        (menuBar?.items ?? []).filter { $0.path != nil && $0.visibility == .hidden && menuBarOrigins(of: $0.name).isEmpty }
+    }
+
+    /// Every profile that says whether this app shows in the menu bar: the ones on this Mac first (the last one wins).
+    func menuBarOrigins(of name: String) -> [(profile: String, key: String, visibility: MenuBarVisibility)] {
+        allProfilesOrdered.compactMap { profile in
+            (profiles[profile]?.menuBarApps ?? [:])
+                .first { $0.key.caseInsensitiveCompare(name) == .orderedSame }
+                .map { (profile, $0.key, $0.value) }
+        }
+    }
+
+    /// Nil takes the app out of the profile.
+    func setMenuBar(_ name: String, _ visibility: MenuBarVisibility?, in profile: String) {
+        updateProfile(profile) { p in
+            let key = p.menuBarApps.keys.first { $0.caseInsensitiveCompare(name) == .orderedSame } ?? name
+            p.menuBarApps[key] = visibility
+        }
+    }
+
+    func saveMenuBar(_ items: [MenuBarItem], in profile: String) {
+        updateProfile(profile) { p in for item in items { p.menuBarApps[item.name] = item.visibility } }
+    }
+
+    /// Shows or hides an app on this Mac right now (like System Settings). Control Center restarts once for switches
+    /// clicked one after the other.
+    func applyMenuBarLive(_ item: MenuBarItem, _ visibility: MenuBarVisibility) {
+        guard var items = menuBar?.items, let i = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[i].visibility = visibility
+        menuBar = .items(items)
+        pendingMenuBar[item.bundleID] = visibility == .allowed
+        menuBarTask?.cancel()
+        menuBarTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            let changes = self.pendingMenuBar
+            let failure = await Task.detached(priority: .userInitiated) { () -> String? in
+                do { try MenuBarStore.set(changes); return nil } catch { return error.localizedDescription }
+            }.value
+            // What was clicked meanwhile is the next round's.
+            self.pendingMenuBar = self.pendingMenuBar.filter { changes[$0.key] != $0.value }
+            if let failure { self.errorMessage = failure }
+            await self.refreshMenuBar()
+        }
     }
 
     /// Takes the setting out of every profile (the plan goes back to the macOS default).
