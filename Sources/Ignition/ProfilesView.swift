@@ -62,25 +62,10 @@ struct SavedCard: View {
     let start: () -> Void
 
     var body: some View {
-        let saved = state.profiles[state.mainProfile] ?? Profile()
-        let empty = saved == Profile() && Dotfiles.trackedPaths(profiles: [state.mainProfile]).isEmpty
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 16) {
-                ProfileTile(color: empty ? .secondary : .green, icon: empty ? "tray" : "checkmark", name: "")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(empty ? "Nothing saved yet" : "Saved").font(.title3.weight(.semibold))
-                    if empty { Text("Overview lists what there is to save.").font(.caption).foregroundStyle(.secondary) }
-                    else { ProfileStats(name: state.mainProfile) }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular.tint(empty ? .clear : Color.green.opacity(0.10)), in: .rect(cornerRadius: 20))
-
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Use multiple profiles?").font(.title3.weight(.semibold))
+                    Text("Convert to profiles?").font(.title3.weight(.semibold))
                     Text("Profiles help when your Macs are not all set up the same way. What they share goes into one profile, and what differs into others. Each Mac switches on the profiles it uses.")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -95,7 +80,7 @@ struct SavedCard: View {
                     Text("With one Mac, or Macs that are all alike, you don't need them.")
                         .font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Use Multiple Profiles…", action: start).buttonStyle(.glassProminent).controlSize(.large)
+                    Button("Convert to Profiles…", action: start).buttonStyle(.glassProminent).controlSize(.large)
                 }
             }
             .padding(20)
