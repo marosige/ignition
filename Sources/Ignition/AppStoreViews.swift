@@ -217,34 +217,33 @@ struct AppStoreDetailView: View {
                         }
                         .buttonStyle(.glassProminent).controlSize(.large)
                     }
-                    if let appURL {
-                        Button { NSWorkspace.shared.open(appURL) } label: { Label("Open", systemImage: "arrow.up.forward.app") }
-                            .buttonStyle(.glassProminent).controlSize(.large)
-                    }
                 } else if Mas.isInstalled {
                     Button("Get") {
                         if activeHave.isEmpty { confirmGet = true } else { install(addTo: nil) }
                     }
                     .buttonStyle(.glassProminent).controlSize(.large)
                 }
+                // Cannot install from here: opening the App Store page is the way to get it.
+                if !isInstalled && !Mas.isInstalled { openInStoreButton }
                 AddToProfileButton(ref: ref)
-                openInStoreButton
                 if isInstalled {
                     UninstallButton(ref: ref, assumeInstalled: true).controlSize(.large)
+                }
+                MoreMenu {
+                    if isInstalled, let appURL {
+                        Button { NSWorkspace.shared.open(appURL) } label: { Label("Open", systemImage: "arrow.up.forward.app") }
+                        Button { NSWorkspace.shared.activateFileViewerSelecting([appURL]) } label: { Label("Show in Finder", systemImage: "folder") }
+                    }
+                    Button { openInStore() } label: { Label("Open in App Store", systemImage: "bag") }
                 }
             }
         }
     }
 
-    /// The main button when Ignition cannot install itself or the app is already here; otherwise a quiet one.
-    @ViewBuilder
+    /// The main button when Ignition cannot install the app itself.
     private var openInStoreButton: some View {
-        let button = Button { openInStore() } label: { Label("Open in App Store", systemImage: "bag") }
-        if isInstalled || !Mas.isInstalled {
-            button.buttonStyle(.glassProminent).controlSize(.large)
-        } else {
-            button.buttonStyle(.glass).controlSize(.large)
-        }
+        Button { openInStore() } label: { Label("Open in App Store", systemImage: "bag") }
+            .buttonStyle(.glassProminent).controlSize(.large)
     }
 
     private func openInStore() {

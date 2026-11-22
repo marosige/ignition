@@ -135,7 +135,7 @@ struct AddToProfileButton: View {
             if state.simpleMode {
                 if !missing.isEmpty {
                     Button { store.add(ref, comment: comment, to: state.mainProfile, state: state) } label: {
-                        Label("Save to Setup", systemImage: "plus")
+                        Label("Save", systemImage: "plus")
                     }
                     .buttonStyle(.glass).controlSize(.large)
                     .help("Keep it in your setup without installing it")

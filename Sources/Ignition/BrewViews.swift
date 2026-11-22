@@ -1535,20 +1535,15 @@ struct PackageDetailView: View {
                     }
                     .buttonStyle(.glassProminent).controlSize(.large)
                 }
-                if let appURL {
-                    Button {
-                        NSWorkspace.shared.open(appURL)
-                    } label: { Label("Open", systemImage: "arrow.up.forward.app") }
-                    .buttonStyle(.glassProminent).controlSize(.large)
-                    Button {
-                        NSWorkspace.shared.activateFileViewerSelecting([appURL])
-                    } label: { Image(systemName: "folder") }
-                    .buttonStyle(.glass).controlSize(.large)
-                    .help("Show in Finder")
-                }
                 AddToProfileButton(ref: package.ref, comment: package.desc)
                 if !package.ref.isIgnitionTool {
                     Button("Uninstall", role: .destructive) { confirmDelete = true }.buttonStyle(.glass).controlSize(.large)
+                }
+                if let appURL {
+                    MoreMenu {
+                        Button { NSWorkspace.shared.open(appURL) } label: { Label("Open", systemImage: "arrow.up.forward.app") }
+                        Button { NSWorkspace.shared.activateFileViewerSelecting([appURL]) } label: { Label("Show in Finder", systemImage: "folder") }
+                    }
                 }
             }
         } else {
@@ -1564,6 +1559,18 @@ struct PackageDetailView: View {
     }
 }
 
+
+/// The "…" button at the end of a detail header: everything that is not the main action.
+struct MoreMenu<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Menu { content } label: { Image(systemName: "ellipsis") }
+            .menuStyle(.button).buttonStyle(.glass).controlSize(.large)
+            .menuIndicator(.hidden).fixedSize()
+            .help("More")
+    }
+}
 
 /// Label with its text, or only the icon when the bar has to be compact.
 struct CompactLabelStyle: LabelStyle {
