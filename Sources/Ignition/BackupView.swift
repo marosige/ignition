@@ -235,8 +235,8 @@ struct BackupHeader: View {
                 .disabled(!state.hasConfig)
             }
             .controlSize(.large)
-            Text("Keep the file off this Mac, for example in iCloud Drive or on a USB drive.")
-                .font(.callout).foregroundStyle(.secondary)
+            InfoBox("Keep the file off this Mac, for example in iCloud Drive or on a USB drive.")
+                .frame(maxWidth: 460)
         }
         .textCase(nil)
         .frame(maxWidth: .infinity)
