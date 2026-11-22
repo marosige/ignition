@@ -84,9 +84,9 @@ struct DotfilesView: View {
             if let message { Section { Text(message).foregroundStyle(.secondary).cardRow() } }
         }
         .cardList()
+        .profileBar(count: { Dotfiles.trackedPaths(profiles: [$0]).count })
         .navigationTitle("Dotfiles")
         .toolbar { PageToolbar {
-            ToolbarItem(placement: .principal) { ProfileTargetPicker(count: { Dotfiles.trackedPaths(profiles: [$0]).count }) }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     let panel = NSOpenPanel()
@@ -96,8 +96,8 @@ struct DotfilesView: View {
                     panel.showsHiddenFiles = true
                     if panel.runModal() == .OK, let url = panel.url { track(url) }
                 } label: { Label("Add", systemImage: "plus") }
-                .labelStyle(.iconOnly)
-                .help("Add a file or folder from your home folder")
+                .labelStyle(.titleAndIcon)
+                .help("Track a file or folder from your home folder")
             }
         } }
         .onAppear {

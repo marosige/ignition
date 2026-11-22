@@ -37,44 +37,81 @@ struct ProfileTargetPicker: View {
 
     var body: some View {
         // One setup: nothing to choose.
-        if !state.simpleMode { picker }
+        if !state.simpleMode {
+            // All profiles side by side; with many profiles or a narrow window, one menu.
+            ViewThatFits(in: .horizontal) {
+                strip
+                menu
+            }
+        }
     }
 
-    private var picker: some View {
-        HStack(spacing: 10) {
-            // A segmented-control sized strip; each profile keeps its own icon and color.
-            HStack(spacing: 4) {
-                ForEach(state.profileNames, id: \.self) { name in
-                    let color = state.color(of: name)
-                    let selected = state.device.editingProfile == name
-                    Button {
-                        state.device.editingProfile = name
-                        state.saveDevice()
-                    } label: {
-                        HStack(spacing: 6) {
-                            if let icon = state.icon(of: name) { Image(systemName: icon) }
-                            Text(state.title(of: name))
-                            if let count {
-                                let n = count(name)
-                                Text("\(n)")
-                                    .font(.caption2.weight(.bold))
-                                    .padding(.horizontal, 6).padding(.vertical, 1)
-                                    .background(color.opacity(n > 0 ? 0.25 : 0.08), in: .capsule)
-                                    .opacity(n > 0 ? 1 : 0.55)
-                            }
-                        }
-                        .font(.callout.weight(.semibold))
-                        .padding(.horizontal, 14).frame(height: 30)
-                        .background(color.opacity(selected ? 0.28 : 0), in: .capsule)
-                        .overlay(Capsule().stroke(color.opacity(selected ? 0.9 : 0), lineWidth: 1.5))
-                        .foregroundStyle(color.opacity(selected ? 1 : 0.75))
-                        .contentShape(.capsule)
+    private func select(_ name: String) {
+        state.device.editingProfile = name
+        state.saveDevice()
+    }
+
+    private var strip: some View {
+        HStack(spacing: 2) {
+            ForEach(state.orderedProfiles, id: \.self) { name in
+                let color = state.color(of: name)
+                let selected = state.device.editingProfile == name
+                Button { select(name) } label: {
+                    HStack(spacing: 6) {
+                        if let icon = state.icon(of: name) { Image(systemName: icon) }
+                        Text(state.title(of: name)).lineLimit(1)
+                        if let n = count?(name), n > 0 { Text("\(n)").font(.caption.weight(.semibold)).opacity(0.7) }
                     }
-                    .buttonStyle(.plain)
+                    .font(.callout.weight(selected ? .semibold : .medium))
+                    .padding(.horizontal, 14).frame(height: 28)
+                    .background(color.opacity(selected ? 0.24 : 0), in: .capsule)
+                    .foregroundStyle(selected ? color : Color.secondary)
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .help(state.layers.contains(name) ? "" : "This Mac does not use this profile")
+            }
+        }
+        .padding(3)
+        .glassEffect(.regular, in: .capsule)
+        .fixedSize()
+    }
+
+    private var menu: some View {
+        Menu {
+            ForEach(state.orderedProfiles, id: \.self) { name in
+                Button { select(name) } label: {
+                    Label(state.title(of: name) + (count.map { " (\($0(name)))" } ?? ""),
+                          systemImage: state.device.editingProfile == name ? "checkmark" : (state.icon(of: name) ?? "square.stack.3d.up"))
                 }
             }
-            .padding(3)
-            .background(Color.primary.opacity(0.06), in: .capsule)
+        } label: {
+            Label(state.title(of: state.device.editingProfile), systemImage: state.icon(of: state.device.editingProfile) ?? "square.stack.3d.up")
+                .foregroundStyle(state.color(of: state.device.editingProfile))
+        }
+        .menuStyle(.button).buttonStyle(.glass).fixedSize()
+    }
+}
+
+extension View {
+    /// The profile choice of a page, floating under the toolbar: the toolbar keeps its room for the page's own buttons,
+    /// and the list fades out softly beneath the bar. Nothing is shown while there is only one profile.
+    func profileBar(count: @escaping (String) -> Int) -> some View { modifier(ProfileBar(count: count)) }
+}
+
+private struct ProfileBar: ViewModifier {
+    @EnvironmentObject var state: AppState
+    let count: (String) -> Int
+
+    func body(content: Content) -> some View {
+        if state.simpleMode {
+            content
+        } else {
+            content.safeAreaBar(edge: .top, spacing: 0) {
+                ProfileTargetPicker(count: count)
+                    .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 8)
+                    .frame(maxWidth: .infinity)
+            }
         }
     }
 }
