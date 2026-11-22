@@ -322,7 +322,8 @@ struct SaveToProfileMenu: View {
                     Button {
                         state.set(def, to: value, in: name)
                     } label: {
-                        let suffix = have.contains(name) ? " – update" : (state.layers.contains(name) ? "" : " (not on this Mac)")
+                        let saved = state.profiles[name]?.preferences[def.id]
+                        let suffix = saved.map { " – replaces \(state.formatted(def, $0))" } ?? (state.layers.contains(name) ? "" : " (not on this Mac)")
                         Label(state.title(of: name) + suffix, systemImage: state.icon(of: name) ?? "square.stack.3d.up")
                     }
                 }
