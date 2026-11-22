@@ -66,17 +66,17 @@ struct ProfileTargetPicker: View {
         return HStack(spacing: 6) {
             if let icon = state.icon(of: name) { Image(systemName: icon) }
             else if !full { Text(String(name.prefix(1)).uppercased()) }
-            if full {
-                Text(state.title(of: name)).lineLimit(1)
-                if let n = count?(name), n > 0 { Text("\(n)").font(.caption.weight(.semibold)).opacity(0.7) }
-            }
+            if full { Text(state.title(of: name)).lineLimit(1) }
+            // The count stays with the icon when there is no room for the name.
+            if let n = count?(name), n > 0 { Text("\(n)").font(.caption.weight(.semibold)).opacity(0.7) }
             if arrow { Image(systemName: "chevron.down").font(.caption2.weight(.bold)).opacity(0.7) }
         }
         .font(.callout.weight(selected ? .semibold : .medium))
         .padding(.horizontal, full ? 14 : 9).frame(height: 28)
         .frame(minWidth: full ? nil : 34)
-        .background(color.opacity(selected ? 0.24 : 0), in: .capsule)
-        .foregroundStyle(selected ? color : Color.secondary)
+        // Icon and count read as one thing: without the name they get a faint pill of their own.
+        .background(color.opacity(selected ? 0.24 : (full ? 0 : 0.08)), in: .capsule)
+        .foregroundStyle(color.opacity(selected ? 1 : 0.8))
         .contentShape(.capsule)
     }
 
@@ -90,7 +90,7 @@ struct ProfileTargetPicker: View {
     }
 
     private var icons: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 3) {
             ForEach(state.orderedProfiles, id: \.self) { segment($0, full: $0 == state.device.editingProfile) }
             Menu { choices } label: {
                 Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
