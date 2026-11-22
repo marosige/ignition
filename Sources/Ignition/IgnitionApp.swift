@@ -255,7 +255,7 @@ struct SidebarView: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 10, trailing: 0))
                     .listRowBackground(Color.clear)
             }
-            Section {
+            Section("Ignition") {
                 Label { Text("Overview") } icon: { Image(systemName: "flame.fill").foregroundStyle(.orange) }
                     .listItemTint(.fixed(.orange))
                     .tag(Destination.overview)

@@ -193,17 +193,37 @@ final class AppState: ObservableObject {
     /// A profile's name on a chip or button ("Work", or "Saved" in simple mode).
     func label(of name: String) -> String { simpleMode ? "Saved" : name.capitalized }
 
-    /// The picked profiles plus everything they build on, parents first.
-    func resolve(_ names: [String]) -> [String] {
-        var out: [String] = []
-        var seen = Set<String>()
-        func visit(_ name: String) {
-            guard let profile = profiles[name], seen.insert(name).inserted else { return }
-            if let parent = profile.extends { visit(parent) }
-            out.append(name)
+    /// Profiles from the bottom layer to the top: Default first, then the others in the order set on the Profiles page
+    /// (an older setup that has none starts from what each profile builds on). The top one wins.
+    var orderedProfiles: [String] {
+        cached("ordered-profiles") {
+            var order = device.profileOrder.filter { profiles[$0] != nil && $0 != mainProfile }
+            let rest = profileNames.filter { $0 != mainProfile && !order.contains($0) }
+            // Older setups: what a profile built on goes below it.
+            let parents: [String: String] = Dictionary(uniqueKeysWithValues: profileNames.compactMap { n in
+                profiles[n]?.extends.map { (n, $0) } })
+            func depth(_ n: String, _ seen: Set<String>) -> Int {
+                guard let parent = parents[n], !seen.contains(parent) else { return 0 }
+                return 1 + depth(parent, seen.union([n]))
+            }
+            let keyed = rest.map { (name: $0, depth: depth($0, [])) }
+            order += keyed.sorted { $0.depth != $1.depth ? $0.depth < $1.depth : $0.name < $1.name }.map(\.name)
+            return [mainProfile] + order
         }
-        names.forEach(visit)
-        return out
+    }
+
+    /// The picked profiles in layering order. Default is always under them.
+    func resolve(_ names: [String]) -> [String] {
+        let wanted = Set(names + [mainProfile])
+        return orderedProfiles.filter { wanted.contains($0) && profiles[$0] != nil }
+    }
+
+    func moveProfile(_ name: String, by offset: Int) {
+        var order = orderedProfiles.filter { $0 != mainProfile }
+        guard let i = order.firstIndex(of: name), order.indices.contains(i + offset) else { return }
+        order.swapAt(i, i + offset)
+        device.profileOrder = order
+        saveDevice()
     }
 
     /// What is switched on for this Mac, in layering order.
@@ -261,16 +281,9 @@ final class AppState: ObservableObject {
     /// What the settings pages show (includes a profile that is only being edited).
     var viewEffective: Profile { cached("viewEffective") { Profile.merged(viewLayers.compactMap { profiles[$0] }) } }
 
-    /// Active profiles that need this one (so it cannot be switched off).
+    /// Default is under every other profile, so it cannot be switched off.
     func requiredBy(_ name: String) -> [String] {
-        layers.filter { $0 != name && resolve([$0]).contains(name) }
-    }
-
-    func setParent(_ parent: String?, of name: String) {
-        guard var p = profiles[name] else { return }
-        p.extends = parent
-        profiles[name] = p
-        persist(name)
+        name == mainProfile ? layers.filter { $0 != name } : []
     }
     var editing: Profile {
         get { profiles[device.editingProfile] ?? Profile() }
@@ -320,11 +333,10 @@ final class AppState: ObservableObject {
     }
 
     @discardableResult
-    func createProfile(_ name: String, extends parent: String? = nil, color: ProfileColor? = nil, icon: String? = nil) -> Bool {
+    func createProfile(_ name: String, color: ProfileColor? = nil, icon: String? = nil) -> Bool {
         let slug = name.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" }
         guard !slug.isEmpty, profiles[slug] == nil else { return false }
         var profile = Profile()
-        profile.extends = parent
         profile.color = color?.rawValue
         profile.icon = icon
         profiles[slug] = profile
@@ -335,21 +347,18 @@ final class AppState: ObservableObject {
 
     func deleteProfile(_ name: String) {
         guard name != mainProfile else { return }
-        for other in profileNames where profiles[other]?.extends == name { setParent(nil, of: other) }
+        device.profileOrder.removeAll { $0 == name }
         do { try ConfigStore.deleteProfile(name) } catch { errorMessage = error.localizedDescription }
         device.activeProfiles.removeAll { $0 == name }
         reloadProfiles()
     }
 
     func toggleActive(_ name: String) {
+        guard name != mainProfile else { return }
         if let idx = device.activeProfiles.firstIndex(of: name) {
             device.activeProfiles.remove(at: idx)
         } else {
-            // Switching a profile on also switches on everything it builds on, so the
-            // parents stay on (and become switchable) if the child is switched off later.
-            for profile in resolve([name]) where !device.activeProfiles.contains(profile) {
-                device.activeProfiles.append(profile)
-            }
+            device.activeProfiles.append(name)
         }
         saveDevice()
         refreshLive()

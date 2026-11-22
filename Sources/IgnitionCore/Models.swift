@@ -408,11 +408,13 @@ public struct DeviceConfig: Codable, Equatable {
     public var applySteps: [String]?
     /// "github" (sync with a GitHub repository, the default) or "local" (no GitHub: ZIP backups only).
     public var syncMode: String?
+    /// Profiles from bottom to top: a profile further down is overridden by the ones after it. Empty: alphabetical.
+    public var profileOrder: [String] = []
 
     public init(deviceName: String) { self.deviceName = deviceName }
 
     enum CodingKeys: String, CodingKey {
-        case deviceName, repository, configFolder, branch, activeProfiles, editingProfile, lastApplied, lastAppliedPlan, applySteps, syncMode
+        case deviceName, repository, configFolder, branch, activeProfiles, editingProfile, lastApplied, lastAppliedPlan, applySteps, syncMode, profileOrder
     }
 
     public init(from decoder: Decoder) throws {
@@ -427,5 +429,6 @@ public struct DeviceConfig: Codable, Equatable {
         lastAppliedPlan = try c.decodeIfPresent(String.self, forKey: .lastAppliedPlan)
         applySteps = try c.decodeIfPresent([String].self, forKey: .applySteps)
         syncMode = try c.decodeIfPresent(String.self, forKey: .syncMode)
+        profileOrder = try c.decodeIfPresent([String].self, forKey: .profileOrder) ?? []
     }
 }

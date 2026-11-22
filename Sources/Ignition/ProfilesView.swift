@@ -6,42 +6,39 @@ struct ProfilesView: View {
     @State private var creating = false
     @State private var editing: String?
 
-    /// Parents first, children indented below them.
-    private var tree: [(name: String, depth: Int)] {
-        var out: [(String, Int)] = []
-        var seen = Set<String>()
-        func visit(_ name: String, _ depth: Int) {
-            guard seen.insert(name).inserted else { return }
-            out.append((name, depth))
-            for child in state.profileNames where state.profiles[child]?.extends == name { visit(child, depth + 1) }
-        }
-        for name in state.profileNames where state.profiles[name]?.extends == nil
-            || !state.profileNames.contains(state.profiles[name]?.extends ?? "") { visit(name, 0) }
-        for name in state.profileNames { visit(name, 0) }
-        return out
+    private struct Entry: Identifiable { let name: String; let index: Int; var id: String { name } }
+    private var entries: [Entry] {
+        let names = state.orderedProfiles
+        return names.indices.map { Entry(name: names[$0], index: $0) }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                InfoBox(state.simpleMode
-                    ? "One profile is enough if you have one Mac, or all your Macs are set up the same way. If they differ, keep what they share in \(state.mainProfile.capitalized) and add a profile per kind of Mac, for example Work and Home, both built on \(state.mainProfile.capitalized). Each gets everything in \(state.mainProfile.capitalized), plus its own apps and settings."
-                    : "Switch on the profiles this Mac uses. A profile built on another one gets everything in it, plus its own additions.")
-                    .padding(.bottom, 4)
-                ForEach(tree, id: \.name) { entry in
-                    ProfileCard(name: entry.name, depth: entry.depth) { editing = entry.name }
+                HStack(alignment: .top, spacing: 8) {
+                    InfoBox(state.simpleMode
+                        ? "One profile is enough if you have one Mac, or all your Macs are set up the same way. If they differ, keep what they share in \(state.mainProfile.capitalized) and add a profile per kind of Mac, for example Work and Home. Each Mac turns on the profiles it uses."
+                        : "Switch on the profiles this Mac uses. \(state.mainProfile.capitalized) is always on.")
+                    // The order matters when two profiles set the same thing.
+                    FieldInfo("Profiles are layered from \(state.mainProfile.capitalized) at the top of the list downwards. When two profiles set the same thing, the one lower in the list overrides the one above it. Use the arrows on a profile to move it.")
+                        .padding(.top, 12)
                 }
-                Button { creating = true } label: { Label("New Profile…", systemImage: "plus") }
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
-                    .padding(.top, 4)
+                .padding(.bottom, 4)
+                ForEach(entries) { entry in
+                    ProfileCard(name: entry.name, depth: 0, position: entry.index, count: entries.count) { editing = entry.name }
+                }
             }
             .padding(28)
             .frame(maxWidth: 760, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Profiles")
-
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { creating = true } label: { Label("New Profile", systemImage: "plus") }
+                    .labelStyle(.titleAndIcon)
+            }
+        } }
         .sheet(isPresented: $creating) { NewProfileSheet() }
         .sheet(item: Binding(get: { editing.map(EditTarget.init) }, set: { editing = $0?.name })) { target in
             EditProfileSheet(name: target.name)
@@ -122,10 +119,6 @@ struct NewProfileSheet: View {
                 Section("New profile") {
                     TextField("Name", text: $name, prompt: Text("e.g. School"))
                     if taken { Text("A profile with this name already exists.").font(.caption).foregroundStyle(.red) }
-                    Picker("Builds on", selection: $parent) {
-                        Text("Nothing (stand-alone)").tag("")
-                        ForEach(state.profileNames, id: \.self) { Text($0.capitalized).tag($0) }
-                    }
                     LabeledContent("Color") { ColorSwatches(selected: color) { color = $0 } }
                     LabeledContent("Icon") { IconChoices(selected: icon, tint: color.color) { icon = $0 } }
                 }
@@ -142,7 +135,7 @@ struct NewProfileSheet: View {
                 Button("Cancel") { dismiss() }.buttonStyle(.glass)
                 Spacer()
                 Button("Create") {
-                    if state.createProfile(name, extends: parent.isEmpty ? nil : parent, color: color, icon: icon) { dismiss() }
+                    if state.createProfile(name, color: color, icon: icon) { dismiss() }
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || taken)
@@ -150,7 +143,6 @@ struct NewProfileSheet: View {
             .padding()
         }
         .frame(width: 520, height: 520)
-        .onAppear { parent = state.mainProfile }
     }
 }
 
@@ -161,6 +153,9 @@ struct ProfileCard: View {
     @EnvironmentObject var state: AppState
     let name: String
     let depth: Int
+    /// Place in the layering, from the bottom (0 = Default).
+    var position = 0
+    var count = 1
     let onEdit: () -> Void
 
     var body: some View {
@@ -190,9 +185,6 @@ struct ProfileCard: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    if let parent = profile.extends {
-                        Text("Built on \(parent.capitalized)").font(.callout).foregroundStyle(.secondary)
-                    }
                     HStack(spacing: 14) {
                         stat("slider.horizontal.3", "\(profile.preferences.count)", profile.preferences.count == 1 ? "setting" : "settings")
                         stat("square.grid.2x2", "\(packages)", packages == 1 ? "app" : "apps")
@@ -202,6 +194,17 @@ struct ProfileCard: View {
                     .padding(.top, 2)
                 }
                 Spacer(minLength: 12)
+                // Order: lower overrides higher.
+                if count > 2, position > 0 {
+                    VStack(spacing: 2) {
+                        Button { state.moveProfile(name, by: -1) } label: { Image(systemName: "chevron.up") }
+                            .disabled(position <= 1)
+                        Button { state.moveProfile(name, by: 1) } label: { Image(systemName: "chevron.down") }
+                            .disabled(position >= count - 1)
+                    }
+                    .buttonStyle(.borderless).controlSize(.small)
+                    .help("Move up or down. A profile lower in the list overrides the ones above it.")
+                }
                 // With a single profile there is nothing to switch.
                 if state.profileNames.count > 1 {
                 VStack(alignment: .trailing, spacing: 8) {
@@ -278,14 +281,6 @@ struct EditProfileSheet: View {
                         Text(name.capitalized).font(.title2.bold()).foregroundStyle(state.color(of: name))
                     }
                 }
-                Section("Relationship") {
-                    Picker("Builds on", selection: Binding(
-                        get: { profile.extends ?? "" },
-                        set: { state.setParent($0.isEmpty ? nil : $0, of: name) })) {
-                        Text("Nothing (stand-alone)").tag("")
-                        ForEach(candidates, id: \.self) { Text($0.capitalized).tag($0) }
-                    }
-                }
                 Section("Look") {
                     LabeledContent("Color") {
                         ColorSwatches(selected: state.profileColor(of: name)) { state.setColor($0, of: name) }
@@ -317,10 +312,5 @@ struct EditProfileSheet: View {
         } message: {
             Text("Its settings, apps and files are removed from your setup. Nothing is uninstalled from this Mac.")
         }
-    }
-
-    /// Other profiles this one may build on (no loops).
-    private var candidates: [String] {
-        state.profileNames.filter { $0 != name && !state.resolve([$0]).contains(name) }
     }
 }
