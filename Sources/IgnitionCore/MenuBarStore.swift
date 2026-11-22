@@ -189,19 +189,27 @@ public enum MenuBarStore {
         let wanted = changes.filter { before[$0.key] != nil && before[$0.key] != $0.value }
         guard !wanted.isEmpty else { return }
         let updated = try updating(data, wanted)
-        do {
-            try backUp(data)
-            try replace(with: updated)
-        } catch { throw Failure.notWritten(error.localizedDescription) }
-        restart()
+        do { try backUp(data) } catch { throw Failure.notWritten(error.localizedDescription) }
 
-        // Control Center reads the list when it comes back; it must still say what was written.
-        for attempt in 0..<6 {
-            if !AppPaths.isTestRun { Thread.sleep(forTimeInterval: attempt == 0 ? 1.5 : 0.5) }
-            guard let now = try? Data(contentsOf: file), let values = try? parse(now) else { continue }
-            if wanted.allSatisfy({ values[$0.key] == $0.value }) { return }
+        // macOS puts the old list back if Control Center or the preferences daemon still hold it, so the file is only
+        // written while Control Center stands still and the daemon is gone; a second try goes through the same.
+        for _ in 0..<2 {
+            do { try replaceAndRestart(updated) } catch { throw Failure.notWritten(error.localizedDescription) }
+            for attempt in 0..<10 {
+                if !AppPaths.isTestRun { Thread.sleep(forTimeInterval: attempt == 0 ? 2 : 1) }
+                guard let now = try? Data(contentsOf: file), let values = try? parse(now) else { continue }
+                if wanted.allSatisfy({ values[$0.key] == $0.value }) { return }
+            }
         }
         throw Failure.notKept
+    }
+
+    private static func replaceAndRestart(_ updated: Data) throws {
+        if !AppPaths.isTestRun { Shell.run("killall", ["-STOP", "ControlCenter"]) }
+        defer { if !AppPaths.isTestRun { Shell.run("killall", ["-9", "ControlCenter"]) } }
+        try replace(with: updated)
+        // Killed, not asked to quit: a daemon that quits politely writes what it remembers back to the file.
+        if !AppPaths.isTestRun { Shell.run("killall", ["-9", "cfprefsd"]) }
     }
 
     /// The whole file in one step, so it is never half written, keeping its permissions.
@@ -225,14 +233,6 @@ public enum MenuBarStore {
         try data.write(to: folder.appendingPathComponent(formatter.string(from: Date()) + ".plist"), options: .atomic)
         let all = try fm.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".plist") }.sorted()
         for old in all.dropLast(3) { try? fm.removeItem(at: folder.appendingPathComponent(old)) }
-    }
-
-    /// The preferences daemon holds the old list in memory and Control Center would write it back when it quits
-    /// politely, so the daemon goes first and Control Center is stopped hard. macOS starts both again at once.
-    private static func restart() {
-        guard !AppPaths.isTestRun else { return }
-        Shell.run("killall", ["cfprefsd"])
-        Shell.run("killall", ["-9", "ControlCenter"])
     }
 }
 
