@@ -476,7 +476,7 @@ struct LoginAppsView: View {
                 ProfileTargetPicker(count: { name in state.profiles[name]?.startup.apps.count ?? 0 })
             }
             ToolbarItem(placement: .primaryAction) {
-                Button { showPicker = true } label: { Label("Add…", systemImage: "plus") }
+                Button { showPicker = true } label: { Label("Add", systemImage: "plus") }
                     .labelStyle(.titleAndIcon)
             }
             ToolbarItem(placement: .primaryAction) {
@@ -701,14 +701,12 @@ struct DirectoriesView: View {
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) { ProfileTargetPicker(count: { name in state.profiles[name]?.directories.count ?? 0 }) }
             ToolbarItem(placement: .primaryAction) {
-                Button { browse() } label: { Label("Choose Folder…", systemImage: "folder") }
-                    .labelStyle(.titleAndIcon)
-                    .help("Pick a folder that already exists on this Mac")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button { startAdding() } label: { Label("Type a Path", systemImage: "plus") }
-                    .labelStyle(.titleAndIcon)
-                    .help("Type a path; Apply creates the folder if it does not exist yet")
+                Menu {
+                    Button("Choose Folder…") { browse() }
+                    Button("Type a Path") { startAdding() }
+                } label: { Label("Add", systemImage: "plus") }
+                .labelStyle(.titleAndIcon)
+                .menuIndicator(.hidden)
             }
         } }
     }
