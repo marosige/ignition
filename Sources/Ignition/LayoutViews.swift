@@ -68,9 +68,9 @@ extension View {
     /// A rounded card row for the Dock and Finder lists: roomy, no separator lines.
     func cardRow() -> some View {
         self
-            .padding(.horizontal, 12).padding(.vertical, 4)
-            .frame(minHeight: 34)
-            .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .frame(minHeight: 40)
+            .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
             .listRowSeparator(.hidden)
             .listRowBackground(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -461,20 +461,16 @@ struct LoginAppsView: View {
                 Text("Open at login").listTitle()
             }
             Section {
-                Toggle("Close Finder windows after login", isOn: Binding(
+                optionRow("Remove other login items", "Apply removes the login items on this Mac that are not in this list.",
+                          symbol: "minus.circle", isOn: Binding(
+                    get: { state.editing.startup.removeOthers },
+                    set: { on in update { $0.startup.removeOthers = on } }))
+                optionRow("Close Finder windows after login", "Finder opens a window at login; this closes it again.",
+                          symbol: "macwindow", isOn: Binding(
                     get: { state.editing.startup.closeFinderWindows },
                     set: { on in update { $0.startup.closeFinderWindows = on } }))
-                    .cardRow()
-                Picker("Other login items on this Mac", selection: Binding(
-                    get: { state.editing.startup.removeOthers },
-                    set: { on in update { $0.startup.removeOthers = on } })) {
-                    Text("Keep").tag(false)
-                    Text("Remove").tag(true)
-                }
-                .help("What Apply does with login items that are not in this list")
-                .cardRow()
             } header: {
-                Text("Option").listTitle()
+                Text("Options").listTitle()
             }
         }
         .cardList()
@@ -504,6 +500,20 @@ struct LoginAppsView: View {
                 }
             }
         }
+    }
+
+    private func optionRow(_ title: String, _ detail: String, symbol: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Toggle("", isOn: isOn).labelsHidden().toggleStyle(.switch)
+        }
+        .padding(.vertical, 4)
+        .cardRow()
     }
 
     private func row(_ name: String) -> some View {
