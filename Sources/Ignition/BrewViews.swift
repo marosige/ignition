@@ -437,6 +437,13 @@ final class BrewStore: ObservableObject {
         return false
     }
 
+    /// Listed by some profile, used on this Mac or not.
+    func isInAnyProfile(_ ref: PackageRef, state: AppState) -> Bool {
+        if !profiles(containing: ref, state: state).isEmpty { return true }
+        if case .manual(let name) = ref, let cask = otherMatches[name] { return !profiles(containing: cask.ref, state: state).isEmpty }
+        return false
+    }
+
     /// Adds many items to a profile with one write. Apps from the web that Homebrew has go in as Homebrew apps.
     func saveAll(_ refs: [PackageRef], to name: String, state: AppState) async {
         await loadCatalog()
@@ -977,12 +984,18 @@ struct InstalledView: View {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    /// Installed here, but none of the profiles this Mac follows has it (in no profile at all, or only in a
-    /// profile that is not on this Mac).
+    /// Installed here, but in no profile at all.
     private func needsProfile(_ item: SoftwareItem) -> Bool {
-        guard !item.ref.isIgnitionTool else { return false }
-        return !store.isSaved(item.ref, state: state)
+        !item.ref.isIgnitionTool && !store.isInAnyProfile(item.ref, state: state)
     }
+
+    /// Installed here and in a profile, but only in profiles that are switched off on this Mac.
+    private func isProfileOff(_ item: SoftwareItem) -> Bool {
+        !item.ref.isIgnitionTool && store.isInAnyProfile(item.ref, state: state) && !store.isSaved(item.ref, state: state)
+    }
+
+    /// The tab for those: only when some profile is off here.
+    private var offersProfileOff: Bool { state.layers.count < state.profileNames.count }
 
     /// Stable order: rows never jump when you add something to a profile.
     private var filtered: [SoftwareItem] {
@@ -998,6 +1011,7 @@ struct InstalledView: View {
             case .other: if item.source != .other { return false }
             }
             if memory.scope == nil {
+                if memory.profileOffOnly { return isProfileOff(item) }
                 return !memory.needsProfileOnly || needsProfile(item)
             }
             switch memory.stateFilter {
@@ -1038,6 +1052,13 @@ struct InstalledView: View {
         .profileFilterBar(visible: memory.scope == "~saved", selection: $memory.profile, count: { name in
             name.map(itemCount) ?? allSavedItems.count
         })
+        .safeAreaBar(edge: .top, spacing: 0) {
+            // On "This Mac" the bar under the toolbar offers what there is to do.
+            if memory.scope == nil, !memory.needsProfileOnly, !memory.profileOffOnly,
+               !store.updates.isEmpty || adoptableCount > 0 || memory.updatesOnly || memory.adoptableOnly {
+                extrasBar.padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 8).frame(maxWidth: .infinity)
+            }
+        }
         .navigationTitle("Apps & Tools")
         // The green "Updated to …" only lives while you stay here; later the description is back.
         .onDisappear { store.updatedTo = [:]; store.updateFailures = [:] }
@@ -1054,12 +1075,6 @@ struct InstalledView: View {
             }
             if memory.updatesOnly, !store.updates.isEmpty {
                 ToolbarItem(placement: .primaryAction) { updateAllButton }
-            }
-            if !store.updates.isEmpty || memory.updatesOnly {
-                ToolbarItem(placement: .primaryAction) { updatesToggle }
-            }
-            if adoptableCount > 0 || memory.adoptableOnly {
-                ToolbarItem(placement: .primaryAction) { homebrewToggle }
             }
 
         } }
@@ -1084,6 +1099,7 @@ struct InstalledView: View {
         Picker("Show", selection: Binding<String>(
             get: {
                 if memory.scope == "~saved" { return "~saved" }
+                if memory.profileOffOnly { return "~off" }
                 return memory.needsProfileOnly ? "~notsaved" : ""
             },
             set: { value in
@@ -1093,38 +1109,60 @@ struct InstalledView: View {
                 memory.adoptableOnly = false
                 store.updatedTo = [:]; store.updateFailures = [:]
                 memory.needsProfileOnly = value == "~notsaved"
+                memory.profileOffOnly = value == "~off"
                 memory.scope = value == "~saved" ? "~saved" : nil
             })) {
             Text("This Mac").tag("")
             Text(state.simpleMode ? "Saved" : "In a profile").tag("~saved")
-            Text(state.simpleMode ? "Not saved" : "Not in a profile").tag("~notsaved")
+            if offersProfileOff || memory.profileOffOnly { Text("Profile off").tag("~off") }
+            Text(state.simpleMode ? "Not saved" : "No profile").tag("~notsaved")
         }
         .pickerStyle(.segmented).labelsHidden().fixedSize()
-        .help("Show what is installed on this Mac, what is saved, or what is not")
+        .help("This Mac: installed here. In a profile: listed by a profile. Profile off: installed here, but only in profiles that are switched off on this Mac. No profile: installed here and in none.")
     }
 
-    /// Quiet extras in the accent color, only while there is something to do: updates, and apps Homebrew can take over.
-    private var updatesToggle: some View {
-        Toggle(isOn: Binding(get: { memory.updatesOnly }, set: { on in
-            memory.updatesOnly = on; memory.adoptableOnly = false
-            memory.scope = nil; memory.needsProfileOnly = false
-            if !on { store.updatedTo = [:]; store.updateFailures = [:] }
-        })) { Label("Updates", systemImage: "arrow.down.circle") }
-            .toggleStyle(.button).tint(.accentColor).labelStyle(.titleAndIcon)
-            .help("Show only the apps with a newer version")
+    /// Quiet extras under the toolbar, only while there is something to do: updates, and apps Homebrew can take over.
+    private var extrasBar: some View {
+        HStack(spacing: 6) {
+            if !store.updates.isEmpty || memory.updatesOnly {
+                extra("Updates", count: store.updates.count, symbol: "arrow.down.circle", on: memory.updatesOnly,
+                      help: "Show only the apps with a newer version") {
+                    memory.updatesOnly.toggle()
+                    memory.adoptableOnly = false
+                    if !memory.updatesOnly { store.updatedTo = [:]; store.updateFailures = [:] }
+                }
+            }
+            if adoptableCount > 0 || memory.adoptableOnly {
+                extra("Use Homebrew", count: adoptableCount, symbol: "shippingbox", on: memory.adoptableOnly,
+                      help: "Show apps installed from the web that Homebrew can manage") {
+                    memory.adoptableOnly.toggle()
+                    memory.updatesOnly = false
+                }
+            }
+        }
     }
 
-    private var homebrewToggle: some View {
-        Toggle(isOn: Binding(get: { memory.adoptableOnly }, set: { on in
-            memory.adoptableOnly = on; memory.updatesOnly = false
-            memory.scope = nil; memory.needsProfileOnly = false
-        })) { Label("Use Homebrew", systemImage: "shippingbox") }
-            .toggleStyle(.button).tint(.accentColor).labelStyle(.titleAndIcon)
-            .help("Show apps installed from the web that Homebrew can manage")
+    private func extra(_ title: String, count: Int, symbol: String, on: Bool, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                Text(title)
+                if count > 0 { Text("\(count)").font(.caption.weight(.semibold)).opacity(0.7) }
+            }
+            .font(.callout.weight(on ? .semibold : .medium))
+            .padding(.horizontal, 14).frame(height: 28)
+            .background(Color.accentColor.opacity(on ? 0.24 : 0.08), in: .capsule)
+            .foregroundStyle(Color.accentColor)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .padding(3)
+        .glassEffect(.regular, in: .capsule)
     }
 
     /// The listed apps that are not saved yet: what Save All saves (on "This Mac" too).
-    private var unsavedShown: [SoftwareItem] { filtered.filter { needsProfile($0) } }
+    private var unsavedShown: [SoftwareItem] { memory.profileOffOnly ? filtered : filtered.filter { needsProfile($0) } }
 
     /// After looking the list over: save everything it shows, in one go.
     @ViewBuilder

@@ -128,12 +128,12 @@ extension AppState {
     func changesSinceBackup() -> [PlanChange] {
         var names = Set(profileNames)
         if BackupService.hasSnapshot { names.formUnion(BackupService.snapshotProfileNames()) }
-        return names.sorted().flatMap { name -> [PlanChange] in
+        return ProfileDelta.joiningRenames(names.sorted().map { name in
             let old = BackupService.hasSnapshot ? BackupService.snapshotProfile(name) : nil
             let new = profiles[name]
             let dot = BackupService.hasSnapshot ? BackupService.dotfileChanges(profile: name) : []
-            return planChanges(ProfileDelta(name: name, old: old, new: new, dotfiles: dot))
-        }
+            return ProfileDelta(name: name, old: old, new: new, dotfiles: dot)
+        }).flatMap { planChanges($0) }
     }
 
     /// Writes the change log entry for a backup that was just saved (call before the snapshot is replaced).

@@ -58,6 +58,12 @@ public enum ConfigStore {
         try encoder.encode(profile).write(to: AppPaths.profileFile(name), options: .atomic)
     }
 
+    /// Gives a profile another name. Links in the home folder keep pointing at its files.
+    public static func renameProfile(_ old: String, to new: String) throws {
+        try FileManager.default.moveItem(at: AppPaths.profileDir(old), to: AppPaths.profileDir(new))
+        Dotfiles.followRename(of: new, from: [old])
+    }
+
     public static func deleteProfile(_ name: String) throws {
         try FileManager.default.removeItem(at: AppPaths.profileDir(name))
     }

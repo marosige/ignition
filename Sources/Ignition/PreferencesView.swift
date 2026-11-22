@@ -17,7 +17,7 @@ struct PreferencesView: View {
     }
 
     enum Filter: String, CaseIterable, Identifiable {
-        case all = "All", planned = "In a profile", open = "Not in a profile"
+        case all = "All", planned = "In a profile", open = "No profile"
         var id: String { rawValue }
         func title(simple: Bool) -> String {
             guard simple else { return rawValue }

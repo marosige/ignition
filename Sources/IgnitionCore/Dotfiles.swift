@@ -135,6 +135,19 @@ public enum Dotfiles {
         if wasLinked { try fm.createSymbolicLink(at: e.destination, withDestinationURL: target) }
     }
 
+    /// Links in the home folder that point at this profile's files under a name it had before: points them at its
+    /// folder of today.
+    public static func followRename(of profile: String, from formerNames: [String]) {
+        for (rel, file) in files(of: [profile]).mapValues(\.1) {
+            let link = NSHomeDirectory() + "/" + rel
+            guard let target = try? fm.destinationOfSymbolicLink(atPath: link), target != file.path,
+                  formerNames.contains(where: { AppPaths.dotfilesDir($0).appendingPathComponent(rel).path == target }),
+                  !fm.fileExists(atPath: target) else { continue }
+            try? fm.removeItem(atPath: link)
+            try? fm.createSymbolicLink(at: URL(fileURLWithPath: link), withDestinationURL: file)
+        }
+    }
+
     public static func remove(_ e: DotfileEntry) throws {
         if e.state == .linked { try fm.removeItem(at: e.destination) }
         try fm.removeItem(at: e.source)

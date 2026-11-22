@@ -212,10 +212,11 @@ struct OverviewView: View {
                                 let refs = store.installed.map(\.ref).filter { !$0.isIgnitionTool }
                                     + store.masEntries.map { PackageRef.mas($0.id, $0.name) }
                                     + store.otherApps.map { PackageRef.manual($0.name) }
-                                let unsaved = refs.filter { !store.isSaved($0, state: state) }
+                                let unsaved = refs.filter { !store.isInAnyProfile($0, state: state) }
                                 Task { await store.saveAll(unsaved, to: target, state: state) }
                             }) {
                 installedMemory.scope = nil
+                installedMemory.profileOffOnly = false
                 installedMemory.needsProfileOnly = true
                 installedMemory.updatesOnly = false
                 installedMemory.sourceFilter = .all
@@ -280,6 +281,7 @@ struct OverviewView: View {
             out.append(Todo(id: "updates", signature: "\(updates)", symbol: "arrow.down.circle.fill", color: .blue,
                             title: "\(updates) app update\(updates == 1 ? "" : "s") available", detail: "Homebrew and App Store apps.") {
                 installedMemory.scope = nil
+                installedMemory.profileOffOnly = false
                 installedMemory.needsProfileOnly = false
                 installedMemory.updatesOnly = true
                 state.navigate(to: .brewInstalled)

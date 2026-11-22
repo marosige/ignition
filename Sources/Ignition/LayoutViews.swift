@@ -97,28 +97,6 @@ struct ProminentWhen: ViewModifier {
     }
 }
 
-/// A notice at the top of a layout page whose part is not saved yet, with the button that saves this Mac's version.
-struct SaveFromMacRow: View {
-    let title: String
-    let detail: String
-    let button: String
-    let action: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "exclamationmark.circle.fill").font(.title3).foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(button, action: action).buttonStyle(.glassProminent)
-        }
-        .padding(.vertical, 6)
-        .cardRow()
-    }
-}
-
 /// A note in a bordered box with an info icon: the one look for explanations, in lists and forms alike.
 struct InfoBox: View {
     let text: String
@@ -212,10 +190,14 @@ struct CopyFromProfileMenu: View {
 struct DockEditorView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
-    @State private var confirmImport = false
-    @AppStorage("confirmedDockImport") private var importConfirmed = false
+    /// Looking at the Dock of this Mac (read only) instead of a profile's.
+    @State private var thisMac = false
+    @State private var live: [DockItem] = []
 
-    private var items: [DockItem] { state.editing.dock ?? [] }
+    private var saved: [DockItem] { state.editing.dock ?? [] }
+    private var items: [DockItem] { thisMac ? live : saved }
+    private var editable: Bool { !thisMac }
+    private func count(_ list: [DockItem]) -> Int { list.filter { $0.kind == .app || $0.kind == .folder }.count }
     /// Apps and spacers live on the left of the Dock's divider, folders on the right.
     private var apps: [DockItem] { items.filter { $0.kind != .folder } }
     private var folders: [DockItem] { items.filter { $0.kind == .folder } }
@@ -233,7 +215,7 @@ struct DockEditorView: View {
 
     private func itemRow(_ item: DockItem, group: [DockItem]) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+            if editable { Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary) }
             switch item.kind {
             case .spacer:
                 Image(systemName: "rectangle.split.2x1").frame(width: 26)
@@ -254,73 +236,96 @@ struct DockEditorView: View {
             case .folder:
                 Image(systemName: "folder.fill").foregroundStyle(.blue).frame(width: 26)
                 Text(item.title)
-                folderOptions(item)
+                if editable { folderOptions(item) } else { Text(folderSummary(item)).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
-            Button {
-                update { $0.removeAll { $0.id == item.id } }
-            } label: { Image(systemName: "minus.circle") }
-            .buttonStyle(.borderless)
-            .help("Remove from the Dock layout")
+            if editable {
+                Button {
+                    update { $0.removeAll { $0.id == item.id } }
+                } label: { Image(systemName: "minus.circle") }
+                .buttonStyle(.borderless)
+                .help("Remove from the Dock layout")
+            }
         }
         .cardRow()
         .contextMenu {
-            Button("Move Up") { move(item, in: group, by: -1) }.disabled(group.first?.id == item.id)
-            Button("Move Down") { move(item, in: group, by: 1) }.disabled(group.last?.id == item.id)
+            if editable {
+                Button("Move Up") { move(item, in: group, by: -1) }.disabled(group.first?.id == item.id)
+                Button("Move Down") { move(item, in: group, by: 1) }.disabled(group.last?.id == item.id)
+            }
         }
+    }
+
+    private func folderSummary(_ item: DockItem) -> String {
+        "\(item.folderDisplay.label) · \(item.folderView.label) · \(item.folderSort.label)"
+    }
+
+    private func moveApps(from: IndexSet, to: Int) {
+        var moved = apps
+        moved.move(fromOffsets: from, toOffset: to)
+        let rest = folders
+        update { $0 = moved + rest }
+    }
+
+    private func moveFolders(from: IndexSet, to: Int) {
+        var moved = folders
+        moved.move(fromOffsets: from, toOffset: to)
+        let rest = apps
+        update { $0 = rest + moved }
+    }
+
+    private func deleteApps(_ offsets: IndexSet) {
+        let ids = offsets.map { apps[$0].id }
+        update { $0.removeAll { ids.contains($0.id) } }
+    }
+
+    private func deleteFolders(_ offsets: IndexSet) {
+        let ids = offsets.map { folders[$0].id }
+        update { $0.removeAll { ids.contains($0.id) } }
     }
 
     var body: some View {
         List {
-            PageIntro("The apps and folders in your Dock, left to right. Apply arranges the Dock this way. Drag to reorder.")
-            Section {
-                fixedRow(name: "Finder", note: "always first") {
-                    AppIcon(path: "/System/Library/CoreServices/Finder.app", size: 26)
-                }
-                ForEach(apps) { item in itemRow(item, group: apps) }
-                    .onMove { from, to in
-                        var moved = apps
-                        moved.move(fromOffsets: from, toOffset: to)
-                        update { $0 = moved + folders }
-                    }
-                    .onDelete { offsets in
-                        let ids = offsets.map { apps[$0].id }
-                        update { $0.removeAll { ids.contains($0.id) } }
-                    }
-                fixedRow(name: "Open apps", note: "apps that are running but not pinned appear here") {
-                    Image(systemName: "app.dashed").foregroundStyle(.secondary).frame(width: 26, height: 26)
-                }
-                fixedRow(name: "Divider", note: "pinned apps on the left, folders on the right") { dividerMark }
-                if recentsOn {
-                    fixedRow(name: "Recent apps", note: "macOS adds up to 3 suggested apps here (switch it off in the Dock settings)") {
-                        Image(systemName: "clock").foregroundStyle(.secondary).frame(width: 26, height: 26)
-                    }
-                    fixedRow(name: "Divider", note: "") { dividerMark }
-                }
-                ForEach(folders) { item in itemRow(item, group: folders) }
-                    .onMove { from, to in
-                        var moved = folders
-                        moved.move(fromOffsets: from, toOffset: to)
-                        update { $0 = apps + moved }
-                    }
-                    .onDelete { offsets in
-                        let ids = offsets.map { folders[$0].id }
-                        update { $0.removeAll { ids.contains($0.id) } }
-                    }
-                fixedRow(name: "Trash", note: "always last") {
-                    Image(systemName: "trash.fill").foregroundStyle(.secondary).frame(width: 26, height: 26)
-                }
+            PageIntro(thisMac
+                ? "The Dock of this Mac as it is now. Save it, and Apply sets it up the same way on another Mac."
+                : "The saved Dock, left to right. Apply arranges the Dock this way. Drag to reorder.")
+            if editable, saved.isEmpty {
+                EmptyRow(symbol: "dock.rectangle", title: "No Dock layout saved yet",
+                         hint: "Save it from This Mac, or add apps one by one.")
+            } else {
+                dockRows
             }
         }
         .cardList()
-        .profileBar(count: { name in (state.profiles[name]?.dock ?? []).filter { $0.kind == .app || $0.kind == .folder }.count })
+        .thisMacBar(selection: Binding(
+            get: { thisMac ? nil : state.device.editingProfile },
+            set: { name in
+                thisMac = name == nil
+                if let name { state.device.editingProfile = name; state.saveDevice() }
+            }), count: { name in name.map { count(state.profiles[$0]?.dock ?? []) } ?? count(live) })
         .navigationTitle("Dock Layout")
         // Open on the layout this Mac actually uses: the last switched-on profile that has one.
         .onAppear {
             if let current = state.layers.last(where: { !(state.profiles[$0]?.dock ?? []).isEmpty }),
                current != state.device.editingProfile { state.device.editingProfile = current }
+            live = Setup.currentDock()
+            // Nothing saved: start with what there is to save.
+            thisMac = saved.isEmpty
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in live = Setup.currentDock() }
         .toolbar { PageToolbar {
+            if thisMac {
+                ToolbarItem(placement: .primaryAction) {
+                    SaveThisMacButton(what: "Dock layout", empty: live.isEmpty,
+                                      same: { state.profiles[$0]?.dock == live },
+                                      replaces: { !(state.profiles[$0]?.dock ?? []).isEmpty }) { name in
+                        state.updateProfile(name) { $0.dock = live }
+                        state.device.editingProfile = name
+                        state.saveDevice()
+                        thisMac = false
+                    }
+                }
+            } else {
             ToolbarItem(placement: .primaryAction) {
                 AddButton(help: "Add an app, a folder or a spacer", choices: [
                     .init(title: "App…", symbol: "app") { showPicker = true },
@@ -328,19 +333,6 @@ struct DockEditorView: View {
                     .init(title: "Small Spacer", symbol: "rectangle.split.2x1") { update { $0.append(DockItem(kind: .spacer)) } },
                     .init(title: "Large Spacer", symbol: "rectangle.split.3x1") { update { $0.append(DockItem(kind: .largeSpacer)) } },
                 ])
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItemGroup(placement: .primaryAction) {
-                let unsaved = items.isEmpty
-                Button {
-                    // An empty list has nothing to overwrite, so no question.
-                    if unsaved || importConfirmed { importDock() } else { confirmImport = true }
-                } label: {
-                    Label("Load from This Mac", systemImage: "square.and.arrow.down")
-                }
-                .labelStyle(.titleAndIcon)
-                .modifier(ProminentWhen(on: unsaved))
-                .help("Replace this layout with the Dock as it is on this Mac right now")
             }
             if state.profileNames.contains(where: { $0 != state.device.editingProfile && !(state.profiles[$0]?.dock ?? []).isEmpty }) {
                 ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -353,19 +345,40 @@ struct DockEditorView: View {
                         }
                 }
             }
+            }
         } }
-        .confirmationDialog("Replace this layout with this Mac's Dock?", isPresented: $confirmImport, titleVisibility: .visible) {
-            Button("Load", role: .destructive) { importConfirmed = true; importDock() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The list here is replaced with this Mac's Dock. The Dock itself doesn't change.")
-        }
         .sheet(isPresented: $showPicker) {
             AppPickerSheet { app in update { $0.append(DockItem(kind: .app, path: collapseTilde(app.path))) } }
         }
     }
 
-    private func importDock() { update { $0 = Setup.currentDock() } }
+    @ViewBuilder
+    private var dockRows: some View {
+        Section {
+            fixedRow(name: "Finder", note: "always first") {
+                AppIcon(path: "/System/Library/CoreServices/Finder.app", size: 26)
+            }
+            ForEach(apps) { item in itemRow(item, group: apps) }
+                .onMove(perform: editable ? moveApps : nil)
+                .onDelete(perform: editable ? deleteApps : nil)
+            fixedRow(name: "Open apps", note: "apps that are running but not pinned appear here") {
+                Image(systemName: "app.dashed").foregroundStyle(.secondary).frame(width: 26, height: 26)
+            }
+            fixedRow(name: "Divider", note: "pinned apps on the left, folders on the right") { dividerMark }
+            if recentsOn {
+                fixedRow(name: "Recent apps", note: "macOS adds up to 3 suggested apps here (switch it off in the Dock settings)") {
+                    Image(systemName: "clock").foregroundStyle(.secondary).frame(width: 26, height: 26)
+                }
+                fixedRow(name: "Divider", note: "") { dividerMark }
+            }
+            ForEach(folders) { item in itemRow(item, group: folders) }
+                .onMove(perform: editable ? moveFolders : nil)
+                .onDelete(perform: editable ? deleteFolders : nil)
+            fixedRow(name: "Trash", note: "always last") {
+                Image(systemName: "trash.fill").foregroundStyle(.secondary).frame(width: 26, height: 26)
+            }
+        }
+    }
 
     /// How the folder opens: stack or folder, the view, and the sort order.
     private func folderOptions(_ item: DockItem) -> some View {
@@ -386,8 +399,7 @@ struct DockEditorView: View {
                 ForEach(DockFolderSort.allCases) { Text($0.label).tag($0) }
             }
         } label: {
-            Text("\(item.folderDisplay.label) · \(item.folderView.label) · \(item.folderSort.label)")
-                .font(.caption)
+            Text(folderSummary(item)).font(.caption)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -446,18 +458,100 @@ struct DockEditorView: View {
 struct LoginAppsView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
+    /// Looking at the login items of this Mac (read only) instead of a profile's list.
+    @State private var thisMac = false
+    /// Nil: not read yet, or macOS does not let Ignition read them.
+    @State private var live: [String]?
     @State private var loading = false
 
-    private var apps: [String] {
-        (state.editing.startup.apps).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    private var apps: [String] { sorted(state.editing.startup.apps) }
+
+    private func sorted(_ names: [String]) -> [String] {
+        names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// The login items of this Mac a profile does not have.
+    private func missing(in name: String) -> [String] {
+        let saved = state.profiles[name]?.startup.apps ?? []
+        return (live ?? []).filter { app in !saved.contains { $0.caseInsensitiveCompare(app) == .orderedSame } }
     }
 
     var body: some View {
         List {
-            PageIntro("Apps that open when you log in. Apply adds them to Login Items in System Settings.")
+            PageIntro(thisMac
+                ? "The apps this Mac opens at login. Save them, and Apply adds them to Login Items on another Mac."
+                : "The saved apps that open at login. Apply adds them to Login Items in System Settings.")
+            if thisMac { liveRows } else { savedRows }
+        }
+        .cardList()
+        .thisMacBar(selection: Binding(
+            get: { thisMac ? nil : state.device.editingProfile },
+            set: { name in
+                thisMac = name == nil
+                if let name { state.device.editingProfile = name; state.saveDevice() }
+                else if live == nil { Task { await load(asking: true) } }
+            }), count: { name in name.map { state.profiles[$0]?.startup.apps.count ?? 0 } ?? live?.count ?? 0 })
+        .navigationTitle("Login Apps")
+        .onAppear {
+            if let current = state.layers.last(where: { !(state.profiles[$0]?.startup.apps ?? []).isEmpty }),
+               current != state.device.editingProfile { state.device.editingProfile = current }
+            // Nothing saved: start with what there is to save.
+            thisMac = apps.isEmpty
+        }
+        .task { await load(asking: thisMac) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await load(asking: false) }
+        }
+        .toolbar { PageToolbar {
+            if thisMac {
+                ToolbarItem(placement: .primaryAction) {
+                    SaveThisMacButton(what: "login apps", empty: (live ?? []).isEmpty,
+                                      same: { missing(in: $0).isEmpty },
+                                      replaces: { _ in false }) { name in
+                        let added = missing(in: name)
+                        state.updateProfile(name) { $0.startup.apps += added }
+                        state.device.editingProfile = name
+                        state.saveDevice()
+                        thisMac = false
+                    }
+                }
+            } else {
+                ToolbarItem(placement: .primaryAction) {
+                    AddButton(help: "Add an app") { showPicker = true }
+                }
+            }
+        } }
+        .sheet(isPresented: $showPicker) {
+            AppPickerSheet { app in
+                update { p in
+                    if !p.startup.apps.contains(where: { $0.caseInsensitiveCompare(app.name) == .orderedSame }) { p.startup.apps.append(app.name) }
+                }
+            }
+        }
+    }
+
+    /// What System Settings opens at login on this Mac.
+    @ViewBuilder
+    private var liveRows: some View {
+        if let live {
+            if live.isEmpty { EmptyRow(symbol: "power", title: "This Mac opens no apps at login") }
+            ForEach(sorted(live), id: \.self) { name in row(name, removable: false) }
+        } else if loading {
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 22)
+                .listRowSeparator(.hidden).listRowBackground(Color.clear)
+        } else {
+            EmptyRow(symbol: "lock", title: "Ignition may not read the login items",
+                     hint: "Allow it to control System Events in System Settings › Privacy & Security › Automation.")
+        }
+    }
+
+    @ViewBuilder
+    private var savedRows: some View {
             Section {
                 ForEach(apps, id: \.self) { name in row(name) }
-                if apps.isEmpty { EmptyRow(symbol: "power", title: "No login apps saved yet") }
+                if apps.isEmpty {
+                    EmptyRow(symbol: "power", title: "No login apps saved yet", hint: "Save them from This Mac, or add apps one by one.")
+                }
             } header: {
                 Text("Open at login").listTitle()
             }
@@ -473,32 +567,6 @@ struct LoginAppsView: View {
             } header: {
                 Text("Options").listTitle()
             }
-        }
-        .cardList()
-        .profileBar(count: { name in state.profiles[name]?.startup.apps.count ?? 0 })
-        .navigationTitle("Login Apps")
-        .toolbar { PageToolbar {
-            ToolbarItem(placement: .primaryAction) {
-                AddButton(help: "Add an app") { showPicker = true }
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                Button { Task { await loadFromMac() } } label: {
-                    if loading { ProgressView().controlSize(.small) }
-                    else { Label("Load from This Mac", systemImage: "square.and.arrow.down") }
-                }
-                .labelStyle(.titleAndIcon)
-                .modifier(ProminentWhen(on: apps.isEmpty))
-                .help("Add the apps System Settings opens at login on this Mac")
-            }
-        } }
-        .sheet(isPresented: $showPicker) {
-            AppPickerSheet { app in
-                update { p in
-                    if !p.startup.apps.contains(where: { $0.caseInsensitiveCompare(app.name) == .orderedSame }) { p.startup.apps.append(app.name) }
-                }
-            }
-        }
     }
 
     private func optionRow(_ title: String, _ detail: String, symbol: String, isOn: Binding<Bool>) -> some View {
@@ -515,35 +583,33 @@ struct LoginAppsView: View {
         .cardRow()
     }
 
-    private func row(_ name: String) -> some View {
+    private func row(_ name: String, removable: Bool = true) -> some View {
         HStack(spacing: 12) {
             let path = AppIconIndex.path(for: [name])
             if let path { AppIcon(path: path, size: 26) } else { MissingAppIcon() }
             VStack(alignment: .leading, spacing: 1) {
                 Text(name)
-                if path == nil { Text("Not installed on this Mac").font(.caption).foregroundStyle(.orange) }
+                if path == nil, removable { Text("Not installed on this Mac").font(.caption).foregroundStyle(.orange) }
             }
             Spacer()
-            Button { update { $0.startup.apps.removeAll { $0.caseInsensitiveCompare(name) == .orderedSame } } } label: {
-                Image(systemName: "minus.circle")
+            if removable {
+                Button { update { $0.startup.apps.removeAll { $0.caseInsensitiveCompare(name) == .orderedSame } } } label: {
+                    Image(systemName: "minus.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("Stop opening it at login")
             }
-            .buttonStyle(.borderless)
-            .help("Stop opening it at login")
         }
         .cardRow()
     }
 
-    private func loadFromMac() async {
-        loading = true
-        let found = await Task.detached { Setup.systemLoginItems() }.value
+    /// `asking`: macOS may ask for permission to read them (only when the user looks at this Mac's list).
+    private func load(asking: Bool) async {
+        guard !loading else { return }
+        loading = asking && live == nil
+        let found = await Task.detached { asking ? Setup.systemLoginItems() : Setup.loginItemNamesIfPermitted() }.value
         loading = false
-        guard let items = found else {
-            state.errorMessage = "To read the login items, allow Ignition to control System Events in Privacy & Security › Automation."
-            return
-        }
-        update { p in
-            for name in items where !p.startup.apps.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { p.startup.apps.append(name) }
-        }
+        if let found { live = found }
     }
 
     private func update(_ change: (inout Profile) -> Void) {
@@ -557,84 +623,128 @@ struct LoginAppsView: View {
 
 struct FinderSidebarView: View {
     @EnvironmentObject var state: AppState
+    /// Looking at the Finder sidebar of this Mac (read only) instead of a profile's list.
+    @State private var thisMac = false
+    /// Nil: mysides, which reads the sidebar, is not installed.
+    @State private var live: [SidebarItem]?
 
     private var items: [SidebarItem] { state.editing.finderSidebar ?? [] }
 
     var body: some View {
         List {
-            PageIntro("The folders in the Finder sidebar, top to bottom. Apply sets them up this way. Drag to reorder.")
-            Section {
-                ForEach(items) { item in
-                    HStack(spacing: 12) {
-                        Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
-                        Image(systemName: "folder.fill").font(.title3).foregroundStyle(.blue).frame(width: 28)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.name)
-                            Text(item.path).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        ProfileMoveMenu(from: state.device.editingProfile) { target in moveFavorite(item, to: target) }
-                        Button {
-                            update { $0.removeAll { $0.id == item.id } }
-                        } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless)
-                        .help("Remove from the favorites")
-                    }
-                    .cardRow()
-                    .contextMenu {
-                        Button("Move Up") { move(item, by: -1) }.disabled(items.first?.id == item.id)
-                        Button("Move Down") { move(item, by: 1) }.disabled(items.last?.id == item.id)
-                    }
-                }
-                .onMove { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
-                .onDelete { offsets in update { $0.remove(atOffsets: offsets) } }
-                if items.isEmpty {
-                    EmptyRow(symbol: "sidebar.left", title: "No favorites saved yet",
-                             hint: "Load them from this Mac, or add folders one by one.")
-                }
-            }
+            PageIntro(thisMac
+                ? "The folders in the Finder sidebar of this Mac. Save them, and Apply sets them up on another Mac."
+                : "The saved Finder sidebar, top to bottom. Apply sets it up this way. Drag to reorder.")
+            if thisMac { liveRows } else { savedRows }
         }
         .cardList()
-        .profileBar(count: { name in state.profiles[name]?.finderSidebar?.count ?? 0 })
+        .thisMacBar(selection: Binding(
+            get: { thisMac ? nil : state.device.editingProfile },
+            set: { name in
+                thisMac = name == nil
+                if let name { state.device.editingProfile = name; state.saveDevice() }
+            }), count: { name in name.map { state.profiles[$0]?.finderSidebar?.count ?? 0 } ?? live?.count ?? 0 })
         .navigationTitle("Finder Favorites")
         .onAppear {
             if let current = state.layers.last(where: { !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }),
                current != state.device.editingProfile { state.device.editingProfile = current }
+            // Nothing saved: start with what there is to save.
+            thisMac = items.isEmpty
         }
+        .task { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await load() } }
         .toolbar { PageToolbar {
-            ToolbarItem(placement: .primaryAction) {
-                AddButton(help: "Add a folder") {
-                    let panel = NSOpenPanel()
-                    panel.canChooseDirectories = true
-                    panel.canChooseFiles = false
-                    if panel.runModal() == .OK, let url = panel.url {
-                        update { $0.append(SidebarItem(name: url.lastPathComponent, path: collapseTilde(url.path))) }
+            if thisMac {
+                ToolbarItem(placement: .primaryAction) {
+                    SaveThisMacButton(what: "Finder favorites", empty: (live ?? []).isEmpty,
+                                      same: { state.profiles[$0]?.finderSidebar == live },
+                                      replaces: { !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }) { name in
+                        state.updateProfile(name) { $0.finderSidebar = live }
+                        state.device.editingProfile = name
+                        state.saveDevice()
+                        thisMac = false
+                    }
+                }
+            } else {
+                ToolbarItem(placement: .primaryAction) {
+                    AddButton(help: "Add a folder") {
+                        let panel = NSOpenPanel()
+                        panel.canChooseDirectories = true
+                        panel.canChooseFiles = false
+                        if panel.runModal() == .OK, let url = panel.url {
+                            update { $0.append(SidebarItem(name: url.lastPathComponent, path: collapseTilde(url.path))) }
+                        }
+                    }
+                }
+                if state.profileNames.contains(where: { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }) {
+                    ToolbarSpacer(.fixed, placement: .primaryAction)
+                    ToolbarItem(placement: .primaryAction) {
+                        CopyFromProfileMenu(sources: state.profileNames
+                            .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }
+                            .map { (name: $0, summary: "\(state.profiles[$0]?.finderSidebar?.count ?? 0) folders") }) { name in
+                                let copied = (state.profiles[name]?.finderSidebar ?? []).map { item -> SidebarItem in var c = item; c.id = UUID(); return c }
+                                update { $0 = copied }
+                            }
                     }
                 }
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                let unsaved = (state.editing.finderSidebar ?? []).isEmpty
-                Button {
-                    if let current = Setup.currentSidebar() { update { $0 = current } }
-                    else { state.errorMessage = "Install the mysides tool first (it is in the Software list)." }
-                } label: { Label("Load from This Mac", systemImage: "square.and.arrow.down") }
-                .labelStyle(.titleAndIcon)
-                .modifier(ProminentWhen(on: unsaved))
-                .help("Replace this list with the Finder favorites as they are on this Mac right now")
+        } }
+    }
+
+    /// The Finder sidebar as it is now.
+    @ViewBuilder
+    private var liveRows: some View {
+        if let live {
+            if live.isEmpty { EmptyRow(symbol: "sidebar.left", title: "No favorites in the Finder sidebar") }
+            ForEach(live) { item in
+                HStack(spacing: 12) { label(item); Spacer() }.cardRow()
             }
-            if state.profileNames.contains(where: { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }) {
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .primaryAction) {
-                    CopyFromProfileMenu(sources: state.profileNames
-                        .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }
-                        .map { (name: $0, summary: "\(state.profiles[$0]?.finderSidebar?.count ?? 0) folders") }) { name in
-                            let copied = (state.profiles[name]?.finderSidebar ?? []).map { item -> SidebarItem in var c = item; c.id = UUID(); return c }
-                            update { $0 = copied }
-                        }
+        } else {
+            EmptyRow(symbol: "sidebar.left", title: "Ignition needs mysides to read the Finder sidebar",
+                     hint: "Install mysides in Apps & Tools.")
+        }
+    }
+
+    private var savedRows: some View {
+        Section {
+            ForEach(items) { item in
+                HStack(spacing: 12) {
+                    Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+                    label(item)
+                    Spacer()
+                    ProfileMoveMenu(from: state.device.editingProfile) { target in moveFavorite(item, to: target) }
+                    Button {
+                        update { $0.removeAll { $0.id == item.id } }
+                    } label: { Image(systemName: "minus.circle") }
+                    .buttonStyle(.borderless)
+                    .help("Remove from the favorites")
+                }
+                .cardRow()
+                .contextMenu {
+                    Button("Move Up") { move(item, by: -1) }.disabled(items.first?.id == item.id)
+                    Button("Move Down") { move(item, by: 1) }.disabled(items.last?.id == item.id)
                 }
             }
-        } }
+            .onMove { from, to in update { $0.move(fromOffsets: from, toOffset: to) } }
+            .onDelete { offsets in update { $0.remove(atOffsets: offsets) } }
+            if items.isEmpty {
+                EmptyRow(symbol: "sidebar.left", title: "No favorites saved yet",
+                         hint: "Save them from This Mac, or add folders one by one.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func label(_ item: SidebarItem) -> some View {
+        Image(systemName: "folder.fill").font(.title3).foregroundStyle(.blue).frame(width: 28)
+        VStack(alignment: .leading, spacing: 1) {
+            Text(item.name)
+            Text(item.path).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func load() async {
+        live = await Task.detached { Setup.currentSidebar() }.value
     }
 
     private func moveFavorite(_ item: SidebarItem, to target: String) {

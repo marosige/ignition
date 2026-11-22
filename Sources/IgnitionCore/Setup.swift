@@ -10,6 +10,7 @@ public enum Setup {
 
     /// Reads the current Dock layout from the user's preferences.
     public static func currentDock() -> [DockItem] {
+        CFPreferencesAppSynchronize("com.apple.dock" as CFString)   // what the Dock wrote since we last looked
         func items(_ key: String, folders: Bool) -> [DockItem] {
             guard let list = CFPreferencesCopyAppValue(key as CFString, "com.apple.dock" as CFString) as? [[String: Any]] else { return [] }
             return list.compactMap { entry in
@@ -223,6 +224,9 @@ public enum Setup {
         let reason = r.err.trimmingCharacters(in: .whitespacesAndNewlines)
         return reason.isEmpty ? "macOS did not allow it." : reason
     }
+
+    /// Same names, but never brings up a permission prompt (nil: not allowed yet).
+    public static func loginItemNamesIfPermitted() -> [String]? { loginItemsIfPermitted()?.map(\.name) }
 
     /// Names of the apps macOS opens at login (nil: System Events could not be asked).
     public static func systemLoginItems() -> [String]? { loginItems()?.map(\.name) }

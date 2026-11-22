@@ -1,4 +1,5 @@
 import SwiftUI
+import IgnitionCore
 
 /// Gives its content at most `cap` points of width, and takes no more room than the content needs (unlike
 /// `frame(maxWidth:)`). With `ViewThatFits` inside: names while they fit in the cap, icons when they do not.
@@ -73,18 +74,33 @@ struct ProfileMark: View {
 /// "Any profile" first). Each profile keeps its color and icon.
 struct ProfileStrip: View {
     @EnvironmentObject var state: AppState
-    /// nil: any profile.
+    /// What comes before the profiles (its value is nil): "Any profile", or "This Mac".
+    struct First {
+        let title: String
+        let symbol: String
+        static let any = First(title: "Any profile", symbol: "square.stack.3d.up")
+        @MainActor static func thisMac(_ state: AppState) -> First {
+            First(title: "This Mac", symbol: HardwareInfo.current.symbol(forName: state.device.deviceName))
+        }
+    }
+
+    /// nil: the first entry.
     let selection: String?
-    var offersAny = false
+    var first: First?
     /// How many things of this page's kind a profile has (Dock items, settings, apps…), shown in its pill.
     var count: ((String?) -> Int)?
     let select: (String?) -> Void
 
-    private var entries: [String?] { (offersAny ? [nil] : []) + state.orderedProfiles.map { $0 } }
+    private var entries: [String?] { (first == nil ? [] : [nil]) + state.orderedProfiles.map { $0 } }
 
-    private func title(_ name: String?) -> String { name.map { state.title(of: $0) } ?? "Any profile" }
-    private func color(_ name: String?) -> Color { name.map { state.color(of: $0) } ?? .accentColor }
-    private func symbol(_ name: String?) -> String { name.map { state.symbol(of: $0) } ?? "square.stack.3d.up" }
+    private func title(_ name: String?) -> String { name.map { state.label(of: $0) } ?? first?.title ?? "" }
+    private func color(_ name: String?) -> Color {
+        guard let name else { return .accentColor }
+        // "Saved" is green only when there is something saved.
+        return state.simpleMode ? (nothing(name) ? .secondary : .green) : state.color(of: name)
+    }
+    private func nothing(_ name: String) -> Bool { count.map { $0(name) == 0 } ?? false }
+    private func symbol(_ name: String?) -> String { name.map { state.symbol(of: $0) } ?? first?.symbol ?? "circle" }
 
     var body: some View {
         // All profiles with their names; when that is too wide, the others as icons with the list of names behind
@@ -108,10 +124,11 @@ struct ProfileStrip: View {
         let selected = selection == name
         return HStack(spacing: 6) {
             if let name {
-                if let icon = state.icon(of: name) { Image(systemName: icon) }
+                if state.simpleMode { Image(systemName: nothing(name) ? "tray" : "checkmark") }
+                else if let icon = state.icon(of: name) { Image(systemName: icon) }
                 else if !full { Text(String(name.prefix(1)).uppercased()) }
             } else {
-                Image(systemName: "square.stack.3d.up")
+                Image(systemName: symbol(nil))
             }
             if full { Text(title(name)).lineLimit(1) }
             // The count stays with the icon when there is no room for the name.
@@ -209,9 +226,81 @@ private struct ProfileFilterBar: ViewModifier {
     func body(content: Content) -> some View {
         content.safeAreaBar(edge: .top, spacing: 0) {
             if visible, !state.simpleMode {
-                ProfileStrip(selection: selection, offersAny: true, count: count) { selection = $0 }
+                ProfileStrip(selection: selection, first: .any, count: count) { selection = $0 }
                     .profileBarPlace()
             }
+        }
+        // A profile that was deleted or renamed meanwhile: back to all of them.
+        .onAppear { if let name = selection, state.profiles[name] == nil { selection = nil } }
+    }
+}
+
+extension View {
+    /// "This Mac" and the profiles, always shown: what the Mac has now, or what a profile (the setup) has saved.
+    func thisMacBar(selection: Binding<String?>, count: @escaping (String?) -> Int) -> some View {
+        modifier(ThisMacBar(selection: selection, count: count))
+    }
+}
+
+private struct ThisMacBar: ViewModifier {
+    @EnvironmentObject var state: AppState
+    @Binding var selection: String?
+    let count: (String?) -> Int
+
+    func body(content: Content) -> some View {
+        content.safeAreaBar(edge: .top, spacing: 0) {
+            ProfileStrip(selection: selection, first: .thisMac(state), count: count) { selection = $0 }
+                .profileBarPlace()
+        }
+    }
+}
+
+/// On "This Mac": saves what the Mac has now. Straight into the setup with one profile, else with a choice of profile.
+/// Asks before it replaces something else.
+struct SaveThisMacButton: View {
+    @EnvironmentObject var state: AppState
+    /// "Dock layout", for the question.
+    let what: String
+    /// There is nothing to save.
+    var empty = false
+    /// The profile has exactly this already.
+    let same: (String) -> Bool
+    /// The profile has something else, that would be replaced.
+    let replaces: (String) -> Bool
+    let save: (String) -> Void
+    @State private var asking: String?
+
+    private func request(_ name: String) {
+        if replaces(name) { asking = name } else { save(name) }
+    }
+
+    var body: some View {
+        Group {
+            if state.simpleMode {
+                let done = !empty && same(state.mainProfile)
+                Button { request(state.mainProfile) } label: {
+                    Label(done ? "Saved" : "Save", systemImage: done ? "checkmark" : "tray.and.arrow.down")
+                }
+                .disabled(done || empty)
+                .modifier(ProminentWhen(on: !done && !empty))
+            } else {
+                Button {
+                    AddButton.popUp(state.orderedProfiles.map { name in
+                        let note = same(name) ? " – saved" : (replaces(name) ? " – replaces its \(what)" : "")
+                        return .init(title: state.label(of: name) + note, symbol: state.symbol(of: name)) { if !same(name) { request(name) } }
+                    })
+                } label: { Label("Save to…", systemImage: "tray.and.arrow.down") }
+                .disabled(empty)
+                .modifier(ProminentWhen(on: !empty && !state.layers.contains(where: same)))
+            }
+        }
+        .labelStyle(.titleAndIcon)
+        .help("Save the \(what) of this Mac")
+        .alert("Replace the saved \(what)?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
+            Button("Replace") { if let name = asking { save(name) }; asking = nil }
+            Button("Cancel", role: .cancel) { asking = nil }
+        } message: {
+            Text("What \(asking.map { state.title(of: $0) } ?? "") has now is replaced with the \(what) of this Mac. The Mac itself does not change.")
         }
     }
 }

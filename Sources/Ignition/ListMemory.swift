@@ -20,6 +20,8 @@ final class InstalledMemory: ObservableObject {
     @Published var profile: String?
     /// On "This Mac": only software that none of this Mac's profiles has.
     @Published var needsProfileOnly = false
+    /// On "This Mac": only software whose profiles are all switched off on this Mac.
+    @Published var profileOffOnly = ListMemory.testTab == "off"
     @Published var sourceFilter: InstalledView.SourceFilter = .all
     @Published var updatesOnly = false
     /// Only apps from the web that Homebrew could take over.
@@ -28,7 +30,7 @@ final class InstalledMemory: ObservableObject {
 
     /// Back to "This Mac" with nothing filtered.
     func resetView() {
-        scope = nil; profile = nil; needsProfileOnly = false; updatesOnly = false; adoptableOnly = false
+        scope = nil; profile = nil; needsProfileOnly = false; profileOffOnly = false; updatesOnly = false; adoptableOnly = false
         sourceFilter = .all; stateFilter = .all; query = ""
     }
 }

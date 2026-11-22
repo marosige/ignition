@@ -302,11 +302,15 @@ public struct Profile: Codable, Equatable {
     public var color: String?
     /// SF Symbol shown instead of the profile name. Empty means the name is shown.
     public var icon: String?
+    /// The bottom layer, whatever it is called (set once it was given a name of its own).
+    public var main = false
+    /// What it was called before: another Mac that still follows the old name goes on with this profile.
+    public var formerNames: [String] = []
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case schema, preferences, dock, finderSidebar, directories, packages, startup, copyFiles, menuBarApps, extends, color, icon
+        case schema, preferences, dock, finderSidebar, directories, packages, startup, copyFiles, menuBarApps, extends, color, icon, main, formerNames
     }
 
     public init(from decoder: Decoder) throws {
@@ -328,6 +332,8 @@ public struct Profile: Codable, Equatable {
         extends = try c.decodeIfPresent(String.self, forKey: .extends)
         color = try c.decodeIfPresent(String.self, forKey: .color)
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
+        main = try c.decodeIfPresent(Bool.self, forKey: .main) ?? false
+        formerNames = try c.decodeIfPresent([String].self, forKey: .formerNames) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -344,6 +350,8 @@ public struct Profile: Codable, Equatable {
         try c.encodeIfPresent(extends, forKey: .extends)
         try c.encodeIfPresent(color, forKey: .color)
         try c.encodeIfPresent(icon, forKey: .icon)
+        if main { try c.encode(main, forKey: .main) }
+        if !formerNames.isEmpty { try c.encode(formerNames, forKey: .formerNames) }
     }
 
     /// Layers profiles in order; later ones win.

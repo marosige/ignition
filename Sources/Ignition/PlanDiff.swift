@@ -38,6 +38,26 @@ struct ProfileDelta {
     let old: Profile?
     let new: Profile?
     let dotfiles: [(status: String, path: String)]
+    /// It was renamed: what it was called.
+    var formerName: String?
+
+    /// A renamed profile shows up as one that is gone and one that is new: makes it one again.
+    static func joiningRenames(_ deltas: [ProfileDelta]) -> [ProfileDelta] {
+        func file(_ path: String) -> String { path.components(separatedBy: "/dotfiles/").last ?? path }
+        var out = deltas
+        for delta in deltas where delta.old == nil {
+            guard let new = delta.new,
+                  let gone = out.first(where: { $0.new == nil && $0.old != nil && new.formerNames.contains($0.name) }) else { continue }
+            // A file that moved along with the profile did not change.
+            let moved = Set(gone.dotfiles.map { file($0.path) }).intersection(delta.dotfiles.map { file($0.path) })
+            let dot = (gone.dotfiles + delta.dotfiles).filter { !moved.contains(file($0.path)) && $0.status != "R" }
+            out.removeAll { $0.name == gone.name }
+            if let i = out.firstIndex(where: { $0.name == delta.name }) {
+                out[i] = ProfileDelta(name: delta.name, old: gone.old, new: new, dotfiles: dot, formerName: gone.name)
+            }
+        }
+        return out
+    }
 }
 
 @MainActor
@@ -57,10 +77,16 @@ extension AppState {
             guard let data = sync.fileData("\(folder)/profiles/\(name)/profile.json", at: rev) else { return nil }
             return try? ConfigStore.profile(from: data)
         }
-        return names.keys.sorted().map { name in
+        // A rename is listed under the new path only: look at what it was called as well.
+        for name in Array(names.keys) {
+            for former in decode(name, newRev)?.formerNames ?? [] where names[former] == nil && decode(former, newRev) == nil {
+                names[former] = []
+            }
+        }
+        return ProfileDelta.joiningRenames(names.keys.sorted().map { name in
             let dot = (names[name] ?? []).filter { $0.path.contains("/\(name)/dotfiles/") }
             return ProfileDelta(name: name, old: decode(name, oldRev), new: decode(name, newRev), dotfiles: dot)
-        }
+        })
     }
 
     func planChanges(_ delta: ProfileDelta) -> [PlanChange] {
@@ -85,6 +111,9 @@ extension AppState {
         case (_?, nil):
             add(.removed, "trash", simpleMode ? "Setup removed" : "Profile deleted")
         case (let old?, let new?):
+            if let former = delta.formerName, !simpleMode {
+                add(.changed, "pencil", "Renamed", detail: "\(former == "default" ? "Saved" : former.capitalized) → \(name.capitalized)")
+            }
             // Settings
             let oldP = old.preferences, newP = new.preferences
             for id in Set(oldP.keys).union(newP.keys).sorted() {

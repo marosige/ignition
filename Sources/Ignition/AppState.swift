@@ -186,14 +186,14 @@ final class AppState: ObservableObject {
 
     /// With a single profile, items are simply "saved"; profile names and pickers appear once there is a second one.
     var simpleMode: Bool { profileNames.count <= 1 }
-    /// The root profile: "default" ("base" in setups made before it was renamed), which the others build on.
+    /// The bottom layer. Until it gets a name of its own (with a second profile) it is stored as "default" and shown as "Saved".
     var mainProfile: String { profileNames.first ?? "default" }
     /// How a profile is named in a sentence ("Remove from Work", or "Remove from your setup" in simple mode).
     func title(of name: String) -> String { simpleMode ? "your setup" : name.capitalized }
     /// A profile's name on a chip or button ("Work", or "Saved" in simple mode).
     func label(of name: String) -> String { simpleMode ? "Saved" : name.capitalized }
 
-    /// Profiles from the bottom layer to the top: Default first, then the others in the order set on the Profiles page
+    /// Profiles from the bottom layer to the top: the main one first, then the others in the order set on the Profiles page
     /// (an older setup that has none starts from what each profile builds on). The top one wins.
     var orderedProfiles: [String] {
         cached("ordered-profiles") {
@@ -306,7 +306,17 @@ final class AppState: ObservableObject {
         }
         // A profile that cannot be read stays out of the app, so it can never be overwritten by an empty one.
         profiles = loaded
-        profileNames = ConfigStore.profileNames().filter { loaded[$0] != nil }
+        profileNames = sortedProfileNames()
+        // One that was renamed on another Mac: this Mac goes on with it under its new name.
+        func today(_ name: String) -> String {
+            loaded[name] != nil ? name : loaded.first { $0.value.formerNames.contains(name) }?.key ?? name
+        }
+        device.activeProfiles = device.activeProfiles.map(today)
+        device.profileOrder = device.profileOrder.map(today)
+        device.editingProfile = today(device.editingProfile)
+        for (name, profile) in loaded where !profile.formerNames.isEmpty {
+            Dotfiles.followRename(of: name, from: profile.formerNames)
+        }
         if !unreadable.isEmpty {
             errorMessage = "Some profiles could not be read and are left untouched:\n" + unreadable.joined(separator: "\n")
         }
@@ -319,6 +329,13 @@ final class AppState: ObservableObject {
         }
         saveDevice()
         refreshChanges()
+    }
+
+    /// The bottom layer first, then alphabetical.
+    private func sortedProfileNames() -> [String] {
+        let names = ConfigStore.profileNames().filter { profiles[$0] != nil }
+        guard let main = names.first(where: { profiles[$0]?.main == true }) else { return names }
+        return [main] + names.filter { $0 != main }
     }
 
     private static func readableReason(_ error: Error) -> String {
@@ -339,17 +356,61 @@ final class AppState: ObservableObject {
         refreshChanges()
     }
 
+    /// How a typed profile name is stored.
+    nonisolated static func profileSlug(_ name: String) -> String {
+        name.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" }
+    }
+
+    /// `active`: this Mac uses it from now on.
     @discardableResult
-    func createProfile(_ name: String, color: ProfileColor? = nil, icon: String? = nil) -> Bool {
-        let slug = name.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" }
+    func createProfile(_ name: String, color: ProfileColor? = nil, icon: String? = nil, active: Bool = false) -> Bool {
+        let slug = Self.profileSlug(name)
         guard !slug.isEmpty, profiles[slug] == nil else { return false }
         var profile = Profile()
         profile.color = color?.rawValue
         profile.icon = icon
         profiles[slug] = profile
         persist(slug)
-        profileNames = ConfigStore.profileNames()
+        profileNames = sortedProfileNames()
+        if active, !device.activeProfiles.contains(slug) {
+            device.activeProfiles.append(slug)
+            saveDevice()
+            refreshLive()
+        }
         return true
+    }
+
+    /// Gives a profile another name. Macs that follow the old name follow the new one once they have the change.
+    @discardableResult
+    func renameProfile(_ old: String, to newName: String) -> Bool {
+        let slug = Self.profileSlug(newName)
+        guard var profile = profiles[old], !slug.isEmpty else { return false }
+        guard slug != old else { return true }
+        guard profiles[slug] == nil else { return false }
+        do {
+            try ConfigStore.renameProfile(old, to: slug)
+            profile.formerNames = (profile.formerNames + [old]).filter { $0 != slug }
+            if old == mainProfile { profile.main = true }
+            try ConfigStore.saveProfile(profile, name: slug)
+            for (name, other) in profiles where other.extends == old {
+                var child = other
+                child.extends = slug
+                try ConfigStore.saveProfile(child, name: name)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        reloadProfiles()
+        return profiles[slug] != nil
+    }
+
+    /// From one setup that is just "saved" to profiles: what is saved becomes a profile with a name, next to a first
+    /// other one.
+    func startProfiles(main: ProfileDraft, other: ProfileDraft) -> Bool {
+        guard renameProfile(mainProfile, to: main.name) else { return false }
+        setColor(main.color, of: mainProfile)
+        setIcon(main.icon, of: mainProfile)
+        return createProfile(other.name, color: other.color, icon: other.icon, active: other.onThisMac)
     }
 
     func deleteProfile(_ name: String) {
@@ -472,9 +533,9 @@ final class AppState: ObservableObject {
 
     /// Installed things that no profile lists (shown as the badge on Installed).
     func unplannedCount(store: BrewStore) -> Int {
-        let brew = store.installed.filter { !$0.ref.isIgnitionTool && !store.isSaved($0.ref, state: self) }.count
-        let mas = store.masEntries.filter { !store.isSaved(.mas($0.id, $0.name), state: self) }.count
-        let other = store.otherApps.filter { !store.isSaved(.manual($0.name), state: self) }.count
+        let brew = store.installed.filter { !$0.ref.isIgnitionTool && !store.isInAnyProfile($0.ref, state: self) }.count
+        let mas = store.masEntries.filter { !store.isInAnyProfile(.mas($0.id, $0.name), state: self) }.count
+        let other = store.otherApps.filter { !store.isInAnyProfile(.manual($0.name), state: self) }.count
         return brew + mas + other
     }
 

@@ -25,10 +25,10 @@ struct IgnitionApp: App {
                 .environmentObject(discoverMemory)
                 .environmentObject(installedMemory)
                 .environmentObject(settingsMemory)
-                .frame(minWidth: 1040, minHeight: 620)
+                .frame(minWidth: 1100, minHeight: 620)
         }
         .windowToolbarStyle(.unified)
-        .defaultSize(width: 1080, height: 720)
+        .defaultSize(width: 1120, height: 720)
         .commands {
             // Ignition › Check for Updates…, Settings… (⌘,): the settings page in the main window.
             CommandGroup(after: .appInfo) {
@@ -142,8 +142,8 @@ extension ContentView {
                 if new == .brewInstalled, state.destination != .brewInstalled { installedMemory.resetView() }
                 state.navigate(to: new)
             }))
-                .frame(minWidth: 250, idealWidth: 270)
-                .navigationSplitViewColumnWidth(min: 250, ideal: 270, max: 340)
+                .frame(minWidth: 250, idealWidth: 260)
+                .navigationSplitViewColumnWidth(min: 250, ideal: 260, max: 270)
                 .toolbar(removing: .sidebarToggle)
         } detail: {
             // Package pages replace the section instead of being pushed, so only the
