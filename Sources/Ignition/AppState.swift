@@ -212,9 +212,9 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// The picked profiles in layering order. Default is always under them.
+    /// The picked profiles in layering order.
     func resolve(_ names: [String]) -> [String] {
-        let wanted = Set(names + [mainProfile])
+        let wanted = Set(names)
         return orderedProfiles.filter { wanted.contains($0) && profiles[$0] != nil }
     }
 
@@ -281,9 +281,9 @@ final class AppState: ObservableObject {
     /// What the settings pages show (includes a profile that is only being edited).
     var viewEffective: Profile { cached("viewEffective") { Profile.merged(viewLayers.compactMap { profiles[$0] }) } }
 
-    /// Default is under every other profile, so it cannot be switched off.
+    /// Nothing depends on another profile now, but the last one that is on cannot be switched off.
     func requiredBy(_ name: String) -> [String] {
-        name == mainProfile ? layers.filter { $0 != name } : []
+        layers == [name] ? [name] : []
     }
     var editing: Profile {
         get { profiles[device.editingProfile] ?? Profile() }
@@ -354,8 +354,8 @@ final class AppState: ObservableObject {
     }
 
     func toggleActive(_ name: String) {
-        guard name != mainProfile else { return }
         if let idx = device.activeProfiles.firstIndex(of: name) {
+            guard device.activeProfiles.count > 1 else { return }
             device.activeProfiles.remove(at: idx)
         } else {
             device.activeProfiles.append(name)

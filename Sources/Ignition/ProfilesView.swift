@@ -18,9 +18,9 @@ struct ProfilesView: View {
                 HStack(alignment: .top, spacing: 8) {
                     InfoBox(state.simpleMode
                         ? "One profile is enough if you have one Mac, or all your Macs are set up the same way. If they differ, keep what they share in \(state.mainProfile.capitalized) and add a profile per kind of Mac, for example Work and Home. Each Mac turns on the profiles it uses."
-                        : "Switch on the profiles this Mac uses. \(state.mainProfile.capitalized) is always on.")
+                        : "Switch on the profiles this Mac uses.")
                     // The order matters when two profiles set the same thing.
-                    FieldInfo("Profiles are layered from \(state.mainProfile.capitalized) at the top of the list downwards. When two profiles set the same thing, the one lower in the list overrides the one above it. Use the arrows on a profile to move it.")
+                    FieldInfo("The profiles this Mac uses are layered from the top of the list downwards. When two of them set the same thing, the one lower in the list overrides the one above it. Use the arrows on a profile to move it.")
                         .padding(.top, 12)
                 }
                 .padding(.bottom, 4)
@@ -214,7 +214,7 @@ struct ProfileCard: View {
                         .disabled(!needed.isEmpty)
                         .help(needed.isEmpty
                               ? (on ? "This Mac follows it – switch off" : "Make this Mac follow it")
-                              : "\(needed.map(\.capitalized).joined(separator: ", ")) builds on it")
+                              : "This Mac needs at least one profile")
                     Text(on ? "On this Mac" : "Off").font(.caption).foregroundStyle(.secondary)
                 }
                 }
