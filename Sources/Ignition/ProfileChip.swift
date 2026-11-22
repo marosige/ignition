@@ -69,45 +69,51 @@ struct ProfileMark: View {
     }
 }
 
-/// Which profile a page edits (Dock layout, login apps, folders, ...). Settings and
-/// software choose their profile per item, so only these layout pages need it.
-struct ProfileTargetPicker: View {
+/// The profiles side by side, one of them chosen: which profile a page edits, or whose items a list shows (then with
+/// "Any profile" first). Each profile keeps its color and icon.
+struct ProfileStrip: View {
     @EnvironmentObject var state: AppState
-    /// How many things of this page's kind a profile has (Dock items, folders, dotfiles…), shown on its button.
-    var count: ((String) -> Int)?
+    /// nil: any profile.
+    let selection: String?
+    var offersAny = false
+    /// How many things of this page's kind a profile has (Dock items, settings, apps…), shown in its pill.
+    var count: ((String?) -> Int)?
+    let select: (String?) -> Void
+
+    private var entries: [String?] { (offersAny ? [nil] : []) + state.orderedProfiles.map { $0 } }
+
+    private func title(_ name: String?) -> String { name.map { state.title(of: $0) } ?? "Any profile" }
+    private func color(_ name: String?) -> Color { name.map { state.color(of: $0) } ?? .accentColor }
+    private func symbol(_ name: String?) -> String { name.map { state.symbol(of: $0) } ?? "square.stack.3d.up" }
 
     var body: some View {
-        // One setup: nothing to choose.
-        if !state.simpleMode {
-            // All profiles with their names; when that is too wide, the others as icons with the list of names behind
-            // the arrow; with a great many, the chosen one alone as a drop-down.
-            ViewThatFits(in: .horizontal) {
-                strip
-                icons
-                dropDown
-            }
+        // All profiles with their names; when that is too wide, the others as icons with the list of names behind
+        // the arrow; with a great many, the chosen one alone as a drop-down.
+        ViewThatFits(in: .horizontal) {
+            strip
+            icons
+            dropDown
         }
     }
 
-    private func select(_ name: String) {
-        state.device.editingProfile = name
-        state.saveDevice()
-    }
-
-    /// One profile of the strip. `full`: with its name and count, else only its icon (or first letter).
-    private func segment(_ name: String, full: Bool) -> some View {
+    /// One profile of the strip. `full`: with its name and count, else only its icon (or first letter) and count.
+    private func segment(_ name: String?, full: Bool) -> some View {
         Button { select(name) } label: { pill(name, full: full) }
             .buttonStyle(.plain)
-            .help(state.title(of: name) + (state.layers.contains(name) ? "" : " – this Mac does not use this profile"))
+            .help(title(name) + (name.map { !state.layers.contains($0) } == true ? " – this Mac does not use this profile" : ""))
     }
 
-    private func pill(_ name: String, full: Bool, arrow: Bool = false) -> some View {
-        let color = state.color(of: name)
-        let selected = state.device.editingProfile == name
+    private func pill(_ name: String?, full: Bool, arrow: Bool = false) -> some View {
+        let color = color(name)
+        let selected = selection == name
         return HStack(spacing: 6) {
-            if let icon = state.icon(of: name) { Image(systemName: icon) }
-            else if !full { Text(String(name.prefix(1)).uppercased()) }
-            if full { Text(state.title(of: name)).lineLimit(1) }
+            if let name {
+                if let icon = state.icon(of: name) { Image(systemName: icon) }
+                else if !full { Text(String(name.prefix(1)).uppercased()) }
+            } else {
+                Image(systemName: "square.stack.3d.up")
+            }
+            if full { Text(title(name)).lineLimit(1) }
             // The count stays with the icon when there is no room for the name.
             if let n = count?(name), n > 0 { Text("\(n)").font(.caption.weight(.semibold)).opacity(0.7) }
             if arrow { Image(systemName: "chevron.down").font(.caption2.weight(.bold)).opacity(0.7) }
@@ -123,7 +129,7 @@ struct ProfileTargetPicker: View {
 
     private var strip: some View {
         HStack(spacing: 2) {
-            ForEach(state.orderedProfiles, id: \.self) { segment($0, full: true) }
+            ForEach(entries, id: \.self) { segment($0, full: true) }
         }
         .padding(3)
         .glassEffect(.regular, in: .capsule)
@@ -132,7 +138,7 @@ struct ProfileTargetPicker: View {
 
     private var icons: some View {
         HStack(spacing: 3) {
-            ForEach(state.orderedProfiles, id: \.self) { segment($0, full: $0 == state.device.editingProfile) }
+            ForEach(entries, id: \.self) { segment($0, full: $0 == selection) }
             Menu { choices } label: {
                 Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
                     .frame(width: 30, height: 28).contentShape(.capsule)
@@ -146,7 +152,7 @@ struct ProfileTargetPicker: View {
     }
 
     private var dropDown: some View {
-        Menu { choices } label: { pill(state.device.editingProfile, full: true, arrow: true) }
+        Menu { choices } label: { pill(selection, full: true, arrow: true) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             .padding(3)
             .glassEffect(.regular, in: .capsule)
@@ -156,20 +162,24 @@ struct ProfileTargetPicker: View {
     /// The profiles by name, for the arrow and the drop-down.
     @ViewBuilder
     private var choices: some View {
-        ForEach(state.orderedProfiles, id: \.self) { name in
+        ForEach(entries, id: \.self) { name in
             let n = count?(name) ?? 0
             Button { select(name) } label: {
-                Label(state.title(of: name) + (n > 0 ? " (\(n))" : ""),
-                      systemImage: state.device.editingProfile == name ? "checkmark" : state.symbol(of: name))
+                Label(title(name) + (n > 0 ? " (\(n))" : ""), systemImage: selection == name ? "checkmark" : symbol(name))
             }
         }
     }
 }
 
 extension View {
-    /// The profile choice of a page, floating under the toolbar: the toolbar keeps its room for the page's own buttons,
+    /// Which profile a page edits, floating under the toolbar: the toolbar keeps its room for the page's own buttons,
     /// and the list fades out softly beneath the bar. Nothing is shown while there is only one profile.
     func profileBar(count: @escaping (String) -> Int) -> some View { modifier(ProfileBar(count: count)) }
+
+    /// Whose items a list shows ("Any profile" or one of them), in the same bar. Shown only while `visible`.
+    func profileFilterBar(visible: Bool, selection: Binding<String?>, count: @escaping (String?) -> Int) -> some View {
+        modifier(ProfileFilterBar(visible: visible, selection: selection, count: count))
+    }
 }
 
 private struct ProfileBar: ViewModifier {
@@ -177,15 +187,38 @@ private struct ProfileBar: ViewModifier {
     let count: (String) -> Int
 
     func body(content: Content) -> some View {
-        if state.simpleMode {
-            content
-        } else {
-            content.safeAreaBar(edge: .top, spacing: 0) {
-                ProfileTargetPicker(count: count)
-                    .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 8)
-                    .frame(maxWidth: .infinity)
+        content.safeAreaBar(edge: .top, spacing: 0) {
+            if !state.simpleMode {
+                ProfileStrip(selection: state.device.editingProfile, count: { $0.map(count) ?? 0 }) { name in
+                    guard let name else { return }
+                    state.device.editingProfile = name
+                    state.saveDevice()
+                }
+                .profileBarPlace()
             }
         }
+    }
+}
+
+private struct ProfileFilterBar: ViewModifier {
+    @EnvironmentObject var state: AppState
+    let visible: Bool
+    @Binding var selection: String?
+    let count: (String?) -> Int
+
+    func body(content: Content) -> some View {
+        content.safeAreaBar(edge: .top, spacing: 0) {
+            if visible, !state.simpleMode {
+                ProfileStrip(selection: selection, offersAny: true, count: count) { selection = $0 }
+                    .profileBarPlace()
+            }
+        }
+    }
+}
+
+private extension View {
+    func profileBarPlace() -> some View {
+        padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 8).frame(maxWidth: .infinity)
     }
 }
 

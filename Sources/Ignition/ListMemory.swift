@@ -15,7 +15,7 @@ final class DiscoverMemory: ObservableObject {
 final class InstalledMemory: ObservableObject {
     @Published var query = ""
     /// nil: what is installed on this Mac; a profile name: what that profile lists.
-    @Published var scope: String?
+    @Published var scope: String? = ListMemory.testTab == "profile" ? "~saved" : nil
     /// With several profiles, the one the saved list shows (nil: all of them).
     @Published var profile: String?
     /// On "This Mac": only software that none of this Mac's profiles has.
@@ -34,6 +34,11 @@ final class InstalledMemory: ObservableObject {
 }
 
 /// The "All / In a profile / Not in a profile" choice of each settings page.
+enum ListMemory {
+    /// Test runs only: IGNITION_TAB=profile opens the lists on their "In a profile" tab.
+    static let testTab: String? = AppPaths.isTestRun ? ProcessInfo.processInfo.environment["IGNITION_TAB"] : nil
+}
+
 @MainActor
 final class SettingsMemory: ObservableObject {
     @Published var filters: [PrefCategory: PreferencesView.Filter] = [:]

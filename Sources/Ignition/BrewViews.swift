@@ -967,7 +967,11 @@ struct InstalledView: View {
     private var items: [SoftwareItem] {
         guard memory.scope == "~saved" else { return thisMacItems }
         if let profile = memory.profile, state.profileNames.contains(profile) { return profileItems(profile) }
-        // All profiles: everything any of them lists, once.
+        return allSavedItems
+    }
+
+    /// Everything any profile lists, once.
+    private var allSavedItems: [SoftwareItem] {
         var seen = Set<String>()
         return state.profileNames.flatMap(profileItems).filter { seen.insert($0.ref.key).inserted }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -1031,6 +1035,9 @@ struct InstalledView: View {
                 }
             }
         }
+        .profileFilterBar(visible: memory.scope == "~saved", selection: $memory.profile, count: { name in
+            name.map(itemCount) ?? allSavedItems.count
+        })
         .navigationTitle("Apps & Tools")
         // The green "Updated to …" only lives while you stay here; later the description is back.
         .onDisappear { store.updatedTo = [:]; store.updateFailures = [:] }
@@ -1042,9 +1049,6 @@ struct InstalledView: View {
         .rememberScroll("installed")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) { scopePicker }
-            if memory.scope == "~saved", !state.simpleMode {
-                ToolbarItem(placement: .primaryAction) { profileMenu }
-            }
             if memory.scope == nil, !memory.updatesOnly, !memory.adoptableOnly, !unsavedShown.isEmpty {
                 ToolbarItem(placement: .primaryAction) { saveAllButton }
             }
@@ -1097,25 +1101,6 @@ struct InstalledView: View {
         }
         .pickerStyle(.segmented).labelsHidden().fixedSize()
         .help("Show what is installed on this Mac, what is saved, or what is not")
-    }
-
-    /// Which profile the saved list shows (only when there are several).
-    private var profileMenu: some View {
-        Menu {
-            Button { memory.profile = nil } label: {
-                if memory.profile == nil { Label("All Profiles", systemImage: "checkmark") } else { Text("All Profiles") }
-            }
-            Divider()
-            ForEach(state.profileNames, id: \.self) { name in
-                Button { memory.profile = name } label: {
-                    if memory.profile == name { Label(state.label(of: name), systemImage: "checkmark") } else { Text(state.label(of: name)) }
-                }
-            }
-        } label: {
-            Label(memory.profile.map { state.label(of: $0) } ?? "All Profiles", systemImage: memory.profile.map { state.symbol(of: $0) } ?? "square.stack.3d.up")
-        }
-        .labelStyle(.titleAndIcon)
-        .help("Show the apps of one profile")
     }
 
     /// Quiet extras in the accent color, only while there is something to do: updates, and apps Homebrew can take over.

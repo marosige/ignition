@@ -12,7 +12,7 @@ struct PreferencesView: View {
 
     /// Remembered per page, so it is still there after opening another screen and coming back.
     private var filter: Filter {
-        get { memory.filters[category] ?? .all }
+        get { memory.filters[category] ?? (ListMemory.testTab == "profile" ? .planned : .all) }
         nonmutating set { memory.filters[category] = newValue }
     }
 
@@ -86,13 +86,17 @@ struct PreferencesView: View {
             if category == MenuBarSettings.category { MenuBarAppsSection() }
         }
         .formStyle(.grouped)
+        // Whose settings, only while looking at what is in a profile.
+        .profileFilterBar(
+            visible: filter == .planned || profileFilter != nil,
+            selection: Binding(get: { profileFilter }, set: { profileFilter = $0; filter = .planned }),
+            count: { name in
+                guard let name else { return plannedCount }
+                return defs.filter { state.profiles[name]?.preferences[$0.id] != nil }.count
+            })
         .navigationTitle(category.title)
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) { filterPicker }
-            // Which profile only matters when looking at what is in a profile.
-            if !state.simpleMode, filter == .planned || profileFilter != nil {
-                ToolbarItem(placement: .primaryAction) { profileMenu }
-            }
             ToolbarItem(placement: .primaryAction) { saveAllButton }
         } }
         .onAppear { state.refreshLive() }
@@ -139,24 +143,6 @@ struct PreferencesView: View {
                 .help("Add every setting on this page that is changed on this Mac to a profile")
             }
         }
-    }
-
-    private var profileMenu: some View {
-            Menu {
-                Button { profileFilter = nil } label: {
-                    if profileFilter == nil { Label("Any profile", systemImage: "checkmark") } else { Text("Any profile") }
-                }
-                Divider()
-                ForEach(state.profileNames, id: \.self) { name in
-                    Button { profileFilter = name; filter = .planned } label: {
-                        if profileFilter == name { Label(state.title(of: name), systemImage: "checkmark") } else { Text(state.title(of: name)) }
-                    }
-                }
-            } label: {
-                Label(profileFilter.map(state.label(of:)) ?? "All Profiles", systemImage: profileFilter.map(state.symbol(of:)) ?? "square.stack.3d.up")
-            }
-            .labelStyle(.titleAndIcon)
-            .help("Show the settings of one profile")
     }
 }
 
@@ -666,13 +652,17 @@ struct MenuBarAppsSection: View {
 struct AllSettingsView: View {
     @EnvironmentObject var state: AppState
     @State private var filter: PreferencesView.Filter = .open
+    /// On the "In a profile" tab: one profile's settings (nil: any).
+    @State private var profile: String?
 
     private var categories: [PrefCategory] { PrefCategory.allCases.filter { !PreferenceCatalog.defs(in: $0).isEmpty } }
 
     private func visible(_ def: PreferenceDef) -> Bool {
         switch filter {
         case .all: return true
-        case .planned: return state.isPlanned(def)
+        case .planned:
+            guard let profile else { return state.isPlanned(def) }
+            return state.profiles[profile]?.preferences[def.id] != nil
         case .open: return !state.isPlanned(def) && state.isChangedHere(def)
         }
     }
@@ -723,6 +713,11 @@ struct AllSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .profileFilterBar(visible: filter == .planned, selection: $profile, count: { name in
+            PreferenceCatalog.all.filter { def in
+                name.map { state.profiles[$0]?.preferences[def.id] != nil } ?? state.isPlanned(def)
+            }.count
+        })
         .overlay {
             if shown.isEmpty {
                 ContentUnavailableView(filter == .open ? "Everything is saved" : "Nothing to show",
