@@ -453,7 +453,7 @@ struct LoginAppsView: View {
 
     var body: some View {
         List {
-            PageIntro("Apps that open when you log in. Apply sets them up with a small login script.")
+            PageIntro("Apps that open when you log in. Apply adds them to Login Items in System Settings.")
             Section {
                 ForEach(apps, id: \.self) { name in row(name) }
                 if apps.isEmpty { EmptyRow(symbol: "power", title: "No login apps saved yet") }
@@ -518,8 +518,12 @@ struct LoginAppsView: View {
 
     private func loadFromMac() async {
         loading = true
-        let items = await Task.detached { Setup.systemLoginItems() }.value
+        let found = await Task.detached { Setup.systemLoginItems() }.value
         loading = false
+        guard let items = found else {
+            state.errorMessage = "To read the login items, allow Ignition to control System Events in Privacy & Security › Automation."
+            return
+        }
         update { p in
             for name in items where !p.startup.apps.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { p.startup.apps.append(name) }
         }

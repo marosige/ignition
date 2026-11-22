@@ -19,7 +19,7 @@ struct AppPermission: Identifiable {
                       reason: "Update and remove apps (macOS asks for this when an app is changed or moved to the Trash).",
                       symbol: "app.badge", pane: "Privacy_AppBundles", optional: false, check: { .unknown }),
         AppPermission(id: "automation", title: "Automation",
-                      reason: "Read and remove login items (System Events) and start the Homebrew installer (Terminal).",
+                      reason: "Read and set login items (System Events) and start the Homebrew installer (Terminal).",
                       symbol: "gearshape.2", pane: "Privacy_Automation", optional: false,
                       check: { automationStatus("com.apple.systemevents") }),
         AppPermission(id: "fulldisk", title: "Full Disk Access",

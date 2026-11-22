@@ -162,11 +162,15 @@ extension AppState {
             }
         }
 
+        // Apps about to be installed join the Dock and the login items once they are there, so those steps have to
+        // run too even when nothing differs yet.
+        let installsPending = out.contains { $0.step == .packages }
+
         if steps.contains(.dock), let plan = profile.dock {
             func key(_ items: [DockItem]) -> [String] { items.map { "\($0.kind.rawValue):\($0.path ?? "")" } }
             let current = Setup.currentDock()
             // Apps that are not installed are skipped when the Dock is set, so they cannot count as a difference.
-            if key(Setup.reachableDock(plan)) != key(current) {
+            if key(Setup.reachableDock(plan)) != key(current) || (installsPending && Setup.reachableDock(plan).count < plan.count) {
                 let reachable = Setup.reachableDock(plan)
                 let now = Set(current.compactMap(\.path)), wanted = Set(reachable.compactMap(\.path))
                 let added = reachable.filter { $0.path != nil && !now.contains($0.path!) }.map(\.title)
@@ -188,7 +192,8 @@ extension AppState {
 
         // No login apps saved means Ignition does not manage them: an existing login script is left alone.
         let managesStartup = !profile.startup.apps.isEmpty || profile.startup.closeFinderWindows
-        if steps.contains(.startup), managesStartup, !Setup.startupIsCurrent(profile.startup) {
+        if steps.contains(.startup), managesStartup,
+           !Setup.startupIsCurrent(profile.startup) || (installsPending && !Setup.missingLoginApps(profile.startup).isEmpty) {
             out.append(ApplyAction(step: .startup, title: "Set login apps",
                                    detail: profile.startup.apps.isEmpty ? "none" : profile.startup.apps.joined(separator: ", ")))
         }

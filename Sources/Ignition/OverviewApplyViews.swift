@@ -246,7 +246,7 @@ struct OverviewView: View {
                             title: "Your login apps are not saved", detail: "Apps that should open when you log in.",
                             saveAll: { target in
                                 Task {
-                                    let items = await Task.detached { Setup.systemLoginItems() }.value
+                                    let items = await Task.detached { Setup.systemLoginItems() }.value ?? []
                                     state.updateProfile(target) { p in
                                         for app in items where !p.startup.apps.contains(where: { $0.caseInsensitiveCompare(app) == .orderedSame }) {
                                             p.startup.apps.append(app)
