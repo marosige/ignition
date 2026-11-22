@@ -176,7 +176,11 @@ extension ContentView {
 /// toolbar for itself.)
 struct PageToolbar<Content: ToolbarContent>: ToolbarContent {
     @ToolbarContentBuilder var content: Content
-    var body: some ToolbarContent { content }
+    var body: some ToolbarContent {
+        content
+        // Keeps the last button off the window's corner, by the same distance on every page.
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+    }
 }
 
 extension ContentView {

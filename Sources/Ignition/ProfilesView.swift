@@ -20,8 +20,8 @@ struct ProfilesView: View {
                         ? "One profile is enough if you have one Mac, or all your Macs are set up the same way. If they differ, keep what they share in \(state.mainProfile.capitalized) and add a profile per kind of Mac, for example Work and Home. Each Mac turns on the profiles it uses."
                         : "Switch on the profiles this Mac uses.")
                     // The order matters when two profiles set the same thing.
-                    FieldInfo("The profiles this Mac uses are layered from the top of the list downwards. When two of them set the same thing, the one lower in the list overrides the one above it. Use the arrows on a profile to move it.")
-                        .padding(.top, 12)
+                    if !state.simpleMode { FieldInfo("The profiles this Mac uses are layered from the top of the list downwards. When two of them set the same thing, the one lower in the list overrides the one above it. Use the arrows on a profile to move it.")
+                        .padding(.top, 12) }
                 }
                 .padding(.bottom, 4)
                 ForEach(entries) { entry in
