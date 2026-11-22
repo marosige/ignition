@@ -380,13 +380,50 @@ struct ProfileCard: View {
     var count = 1
     let onEdit: () -> Void
     @State private var dropping = false
+    @State private var overTile = false
 
     var body: some View {
+        let color = state.color(of: name)
+        card(handle: true)
+            .overlay { if dropping { RoundedRectangle(cornerRadius: 20).strokeBorder(color, lineWidth: 2) } }
+            .onTapGesture(perform: onEdit)
+            .dropDestination(for: String.self) { items, _ in
+                guard count > 1, let dragged = items.first else { return false }
+                state.moveProfile(dragged, to: position)
+                return true
+            } isTargeted: { dropping = $0 }
+            .contextMenu {
+                Button("Edit…", action: onEdit)
+            }
+    }
+
+    /// The icon, that turns into a grip while the pointer is over it: dragging it moves the whole card.
+    private var tile: some View {
+        let color = state.color(of: name)
+        return ProfileTile(color: color, icon: state.icon(of: name), name: name)
+            .overlay {
+                if count > 1, overTile {
+                    RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.35))
+                        .overlay { Image(systemName: "line.3.horizontal").font(.title2.weight(.semibold)).foregroundStyle(.white) }
+                }
+            }
+            .onHover { inside in
+                overTile = inside
+                if count > 1 { if inside { NSCursor.openHand.push() } else { NSCursor.pop() } }
+            }
+            .help(count > 1 ? "Drag to change the order. A profile lower in the list wins over the ones above it." : "")
+    }
+
+    private func card(handle: Bool) -> some View {
         let on = state.layers.contains(name)
         let needed = state.requiredBy(name)
         let color = state.color(of: name)
-            HStack(spacing: 16) {
-                ProfileTile(color: color, icon: state.icon(of: name), name: name)
+        return HStack(spacing: 16) {
+                Group {
+                    if handle && count > 1 {
+                        tile.draggable(name) { AnyView(card(handle: false)).frame(width: 700).opacity(0.95) }
+                    } else { tile }
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(name.capitalized).font(.title3.weight(.semibold))
@@ -400,11 +437,6 @@ struct ProfileCard: View {
                     ProfileStats(name: name)
                 }
                 Spacer(minLength: 12)
-                // Order: drag the card to another place; lower overrides higher.
-                if count > 1 {
-                    Image(systemName: "line.3.horizontal").font(.title3).foregroundStyle(.tertiary)
-                        .help("Drag to change the order. A profile lower in the list wins over the ones above it.")
-                }
                 // With a single profile there is nothing to switch.
                 if state.profileNames.count > 1 {
                 VStack(alignment: .trailing, spacing: 8) {
@@ -424,17 +456,6 @@ struct ProfileCard: View {
             .glassEffect(.regular.tint(on ? color.opacity(0.10) : .clear), in: .rect(cornerRadius: 20))
             .opacity(on ? 1 : 0.8)
             .contentShape(.rect(cornerRadius: 20))
-            .overlay { if dropping { RoundedRectangle(cornerRadius: 20).strokeBorder(color, lineWidth: 2) } }
-            .onTapGesture(perform: onEdit)
-            .draggable(name)
-            .dropDestination(for: String.self) { items, _ in
-                guard count > 1, let dragged = items.first else { return false }
-                state.moveProfile(dragged, to: position)
-                return true
-            } isTargeted: { dropping = $0 }
-            .contextMenu {
-                Button("Edit…", action: onEdit)
-            }
     }
 }
 
