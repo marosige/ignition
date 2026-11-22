@@ -13,6 +13,14 @@ struct OverviewView: View {
     @EnvironmentObject var installedMemory: InstalledMemory
     @ObservedObject private var updater = AppUpdater.shared
 
+    /// A save waiting for "yes, without looking" (or a trip to the page to look first).
+    private struct PendingSave { let what: String; let review: (() -> Void)?; let save: () -> Void }
+    @State private var pendingSave: PendingSave?
+
+    private func confirm(_ what: String, review: (() -> Void)?, _ save: @escaping () -> Void) {
+        pendingSave = PendingSave(what: what, review: review, save: save)
+    }
+
     struct Todo: Identifiable {
         let id: String
         /// What the row says now; hiding it lasts until this changes.
@@ -52,6 +60,15 @@ struct OverviewView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Overview")
+        .alert("Save without reviewing?", isPresented: Binding(get: { pendingSave != nil }, set: { if !$0 { pendingSave = nil } })) {
+            Button("Save") { pendingSave?.save(); pendingSave = nil }
+            if let review = pendingSave?.review { Button("Review") { review(); pendingSave = nil } }
+            Button("Cancel", role: .cancel) { pendingSave = nil }
+        } message: {
+            Text(pendingSave?.what == "everything"
+                 ? "Everything on this Mac that is not saved yet goes into your setup as it is now."
+                 : "“\(pendingSave?.what ?? "")” goes into your setup as it is now.")
+        }
         .task { await updater.check() }
     }
 
@@ -66,14 +83,14 @@ struct OverviewView: View {
                 }
                 Spacer()
                 if state.simpleMode {
-                    Button { for r in rows { r.saveAll?(state.mainProfile) } } label: {
+                    Button { confirm("everything", review: rows.first?.open) { for r in rows { r.saveAll?(state.mainProfile) } } } label: {
                         Label("Save Everything", systemImage: "tray.and.arrow.down.fill")
                     }
                     .buttonStyle(.glassProminent).controlSize(.large)
                 } else {
                     Menu {
                         ForEach(state.profileNames, id: \.self) { name in
-                            Button(state.label(of: name)) { for r in rows { r.saveAll?(name) } }
+                            Button(state.label(of: name)) { confirm("everything", review: rows.first?.open) { for r in rows { r.saveAll?(name) } } }
                         }
                     } label: { Label("Save Everything", systemImage: "tray.and.arrow.down.fill") }
                     .menuStyle(.button).buttonStyle(.glassProminent).controlSize(.large).fixedSize()
@@ -106,13 +123,13 @@ struct OverviewView: View {
             .buttonStyle(.plain)
             if let saveAll = todo.saveAll {
                 if state.simpleMode {
-                    Button { saveAll(state.mainProfile) } label: {
+                    Button { confirm(todo.title, review: todo.open) { saveAll(state.mainProfile) } } label: {
                         Label(todo.saveLabel == "Save All" ? "Save" : todo.saveLabel, systemImage: "tray.and.arrow.down")
                     }
                     .buttonStyle(.glass).controlSize(.small)
                 } else {
                     Menu {
-                        ForEach(state.profileNames, id: \.self) { name in Button(state.label(of: name)) { saveAll(name) } }
+                        ForEach(state.profileNames, id: \.self) { name in Button(state.label(of: name)) { confirm(todo.title, review: todo.open) { saveAll(name) } } }
                     } label: { Label("Save", systemImage: "tray.and.arrow.down") }
                     .menuStyle(.button).buttonStyle(.glass).controlSize(.small).fixedSize()
                 }

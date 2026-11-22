@@ -170,10 +170,7 @@ struct BackupView: View {
                     }
                 }
             } header: {
-                VStack(alignment: .leading, spacing: 28) {
-                    BackupHeader()
-                    Text(state.lastBackup == nil ? "To Back Up" : "Changes Since the Last Backup")
-                }
+                Text(state.lastBackup == nil ? "To Back Up" : "Changes Since the Last Backup")
             }
             if !state.backupHistory.isEmpty {
                 Section("History") {
@@ -200,6 +197,7 @@ struct BackupView: View {
             }
         }
         .formStyle(.grouped)
+        .safeAreaInset(edge: .top, spacing: 0) { BackupHeader().padding(.bottom, 10) }
         .navigationTitle("Backup")
         .task(id: "\(state.profilesFingerprint)|\(state.lastBackup?.timeIntervalSince1970 ?? 0)") {
             changes = await Task.detached { await MainActor.run { state.changesSinceBackup() } }.value
@@ -208,28 +206,47 @@ struct BackupView: View {
 }
 
 /// Save to ZIP and Load from ZIP, with the last backup time and the confirmation before loading.
-/// The top of the Backup page, in the same style as the GitHub sign-in: where things stand and the two actions.
+/// The top of both sides of Save & Sync (backup file, GitHub sign-in): the same icon, title and subtitle in the
+/// same place, so switching the segment changes the content and nothing else.
+struct SyncHeader: View {
+    let symbol: String
+    let color: Color
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(spacing: 22) {
+            Image(systemName: symbol)
+                .font(.system(size: 40)).foregroundStyle(.white)
+                .frame(width: 84, height: 84)
+                .background(color.opacity(0.85), in: .rect(cornerRadius: 24))
+            VStack(spacing: 6) {
+                Text(title).font(.largeTitle.bold())
+                Text(subtitle).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .top)
+        .padding(.top, 40)
+    }
+}
+
+/// The backup side's header with its two actions.
 struct BackupHeader: View {
     @EnvironmentObject var state: AppState
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "externaldrive.fill")
-                .font(.system(size: 38)).foregroundStyle(.white)
-                .frame(width: 80, height: 80)
-                .background(Color.accentColor.opacity(0.85), in: .rect(cornerRadius: 22))
-            VStack(spacing: 4) {
-                Text(state.lastBackup.map { "Last backup \(ago($0))" } ?? "No backup yet").font(.title.bold())
-                Text(state.backupMessage ?? "Save your setup to a file, and restore it on this or another Mac.")
-                    .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
+        VStack(spacing: 22) {
+            SyncHeader(symbol: "externaldrive.fill", color: .accentColor,
+                       title: state.lastBackup.map { "Last backup \(ago($0))" } ?? "No backup yet",
+                       subtitle: state.backupMessage ?? "Save your setup to a file, and restore it on this or another Mac.")
             HStack(spacing: 12) {
                 Button { state.restoreBackupInteractively() } label: {
-                    Label("Restore…", systemImage: "arrow.down.doc").frame(minWidth: 130).padding(.vertical, 3)
+                    Label("Restore…", systemImage: "arrow.down.doc").frame(minWidth: 110)
                 }
                 .buttonStyle(.glass)
                 Button { state.saveBackupToZip() } label: {
-                    Label("Back Up…", systemImage: "externaldrive.badge.plus").frame(minWidth: 130).padding(.vertical, 3)
+                    Label("Back Up…", systemImage: "externaldrive.badge.plus").frame(minWidth: 110)
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(!state.hasConfig)
@@ -238,9 +255,6 @@ struct BackupHeader: View {
             InfoBox("Keep the file off this Mac, for example in iCloud Drive or on a USB drive.")
                 .frame(maxWidth: 460)
         }
-        .textCase(nil)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 12)
     }
 }
 

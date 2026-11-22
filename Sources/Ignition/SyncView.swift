@@ -233,16 +233,9 @@ struct ConnectionSheet: View {
     private var loginBody: some View {
         ScrollView {
             VStack(spacing: 22) {
-                Image(systemName: "icloud.and.arrow.up.fill")
-                    .font(.system(size: 40)).foregroundStyle(.white)
-                    .frame(width: 84, height: 84)
-                    .background(Color.black.opacity(0.55), in: .rect(cornerRadius: 24))
-                    .glassEffect(.regular, in: .rect(cornerRadius: 24))
-                VStack(spacing: 6) {
-                    Text("Connect to GitHub").font(.largeTitle.bold())
-                    Text("Your setup is kept in a private repository in your own GitHub account.")
-                        .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
+                SyncHeader(symbol: "icloud.and.arrow.up.fill", color: .black,
+                           title: "Connect to GitHub",
+                           subtitle: "Your setup is kept in a private repository in your own GitHub account.")
                 VStack(spacing: 0) {
                     // The content types let a password manager offer the saved repository and token.
                     HStack {
@@ -279,7 +272,7 @@ struct ConnectionSheet: View {
                 Button { showHelp = true } label: { Label("How do I set this up?", systemImage: "questionmark.circle") }
                     .buttonStyle(.link)
             }
-            .padding(.horizontal, 28).padding(.vertical, 40)
+            .padding(.horizontal, 28).padding(.bottom, 40)
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Save & Sync")
