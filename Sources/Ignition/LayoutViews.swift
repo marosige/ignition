@@ -164,24 +164,31 @@ struct CopyFromProfileMenu: View {
     @EnvironmentObject var state: AppState
     /// Profiles that have something to copy, with a short description.
     let sources: [(name: String, summary: String)]
+    /// What this Mac has right now (read only), to copy into the list: a short description, and the copy itself.
+    var thisMac: (summary: String, copy: () -> Void)?
     let onCopy: (String) -> Void
 
     var body: some View {
-        // Only when there is something to copy.
-        if !state.simpleMode, !sources.isEmpty { menu }
+        // Only when there is something to copy: from this Mac, or from another profile.
+        if thisMac != nil || !sources.isEmpty { menu }
     }
 
     /// A button like the others in the toolbar, that opens the list of profiles.
     private var menu: some View {
         Button {
-            AddButton.popUp(sources.map { source in
+            var choices: [AddButton.Choice] = []
+            if let thisMac {
+                choices.append(.init(title: "This Mac · \(thisMac.summary)", symbol: "desktopcomputer", action: thisMac.copy))
+            }
+            choices += sources.map { source in
                 .init(title: "\(source.name.capitalized) · \(source.summary)", symbol: state.symbol(of: source.name)) {
                     onCopy(source.name)
                 }
-            })
+            }
+            AddButton.popUp(choices)
         } label: { Label("Copy from…", systemImage: "doc.on.doc") }
         .labelStyle(.titleAndIcon)
-        .help("Replace this with what another profile has")
+        .help("Replace this with what this Mac or another profile has")
     }
 }
 
@@ -334,12 +341,16 @@ struct DockEditorView: View {
                     .init(title: "Large Spacer", symbol: "rectangle.split.3x1") { update { $0.append(DockItem(kind: .largeSpacer)) } },
                 ])
             }
-            if state.profileNames.contains(where: { $0 != state.device.editingProfile && !(state.profiles[$0]?.dock ?? []).isEmpty }) {
+            if !live.isEmpty || state.profileNames.contains(where: { $0 != state.device.editingProfile && !(state.profiles[$0]?.dock ?? []).isEmpty }) {
                 ToolbarSpacer(.fixed, placement: .primaryAction)
                 ToolbarItem(placement: .primaryAction) {
                     CopyFromProfileMenu(sources: state.profileNames
                         .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.dock ?? []).isEmpty }
-                        .map { (name: $0, summary: "\(state.profiles[$0]?.dock?.count ?? 0) items") }) { name in
+                        .map { (name: $0, summary: "\(state.profiles[$0]?.dock?.count ?? 0) items") },
+                        thisMac: live.isEmpty ? nil : ("\(live.count) items", {
+                            let copied = live.map { item -> DockItem in var c = item; c.id = UUID(); return c }
+                            update { $0 = copied }
+                        })) { name in
                             let copied = (state.profiles[name]?.dock ?? []).map { item -> DockItem in var c = item; c.id = UUID(); return c }
                             update { $0 = copied }
                         }
@@ -519,6 +530,21 @@ struct LoginAppsView: View {
                 ToolbarItem(placement: .primaryAction) {
                     AddButton(help: "Add an app") { showPicker = true }
                 }
+                let others = state.profileNames.filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.startup.apps ?? []).isEmpty }
+                if !(live ?? []).isEmpty || !others.isEmpty {
+                    ToolbarSpacer(.fixed, placement: .primaryAction)
+                    ToolbarItem(placement: .primaryAction) {
+                        CopyFromProfileMenu(
+                            sources: others.map { (name: $0, summary: "\(state.profiles[$0]?.startup.apps.count ?? 0) apps") },
+                            thisMac: (live ?? []).isEmpty ? nil : ("\((live ?? []).count) apps", {
+                                let copied = live ?? []
+                                update { $0.startup.apps = copied }
+                            })) { name in
+                                let copied = state.profiles[name]?.startup.apps ?? []
+                                update { $0.startup.apps = copied }
+                            }
+                    }
+                }
             }
         } }
         .sheet(isPresented: $showPicker) {
@@ -676,12 +702,16 @@ struct FinderSidebarView: View {
                         }
                     }
                 }
-                if state.profileNames.contains(where: { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }) {
+                if !(live ?? []).isEmpty || state.profileNames.contains(where: { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }) {
                     ToolbarSpacer(.fixed, placement: .primaryAction)
                     ToolbarItem(placement: .primaryAction) {
                         CopyFromProfileMenu(sources: state.profileNames
                             .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }
-                            .map { (name: $0, summary: "\(state.profiles[$0]?.finderSidebar?.count ?? 0) folders") }) { name in
+                            .map { (name: $0, summary: "\(state.profiles[$0]?.finderSidebar?.count ?? 0) folders") },
+                            thisMac: (live ?? []).isEmpty ? nil : ("\((live ?? []).count) folders", {
+                                let copied = (live ?? []).map { item -> SidebarItem in var c = item; c.id = UUID(); return c }
+                                update { $0 = copied }
+                            })) { name in
                                 let copied = (state.profiles[name]?.finderSidebar ?? []).map { item -> SidebarItem in var c = item; c.id = UUID(); return c }
                                 update { $0 = copied }
                             }
