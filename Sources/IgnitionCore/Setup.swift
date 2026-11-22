@@ -126,6 +126,8 @@ public enum Setup {
         let wanted = installedLoginApps(startup)
         let known = loginItemsIfPermitted()
         let leftover = known.map { items in wanted.filter { w in !items.contains { $0.matches(w.name, w.path) } } } ?? wanted
+        // Items that are only on this Mac are a difference when the profile says to remove them.
+        if startup.removeOthers, let items = known, !extraLoginItems(startup, items).isEmpty { return false }
         let hasAgent = FileManager.default.fileExists(atPath: expandTilde(loginAgent))
         // Nothing left for the script: one from an earlier version would open the apps a second time.
         if leftover.isEmpty && !startup.closeFinderWindows { return !hasAgent }
@@ -200,6 +202,28 @@ public enum Setup {
         return loginItems()
     }
 
+    /// Login items of this Mac that the saved list does not have.
+    static func extraLoginItems(_ startup: Startup, _ items: [LoginItem]) -> [LoginItem] {
+        items.filter { item in !startup.apps.contains { saved in
+            item.name.caseInsensitiveCompare(saved) == .orderedSame
+                || appPath(named: saved).map { item.matches(saved, $0) } == true
+        } }
+    }
+
+    /// Login items on this Mac that are not in the saved list (nil: not readable without a prompt).
+    public static func extraLoginItemNames(_ startup: Startup) -> [String]? {
+        loginItemsIfPermitted().map { extraLoginItems(startup, $0).map(\.name) }
+    }
+
+    /// Removes a login item through System Events. Returns nil on success, else why it failed.
+    private static func removeLoginItem(_ name: String) -> String? {
+        let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let r = Shell.run("osascript", ["-e", "tell application \"System Events\" to delete login item \"\(escaped)\""])
+        if r.ok { return nil }
+        let reason = r.err.trimmingCharacters(in: .whitespacesAndNewlines)
+        return reason.isEmpty ? "macOS did not allow it." : reason
+    }
+
     /// Names of the apps macOS opens at login (nil: System Events could not be asked).
     public static func systemLoginItems() -> [String]? { loginItems()?.map(\.name) }
 
@@ -239,11 +263,17 @@ public enum Setup {
         let wanted = installedLoginApps(startup)
         for name in missingLoginApps(startup) { log("skipping \(name) (not installed)") }
         var leftover = wanted
-        if !wanted.isEmpty {
+        if !wanted.isEmpty || startup.removeOthers {
             if let existing = loginItems() {
                 for app in wanted where !existing.contains(where: { $0.matches(app.name, app.path) }) {
                     if let why = addLoginItem(app.path) { log("\(app.name) could not be added to Login Items: \(why)") }
                     else { log("added \(app.name) to Login Items") }
+                }
+                if startup.removeOthers {
+                    for item in extraLoginItems(startup, existing) {
+                        if let why = removeLoginItem(item.name) { log("\(item.name) could not be removed from Login Items: \(why)") }
+                        else { log("removed \(item.name) from Login Items") }
+                    }
                 }
                 // Only what macOS lists afterwards counts.
                 let after = loginItems() ?? existing

@@ -243,14 +243,24 @@ public struct Packages: Codable, Equatable {
 public struct Startup: Codable, Equatable {
     public var apps: [String] = []
     public var closeFinderWindows: Bool = false
+    /// Apply removes login items of this Mac that are not in the list (default: leaves them alone).
+    public var removeOthers: Bool = false
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case apps, closeFinderWindows }
+    enum CodingKeys: String, CodingKey { case apps, closeFinderWindows, removeOthers }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         apps = try c.decodeIfPresent([String].self, forKey: .apps) ?? []
         closeFinderWindows = try c.decodeIfPresent(Bool.self, forKey: .closeFinderWindows) ?? false
+        removeOthers = try c.decodeIfPresent(Bool.self, forKey: .removeOthers) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(apps, forKey: .apps)
+        try c.encode(closeFinderWindows, forKey: .closeFinderWindows)
+        if removeOthers { try c.encode(removeOthers, forKey: .removeOthers) }
     }
 }
 
@@ -359,6 +369,7 @@ public struct Profile: Codable, Equatable {
             }
             result.startup.apps = unique(result.startup.apps + layer.startup.apps)
             result.startup.closeFinderWindows = result.startup.closeFinderWindows || layer.startup.closeFinderWindows
+            result.startup.removeOthers = result.startup.removeOthers || layer.startup.removeOthers
             result.copyFiles = unique(result.copyFiles + layer.copyFiles)
             result.menuBarApps.merge(layer.menuBarApps) { _, new in new }
         }

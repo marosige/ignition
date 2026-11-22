@@ -191,11 +191,14 @@ extension AppState {
         }
 
         // No login apps saved means Ignition does not manage them: an existing login script is left alone.
-        let managesStartup = !profile.startup.apps.isEmpty || profile.startup.closeFinderWindows
+        let managesStartup = !profile.startup.apps.isEmpty || profile.startup.closeFinderWindows || profile.startup.removeOthers
         if steps.contains(.startup), managesStartup,
            !Setup.startupIsCurrent(profile.startup) || (installsPending && !Setup.missingLoginApps(profile.startup).isEmpty) {
-            out.append(ApplyAction(step: .startup, title: "Set login apps",
-                                   detail: profile.startup.apps.isEmpty ? "none" : profile.startup.apps.joined(separator: ", ")))
+            var detail = profile.startup.apps.isEmpty ? "none" : profile.startup.apps.joined(separator: ", ")
+            if profile.startup.removeOthers, let extra = Setup.extraLoginItemNames(profile.startup), !extra.isEmpty {
+                detail += "; removes " + extra.joined(separator: ", ")
+            }
+            out.append(ApplyAction(step: .startup, title: "Set login apps", detail: detail))
         }
         return out
     }

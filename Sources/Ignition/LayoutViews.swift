@@ -465,6 +465,14 @@ struct LoginAppsView: View {
                     get: { state.editing.startup.closeFinderWindows },
                     set: { on in update { $0.startup.closeFinderWindows = on } }))
                     .cardRow()
+                Picker("Other login items on this Mac", selection: Binding(
+                    get: { state.editing.startup.removeOthers },
+                    set: { on in update { $0.startup.removeOthers = on } })) {
+                    Text("Keep").tag(false)
+                    Text("Remove").tag(true)
+                }
+                .help("What Apply does with login items that are not in this list")
+                .cardRow()
             } header: {
                 Text("Option").listTitle()
             }
