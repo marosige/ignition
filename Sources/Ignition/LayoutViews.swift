@@ -783,8 +783,6 @@ struct DirectoriesView: View {
     @State private var editingID: UUID?
     @State private var draft = ""
     @State private var draftComment = ""
-    /// The path typed into the always-open row at the top of the list.
-    @State private var newPath = ""
     /// A renamed folder that has sub-folders listed: waiting for the answer whether they follow.
     @State private var pendingRename: PendingRename?
 
@@ -804,9 +802,12 @@ struct DirectoriesView: View {
         List {
             PageIntro("Folders Apply creates when they are missing. Existing folders and their contents are left alone.")
             Section {
-                newRow
+                if adding { editRow(id: nil) }
                 ForEach(sorted) { dir in
                     if editingID == dir.id { editRow(id: dir.id) } else { row(dir) }
+                }
+                if sorted.isEmpty, !adding {
+                    EmptyRow(symbol: "folder", title: "No folders saved yet", hint: "Add the folders Apply should create.")
                 }
             } header: {
                 Text("Folders").listTitle()
@@ -814,6 +815,14 @@ struct DirectoriesView: View {
         }
         .cardList()
         .profileBar(count: { name in state.profiles[name]?.directories.count ?? 0 })
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
+                AddButton(help: "Add a folder", choices: [
+                    .init(title: "Choose a Folder…", symbol: "folder", action: { browse() }),
+                    .init(title: "Type a Path…", symbol: "character.cursor.ibeam", action: { startAdding() })
+                ])
+            }
+        } }
         .navigationTitle("Folder Structure")
         // Open on the profile this Mac follows that actually has folders: its main profile, else the one it builds on.
         .onAppear {
@@ -834,30 +843,6 @@ struct DirectoriesView: View {
     }
 
     // MARK: Rows
-
-    /// The empty row at the top: type a path and press Return, or choose a folder with the button.
-    private var newRow: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "plus.circle.fill").foregroundStyle(.secondary)
-            LeftTextField(text: $newPath, prompt: "~/workspace/work", onSubmit: { addTyped() })
-                .frame(height: 20)
-            Button { browse() } label: { Label("Choose Folder…", systemImage: "folder") }
-                .buttonStyle(.borderless)
-                .help("Pick a folder that exists on this Mac")
-        }
-        .cardRow()
-    }
-
-    private func addTyped() {
-        let path = newPath.trimmingCharacters(in: .whitespaces)
-        guard !path.isEmpty else { return }
-        var p = state.editing
-        if !p.directories.contains(where: { $0.path == path }) {
-            p.directories.append(DirectorySpec(path: path, comment: nil))
-            state.editing = p
-        }
-        newPath = ""
-    }
 
     private func row(_ dir: DirectorySpec) -> some View {
         HStack(spacing: 10) {
