@@ -38,10 +38,12 @@ struct ProfileTargetPicker: View {
     var body: some View {
         // One setup: nothing to choose.
         if !state.simpleMode {
-            // All profiles side by side; with many profiles or a narrow window, one menu.
+            // All profiles with their names; when that is too wide, the others as icons with the list of names behind
+            // the arrow; with a great many, the chosen one alone as a drop-down.
             ViewThatFits(in: .horizontal) {
                 strip
-                menu
+                icons
+                dropDown
             }
         }
     }
@@ -51,45 +53,75 @@ struct ProfileTargetPicker: View {
         state.saveDevice()
     }
 
+    /// One profile of the strip. `full`: with its name and count, else only its icon (or first letter).
+    private func segment(_ name: String, full: Bool) -> some View {
+        Button { select(name) } label: { pill(name, full: full) }
+            .buttonStyle(.plain)
+            .help(state.title(of: name) + (state.layers.contains(name) ? "" : " – this Mac does not use this profile"))
+    }
+
+    private func pill(_ name: String, full: Bool, arrow: Bool = false) -> some View {
+        let color = state.color(of: name)
+        let selected = state.device.editingProfile == name
+        return HStack(spacing: 6) {
+            if let icon = state.icon(of: name) { Image(systemName: icon) }
+            else if !full { Text(String(name.prefix(1)).uppercased()) }
+            if full {
+                Text(state.title(of: name)).lineLimit(1)
+                if let n = count?(name), n > 0 { Text("\(n)").font(.caption.weight(.semibold)).opacity(0.7) }
+            }
+            if arrow { Image(systemName: "chevron.down").font(.caption2.weight(.bold)).opacity(0.7) }
+        }
+        .font(.callout.weight(selected ? .semibold : .medium))
+        .padding(.horizontal, full ? 14 : 9).frame(height: 28)
+        .frame(minWidth: full ? nil : 34)
+        .background(color.opacity(selected ? 0.24 : 0), in: .capsule)
+        .foregroundStyle(selected ? color : Color.secondary)
+        .contentShape(.capsule)
+    }
+
     private var strip: some View {
         HStack(spacing: 2) {
-            ForEach(state.orderedProfiles, id: \.self) { name in
-                let color = state.color(of: name)
-                let selected = state.device.editingProfile == name
-                Button { select(name) } label: {
-                    HStack(spacing: 6) {
-                        if let icon = state.icon(of: name) { Image(systemName: icon) }
-                        Text(state.title(of: name)).lineLimit(1)
-                        if let n = count?(name), n > 0 { Text("\(n)").font(.caption.weight(.semibold)).opacity(0.7) }
-                    }
-                    .font(.callout.weight(selected ? .semibold : .medium))
-                    .padding(.horizontal, 14).frame(height: 28)
-                    .background(color.opacity(selected ? 0.24 : 0), in: .capsule)
-                    .foregroundStyle(selected ? color : Color.secondary)
-                    .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .help(state.layers.contains(name) ? "" : "This Mac does not use this profile")
-            }
+            ForEach(state.orderedProfiles, id: \.self) { segment($0, full: true) }
         }
         .padding(3)
         .glassEffect(.regular, in: .capsule)
         .fixedSize()
     }
 
-    private var menu: some View {
-        Menu {
-            ForEach(state.orderedProfiles, id: \.self) { name in
-                Button { select(name) } label: {
-                    Label(state.title(of: name) + (count.map { " (\($0(name)))" } ?? ""),
-                          systemImage: state.device.editingProfile == name ? "checkmark" : (state.icon(of: name) ?? "square.stack.3d.up"))
-                }
+    private var icons: some View {
+        HStack(spacing: 2) {
+            ForEach(state.orderedProfiles, id: \.self) { segment($0, full: $0 == state.device.editingProfile) }
+            Menu { choices } label: {
+                Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                    .frame(width: 30, height: 28).contentShape(.capsule)
             }
-        } label: {
-            Label(state.title(of: state.device.editingProfile), systemImage: state.icon(of: state.device.editingProfile) ?? "square.stack.3d.up")
-                .foregroundStyle(state.color(of: state.device.editingProfile))
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .help("All profiles")
         }
-        .menuStyle(.button).buttonStyle(.glass).fixedSize()
+        .padding(3)
+        .glassEffect(.regular, in: .capsule)
+        .fixedSize()
+    }
+
+    private var dropDown: some View {
+        Menu { choices } label: { pill(state.device.editingProfile, full: true, arrow: true) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .padding(3)
+            .glassEffect(.regular, in: .capsule)
+            .fixedSize()
+    }
+
+    /// The profiles by name, for the arrow and the drop-down.
+    @ViewBuilder
+    private var choices: some View {
+        ForEach(state.orderedProfiles, id: \.self) { name in
+            let n = count?(name) ?? 0
+            Button { select(name) } label: {
+                Label(state.title(of: name) + (n > 0 ? " (\(n))" : ""),
+                      systemImage: state.device.editingProfile == name ? "checkmark" : (state.icon(of: name) ?? "square.stack.3d.up"))
+            }
+        }
     }
 }
 

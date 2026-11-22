@@ -643,7 +643,7 @@ struct MenuBarAppsSection: View {
                     ForEach(MenuBarVisibility.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 170)
-                Button("Add", action: add).buttonStyle(.glassProminent).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                AddButton(help: "Add the app", action: add).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         } header: {
             Text(MenuBarSettings.title)

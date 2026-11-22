@@ -88,16 +88,14 @@ struct DotfilesView: View {
         .navigationTitle("Dotfiles")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
+                AddButton(help: "Add a file or folder from your home folder") {
                     let panel = NSOpenPanel()
                     panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
                     panel.canChooseFiles = true
                     panel.canChooseDirectories = true
                     panel.showsHiddenFiles = true
                     if panel.runModal() == .OK, let url = panel.url { track(url) }
-                } label: { Label("Add", systemImage: "plus") }
-                .labelStyle(.titleAndIcon)
-                .help("Track a file or folder from your home folder")
+                }
             }
         } }
         .onAppear {

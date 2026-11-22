@@ -35,8 +35,7 @@ struct ProfilesView: View {
         .navigationTitle("Profiles")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { creating = true } label: { Label("New Profile", systemImage: "plus") }
-                    .labelStyle(.titleAndIcon)
+                AddButton(help: "Add a profile") { creating = true }
             }
         } }
         .sheet(isPresented: $creating) { NewProfileSheet() }

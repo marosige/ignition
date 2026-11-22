@@ -193,18 +193,17 @@ struct CopyFromProfileMenu: View {
         if !state.simpleMode, !sources.isEmpty { menu }
     }
 
+    /// A button like the others in the toolbar, that opens the list of profiles.
     private var menu: some View {
-        Menu {
-            ForEach(sources, id: \.name) { source in
-                Button { onCopy(source.name) } label: {
-                    Label("\(state.title(of: source.name)) · \(source.summary)", systemImage: state.icon(of: source.name) ?? "square.stack.3d.up")
+        Button {
+            AddButton.popUp(sources.map { source in
+                .init(title: "\(source.name.capitalized) · \(source.summary)", symbol: state.icon(of: source.name) ?? "square.stack.3d.up") {
+                    onCopy(source.name)
                 }
-            }
+            })
         } label: { Label("Copy from…", systemImage: "doc.on.doc") }
         .labelStyle(.titleAndIcon)
-        .menuIndicator(.hidden)
-        .disabled(sources.isEmpty)
-        .help(sources.isEmpty ? "No other profile has this yet" : "Replace this with what another profile has")
+        .help("Replace this with what another profile has")
     }
 }
 
@@ -323,14 +322,12 @@ struct DockEditorView: View {
         }
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("App…") { showPicker = true }
-                    Button("Small spacer") { update { $0.append(DockItem(kind: .spacer)) } }
-                    Button("Large spacer") { update { $0.append(DockItem(kind: .largeSpacer)) } }
-                    Button("Folder…") { pickFolder() }
-                } label: { Label("Add", systemImage: "plus") }
-                .labelStyle(.titleAndIcon)
-                .menuIndicator(.hidden)
+                AddButton(help: "Add an app, a folder or a spacer", choices: [
+                    .init(title: "App…", symbol: "app") { showPicker = true },
+                    .init(title: "Folder…", symbol: "folder") { pickFolder() },
+                    .init(title: "Small Spacer", symbol: "rectangle.split.2x1") { update { $0.append(DockItem(kind: .spacer)) } },
+                    .init(title: "Large Spacer", symbol: "rectangle.split.3x1") { update { $0.append(DockItem(kind: .largeSpacer)) } },
+                ])
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItemGroup(placement: .primaryAction) {
@@ -345,13 +342,16 @@ struct DockEditorView: View {
                 .modifier(ProminentWhen(on: unsaved))
                 .help("Replace this layout with the Dock as it is on this Mac right now")
             }
-            ToolbarItem(placement: .primaryAction) {
-                CopyFromProfileMenu(sources: state.profileNames
-                    .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.dock ?? []).isEmpty }
-                    .map { (name: $0, summary: "\(state.profiles[$0]?.dock?.count ?? 0) items") }) { name in
-                        let copied = (state.profiles[name]?.dock ?? []).map { item -> DockItem in var c = item; c.id = UUID(); return c }
-                        update { $0 = copied }
-                    }
+            if state.profileNames.contains(where: { $0 != state.device.editingProfile && !(state.profiles[$0]?.dock ?? []).isEmpty }) {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    CopyFromProfileMenu(sources: state.profileNames
+                        .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.dock ?? []).isEmpty }
+                        .map { (name: $0, summary: "\(state.profiles[$0]?.dock?.count ?? 0) items") }) { name in
+                            let copied = (state.profiles[name]?.dock ?? []).map { item -> DockItem in var c = item; c.id = UUID(); return c }
+                            update { $0 = copied }
+                        }
+                }
             }
         } }
         .confirmationDialog("Replace this layout with this Mac's Dock?", isPresented: $confirmImport, titleVisibility: .visible) {
@@ -479,8 +479,7 @@ struct LoginAppsView: View {
         .navigationTitle("Login Apps")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { showPicker = true } label: { Label("Add", systemImage: "plus") }
-                    .labelStyle(.titleAndIcon)
+                AddButton(help: "Add an app") { showPicker = true }
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
@@ -604,15 +603,14 @@ struct FinderSidebarView: View {
         }
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
+                AddButton(help: "Add a folder") {
                     let panel = NSOpenPanel()
                     panel.canChooseDirectories = true
                     panel.canChooseFiles = false
                     if panel.runModal() == .OK, let url = panel.url {
                         update { $0.append(SidebarItem(name: url.lastPathComponent, path: collapseTilde(url.path))) }
                     }
-                } label: { Label("Add", systemImage: "plus") }
-                .labelStyle(.titleAndIcon)
+                }
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
@@ -625,13 +623,16 @@ struct FinderSidebarView: View {
                 .modifier(ProminentWhen(on: unsaved))
                 .help("Replace this list with the Finder favorites as they are on this Mac right now")
             }
-            ToolbarItem(placement: .primaryAction) {
-                CopyFromProfileMenu(sources: state.profileNames
-                    .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }
-                    .map { (name: $0, summary: "\(state.profiles[$0]?.finderSidebar?.count ?? 0) folders") }) { name in
-                        let copied = (state.profiles[name]?.finderSidebar ?? []).map { item -> SidebarItem in var c = item; c.id = UUID(); return c }
-                        update { $0 = copied }
-                    }
+            if state.profileNames.contains(where: { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }) {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    CopyFromProfileMenu(sources: state.profileNames
+                        .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }
+                        .map { (name: $0, summary: "\(state.profiles[$0]?.finderSidebar?.count ?? 0) folders") }) { name in
+                            let copied = (state.profiles[name]?.finderSidebar ?? []).map { item -> SidebarItem in var c = item; c.id = UUID(); return c }
+                            update { $0 = copied }
+                        }
+                }
             }
         } }
     }
