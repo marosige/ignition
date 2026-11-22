@@ -64,7 +64,7 @@ struct ProfilesView: View {
         VStack(alignment: .leading, spacing: 14) {
             InfoBox("Switch on the profiles this Mac uses.")
             if entries.count > 1 {
-                InfoBox("When profiles set the same thing, the lower one wins. Use the arrows to change the order.")
+                InfoBox("When profiles set the same thing, the lower one wins. Drag a profile to change the order.")
             }
             ForEach(entries) { entry in
                 ProfileCard(name: entry.name, position: entry.index, count: entries.count) { editing = entry.name }
@@ -379,6 +379,7 @@ struct ProfileCard: View {
     var position = 0
     var count = 1
     let onEdit: () -> Void
+    @State private var dropping = false
 
     var body: some View {
         let on = state.layers.contains(name)
@@ -399,20 +400,10 @@ struct ProfileCard: View {
                     ProfileStats(name: name)
                 }
                 Spacer(minLength: 12)
-                // Order: lower overrides higher.
+                // Order: drag the card to another place; lower overrides higher.
                 if count > 1 {
-                    HStack(spacing: 6) {
-                        Button { state.moveProfile(name, by: -1) } label: {
-                            Image(systemName: "chevron.up").font(.body.weight(.semibold)).frame(width: 30, height: 30).contentShape(Rectangle())
-                        }
-                        .disabled(position <= 0)
-                        Button { state.moveProfile(name, by: 1) } label: {
-                            Image(systemName: "chevron.down").font(.body.weight(.semibold)).frame(width: 30, height: 30).contentShape(Rectangle())
-                        }
-                        .disabled(position >= count - 1)
-                    }
-                    .buttonStyle(.glass)
-                    .help("Move up or down. A profile lower in the list wins over the ones above it.")
+                    Image(systemName: "line.3.horizontal").font(.title3).foregroundStyle(.tertiary)
+                        .help("Drag to change the order. A profile lower in the list wins over the ones above it.")
                 }
                 // With a single profile there is nothing to switch.
                 if state.profileNames.count > 1 {
@@ -433,7 +424,14 @@ struct ProfileCard: View {
             .glassEffect(.regular.tint(on ? color.opacity(0.10) : .clear), in: .rect(cornerRadius: 20))
             .opacity(on ? 1 : 0.8)
             .contentShape(.rect(cornerRadius: 20))
+            .overlay { if dropping { RoundedRectangle(cornerRadius: 20).strokeBorder(color, lineWidth: 2) } }
             .onTapGesture(perform: onEdit)
+            .draggable(name)
+            .dropDestination(for: String.self) { items, _ in
+                guard count > 1, let dragged = items.first else { return false }
+                state.moveProfile(dragged, to: position)
+                return true
+            } isTargeted: { dropping = $0 }
             .contextMenu {
                 Button("Edit…", action: onEdit)
             }

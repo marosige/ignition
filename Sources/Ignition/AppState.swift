@@ -228,6 +228,16 @@ final class AppState: ObservableObject {
         return orderedProfiles.filter { wanted.contains($0) && profiles[$0] != nil }
     }
 
+    /// Puts a profile where another one stands (dragged there on the Profiles page).
+    func moveProfile(_ name: String, to index: Int) {
+        var order = orderedProfiles
+        guard let from = order.firstIndex(of: name), from != index else { return }
+        order.remove(at: from)
+        order.insert(name, at: min(index, order.count))
+        device.profileOrder = order
+        saveDevice()
+    }
+
     func moveProfile(_ name: String, by offset: Int) {
         var order = orderedProfiles
         guard let i = order.firstIndex(of: name), order.indices.contains(i + offset) else { return }
