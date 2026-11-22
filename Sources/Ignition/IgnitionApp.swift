@@ -257,15 +257,18 @@ struct SidebarView: View {
             }
             Section {
                 Label { Text("Overview") } icon: { Image(systemName: "flame.fill").foregroundStyle(.orange) }
+                    .listItemTint(.fixed(.orange))
                     .tag(Destination.overview)
                 Label("Profiles", systemImage: "square.stack.3d.up").tag(Destination.profiles)
                 Label { Text(state.usesGitHub ? "Save & Sync" : "Backup") } icon: { Image(systemName: syncSymbol).foregroundStyle(syncColor) }
+                    .listItemTint(.fixed(syncColor))
                     .badge(syncBadge)
                     .tag(Destination.sync)
                 Label { Text("Apply to this Mac") } icon: {
                     Image(systemName: state.needsApply ? "play.circle.fill" : "checkmark.circle.fill")
                         .foregroundStyle(state.needsApply ? Color.orange : Color.green)
                 }
+                .listItemTint(.fixed(state.needsApply ? Color.orange : Color.green))
                 .badge(state.needsApply ? applyCount : 0)
                 .tag(Destination.apply)
                 Label("Settings", systemImage: "gearshape").tag(Destination.settings)
