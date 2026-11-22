@@ -212,6 +212,18 @@ struct OverviewView: View {
                 state.navigate(to: .pref(MenuBarSettings.category))
             })
         }
+        let refs = store.installed.map(\.ref) + store.masEntries.map { PackageRef.mas($0.id, $0.name) } + store.otherApps.map { PackageRef.manual($0.name) }
+        let unused = refs.filter { !$0.isIgnitionTool && store.isInAnyProfile($0, state: state) && !store.isSaved($0, state: state) }
+        if !unused.isEmpty {
+            out.append(Todo(id: "unused", signature: "\(unused.count)", symbol: "square.grid.2x2", color: .orange,
+                            title: "\(unused.count) app\(unused.count == 1 ? " is" : "s are") only in a profile this Mac does not use",
+                            detail: "Installed here, but no profile switched on here has \(unused.count == 1 ? "it" : "them"). Save \(unused.count == 1 ? "it" : "them") to a profile this Mac uses, or review.",
+                            saveAll: { target in Task { await store.saveAll(unused, to: target, state: state) } }) {
+                installedMemory.resetView()
+                installedMemory.profileOffOnly = true
+                state.navigate(to: .brewInstalled)
+            })
+        }
         let apps = state.unplannedCount(store: store)
         if apps > 0 {
             out.append(Todo(id: "apps", signature: "\(apps)", symbol: "square.grid.2x2", color: .orange,

@@ -1114,11 +1114,11 @@ struct InstalledView: View {
             })) {
             Text("This Mac").tag("")
             Text(state.simpleMode ? "Saved" : "In a profile").tag("~saved")
-            if offersProfileOff || memory.profileOffOnly { Text("Profile off").tag("~off") }
+            if offersProfileOff || memory.profileOffOnly { Text("Unused profile").tag("~off") }
             Text(state.simpleMode ? "Not saved" : "No profile").tag("~notsaved")
         }
         .pickerStyle(.segmented).labelsHidden().fixedSize()
-        .help("This Mac: installed here. In a profile: listed by a profile. Profile off: installed here, but only in profiles that are switched off on this Mac. No profile: installed here and in none.")
+        .help("This Mac: installed here. In a profile: listed by a profile. Unused profile: installed here, but only in profiles this Mac does not use (they are switched off). No profile: installed here and in none.")
     }
 
     /// Quiet extras under the toolbar, only while there is something to do: updates, and apps Homebrew can take over.
