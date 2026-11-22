@@ -817,10 +817,15 @@ struct DirectoriesView: View {
         .profileBar(count: { name in state.profiles[name]?.directories.count ?? 0 })
         .toolbar { PageToolbar {
             ToolbarItem(placement: .primaryAction) {
-                AddButton(help: "Add a folder", choices: [
-                    .init(title: "Choose a Folder…", symbol: "folder", action: { browse() }),
-                    .init(title: "Type a Path…", symbol: "character.cursor.ibeam", action: { startAdding() })
-                ])
+                Button { startAdding() } label: { Label("Type a Path…", systemImage: "character.cursor.ibeam") }
+                    .labelStyle(.titleAndIcon)
+                    .help("Type the path of a folder, even one that does not exist yet")
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                Button { browse() } label: { Label("Choose Folder…", systemImage: "folder") }
+                    .labelStyle(.titleAndIcon)
+                    .help("Pick a folder that exists on this Mac")
             }
         } }
         .navigationTitle("Folder Structure")
