@@ -401,13 +401,17 @@ struct ProfileCard: View {
                 Spacer(minLength: 12)
                 // Order: lower overrides higher.
                 if count > 1 {
-                    VStack(spacing: 2) {
-                        Button { state.moveProfile(name, by: -1) } label: { Image(systemName: "chevron.up") }
-                            .disabled(position <= 0)
-                        Button { state.moveProfile(name, by: 1) } label: { Image(systemName: "chevron.down") }
-                            .disabled(position >= count - 1)
+                    HStack(spacing: 6) {
+                        Button { state.moveProfile(name, by: -1) } label: {
+                            Image(systemName: "chevron.up").font(.body.weight(.semibold)).frame(width: 30, height: 30).contentShape(Rectangle())
+                        }
+                        .disabled(position <= 0)
+                        Button { state.moveProfile(name, by: 1) } label: {
+                            Image(systemName: "chevron.down").font(.body.weight(.semibold)).frame(width: 30, height: 30).contentShape(Rectangle())
+                        }
+                        .disabled(position >= count - 1)
                     }
-                    .buttonStyle(.borderless).controlSize(.small)
+                    .buttonStyle(.glass)
                     .help("Move up or down. A profile lower in the list wins over the ones above it.")
                 }
                 // With a single profile there is nothing to switch.
