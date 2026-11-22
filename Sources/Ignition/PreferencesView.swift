@@ -199,7 +199,8 @@ struct PreferenceRow: View {
                         .opacity(changed ? 1 : 0.45)
                 } else {
                     OriginPills(def: def, origins: origins)
-                    if !state.simpleMode {
+                    // Every profile already has it: nothing left to add it to (change it through its pill).
+                    if !state.simpleMode, origins.count < state.profileNames.count {
                         SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: false)
                     }
                 }
