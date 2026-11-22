@@ -280,49 +280,31 @@ struct StartProfilesSheet: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var main = ProfileDraft()
-    @State private var other = ProfileDraft()
-    @State private var second = false
-
-    private var sameName: Bool { !other.slug.isEmpty && other.slug == main.slug }
 
     var body: some View {
         VStack(spacing: 0) {
-            InfoBox(second ? "It starts empty. You can add more profiles later."
-                           : "What is saved so far becomes one profile. Others come on top of it.")
+            InfoBox("What is saved so far becomes a profile. You can add more profiles on top of it later.")
                 .padding(.horizontal, 20).padding(.top, 20)
             Form {
-                if second {
-                    ProfileFields(draft: $other, title: "Add a profile", prompt: "Work", taken: sameName)
-                } else {
-                    ProfileFields(draft: $main, title: "Name what you have saved", prompt: "Base", taken: false, asksForThisMac: false)
-                }
+                ProfileFields(draft: $main, title: "Name what you have saved", prompt: "Base", taken: false, asksForThisMac: false)
             }
             .formStyle(.grouped)
             HStack {
                 Button("Cancel") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Spacer()
-                if second {
-                    Button("Back") { second = false }.buttonStyle(.glass)
-                    Button("Create") { if state.startProfiles(main: main, other: other) { dismiss() } }
-                        .buttonStyle(.glassProminent)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(other.slug.isEmpty || sameName)
-                } else {
-                    Button("Continue") { second = true }
-                        .buttonStyle(.glassProminent)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(main.slug.isEmpty)
-                }
+                Button("Convert") { if state.startProfiles(main: main) { dismiss() } }
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(main.slug.isEmpty)
             }
             .padding()
         }
-        .frame(width: 560, height: 480)
+        .frame(width: 560, height: 420)
         .onAppear {
             let name = state.mainProfile
             main.name = name == "default" ? "Base" : name.capitalized
             main.color = state.profileColor(of: name)
             main.icon = state.icon(of: name) ?? "square.stack.3d.up"
-            other.color = main.color == .violet ? .blue : .violet
         }
     }
 }

@@ -185,7 +185,7 @@ final class AppState: ObservableObject {
     // MARK: Profiles
 
     /// With a single profile, items are simply "saved"; profile names and pickers appear once there is a second one.
-    var simpleMode: Bool { profileNames.count <= 1 }
+    var simpleMode: Bool { profileNames.count <= 1 && mainProfile == "default" }
     /// The bottom layer. Until it gets a name of its own (with a second profile) it is stored as "default" and shown as "Saved".
     var mainProfile: String { profileNames.first ?? "default" }
     /// How a profile is named in a sentence ("Remove from Work", or "Remove from your setup" in simple mode).
@@ -404,13 +404,12 @@ final class AppState: ObservableObject {
         return profiles[slug] != nil
     }
 
-    /// From one setup that is just "saved" to profiles: what is saved becomes a profile with a name, next to a first
-    /// other one.
-    func startProfiles(main: ProfileDraft, other: ProfileDraft) -> Bool {
+    /// From one setup that is just "saved" to profiles: what is saved becomes a profile with a name. More come later.
+    func startProfiles(main: ProfileDraft) -> Bool {
         guard renameProfile(mainProfile, to: main.name) else { return false }
         setColor(main.color, of: mainProfile)
         setIcon(main.icon, of: mainProfile)
-        return createProfile(other.name, color: other.color, icon: other.icon, active: other.onThisMac)
+        return true
     }
 
     func deleteProfile(_ name: String) {
