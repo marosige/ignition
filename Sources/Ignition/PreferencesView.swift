@@ -153,7 +153,7 @@ struct PreferencesView: View {
                     }
                 }
             } label: {
-                Label(profileFilter.map(state.label(of:)) ?? "All Profiles", systemImage: "square.stack.3d.up")
+                Label(profileFilter.map(state.label(of:)) ?? "All Profiles", systemImage: profileFilter.map(state.symbol(of:)) ?? "square.stack.3d.up")
             }
             .labelStyle(.titleAndIcon)
             .help("Show the settings of one profile")
@@ -192,18 +192,10 @@ struct PreferenceRow: View {
             // This Mac, right-aligned like System Settings: changes the Mac right away.
             PrefValueControl(def: def, value: live) { state.applyLive(def, $0) }
             // Whether it is saved: "Save", "Saved", or "Saved: <other value>".
-            ChipFlowLayout(spacing: 4) {
-                if origins.isEmpty {
-                    // Orange when this Mac changed it and it is not saved; faint when it is just the default.
-                    SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: true, highlight: changed)
-                        .opacity(changed ? 1 : 0.45)
-                } else {
-                    OriginPills(def: def, origins: origins)
-                    // Every profile already has it: nothing left to add it to (change it through its pill).
-                    if !state.simpleMode, origins.count < state.profileNames.count {
-                        SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: false)
-                    }
-                }
+            ViewThatFits(in: .horizontal) {
+                // Names while they fit on one line, else icons (or first letters), wrapping.
+                HStack(spacing: 4) { stateCell(origins, live: live, changed: changed, names: true) }
+                ChipFlowLayout(spacing: 4) { stateCell(origins, live: live, changed: changed, names: false) }
             }
             .frame(width: Self.savedColumn, alignment: .leading)
         }
@@ -214,6 +206,21 @@ struct PreferenceRow: View {
                 .padding(-4)
         )
         .animation(.easeInOut(duration: 0.4), value: state.focusPref)
+    }
+
+    @ViewBuilder
+    private func stateCell(_ origins: [PrefOrigin], live: PrefValue?, changed: Bool, names: Bool) -> some View {
+        if origins.isEmpty {
+            // Orange when this Mac changed it and it is not saved; faint when it is just the default.
+            SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: true, highlight: changed)
+                .opacity(changed ? 1 : 0.45)
+        } else {
+            OriginPills(def: def, origins: origins, names: names)
+            // Every profile already has it: nothing left to add it to (change it through its pill).
+            if !state.simpleMode, origins.count < state.profileNames.count {
+                SaveToProfileMenu(def: def, value: live ?? state.initialValue(def), labelled: false)
+            }
+        }
     }
 }
 
@@ -325,7 +332,7 @@ struct SaveToProfileMenu: View {
                     } label: {
                         let saved = state.profiles[name]?.preferences[def.id]
                         let suffix = saved.map { " – replaces \(state.formatted(def, $0))" } ?? (state.layers.contains(name) ? "" : " (not on this Mac)")
-                        Label(state.title(of: name) + suffix, systemImage: state.icon(of: name) ?? "square.stack.3d.up")
+                        Label(state.title(of: name) + suffix, systemImage: state.symbol(of: name))
                     }
                 }
             }
@@ -369,10 +376,12 @@ struct OriginPills: View {
     @EnvironmentObject var state: AppState
     let def: PreferenceDef
     let origins: [PrefOrigin]
+    /// Icon and name, or just the icon (first letter when there is none).
+    var names = true
 
     var body: some View {
         ForEach(Array(origins.enumerated()), id: \.element.id) { index, origin in
-            OriginPill(def: def, origins: origins, index: index)
+            OriginPill(def: def, origins: origins, index: index, showName: names)
         }
         if origins.contains(where: \.unsaved) {
             HStack(spacing: 3) {
@@ -394,6 +403,7 @@ struct OriginPill: View {
     let def: PreferenceDef
     let origins: [PrefOrigin]
     let index: Int
+    var showName = true
     @State private var editing = false
 
     private var origin: PrefOrigin { origins[index] }
@@ -415,11 +425,7 @@ struct OriginPill: View {
                             .fixedSize(horizontal: true, vertical: false)
                     }
                 } else {
-                    if let icon = state.icon(of: origin.profile) {
-                        Image(systemName: icon)
-                    } else {
-                        Text(state.label(of: origin.profile))
-                    }
+                    ProfileMark(name: origin.profile, showName: showName)
                     Text(state.formatted(def, origin.value))
                     .lineLimit(1).truncationMode(.tail)
                         .frame(maxWidth: 110, alignment: .leading)
@@ -456,7 +462,7 @@ struct OriginPill: View {
         let live = state.liveValue(def)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
-                if !state.simpleMode { ProfileChip(name: origin.profile) }
+                if !state.simpleMode { ProfileChip(name: origin.profile, showName: true) }
                 Text(def.title).font(.headline)
             }
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
@@ -621,7 +627,7 @@ struct MenuBarAppsSection: View {
             ForEach(entries, id: \.name) { entry in
                 HStack(spacing: 10) {
                     Text(entry.name)
-                    if entry.origin != target { ProfileChip(name: entry.origin) }
+                    if entry.origin != target { ProfileChip(name: entry.origin, showName: true) }
                     Spacer()
                     Picker("", selection: Binding(
                         get: { entry.visibility },

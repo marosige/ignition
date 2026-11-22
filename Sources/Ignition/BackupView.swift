@@ -172,7 +172,7 @@ struct BackupView: View {
                                         if let detail = change.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
                                     }
                                     Spacer()
-                                    if !state.simpleMode { ProfileChip(name: change.profile) }
+                                    if !state.simpleMode { ProfileChip(name: change.profile, showName: true) }
                                 }
                                 .padding(.horizontal, 14).padding(.vertical, 8)
                             }

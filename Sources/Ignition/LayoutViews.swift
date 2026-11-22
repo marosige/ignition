@@ -197,7 +197,7 @@ struct CopyFromProfileMenu: View {
     private var menu: some View {
         Button {
             AddButton.popUp(sources.map { source in
-                .init(title: "\(source.name.capitalized) · \(source.summary)", symbol: state.icon(of: source.name) ?? "square.stack.3d.up") {
+                .init(title: "\(source.name.capitalized) · \(source.summary)", symbol: state.symbol(of: source.name)) {
                     onCopy(source.name)
                 }
             })

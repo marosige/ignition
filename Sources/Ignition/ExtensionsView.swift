@@ -102,7 +102,7 @@ struct ExtensionsView: View {
                 Menu("Add to…") {
                     ForEach(state.profileNames, id: \.self) { name in
                         Button { add(tool, clean, to: name) } label: {
-                            Label(state.label(of: name), systemImage: state.icon(of: name) ?? "square.stack.3d.up")
+                            Label(state.label(of: name), systemImage: state.symbol(of: name))
                         }
                     }
                 }

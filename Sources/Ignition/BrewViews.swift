@@ -480,8 +480,6 @@ struct PackagePills: View {
     let ref: PackageRef
     var comment: String?
     var editable = true
-    /// Show the profile's name next to its icon (the detail page has room for it).
-    var showNames = false
 
     var body: some View {
         if ref.isIgnitionTool {
@@ -507,17 +505,33 @@ struct PackagePills: View {
             !have.contains(name) && !state.resolve([name]).contains(where: have.contains)
         }
         HStack(spacing: 5) {
-            ForEach(have, id: \.self) { name in
-                if editable {
-                    PackagePill(ref: ref, profile: name, showName: showNames)
-                } else {
-                    ProfileChip(name: name, dimmed: !state.layers.contains(name), showName: showNames)
+            if !have.isEmpty {
+                // Icon and name while they fit, else icon or first letter; a great many wrap into lines.
+                WidthCap(cap: 320) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) { pills(have, names: true) }
+                        HStack(spacing: 5) { pills(have, names: false) }
+                        ChipFlowLayout(spacing: 5) { pills(have, names: false) }
+                    }
                 }
             }
             if editable {
                 AddPill(targets: missing, highlight: have.isEmpty, help: have.isEmpty ? "Not in any profile – add it to one" : "Add to another profile") { name in
                     store.add(ref, comment: comment, to: name, state: state)
                 }
+            }
+        }
+        // The pills get their room before the description does.
+        .layoutPriority(1)
+    }
+
+    @ViewBuilder
+    private func pills(_ have: [String], names: Bool) -> some View {
+        ForEach(have, id: \.self) { name in
+            if editable {
+                PackagePill(ref: ref, profile: name, showName: names)
+            } else {
+                ProfileChip(name: name, dimmed: !state.layers.contains(name), showName: names)
             }
         }
     }
@@ -1098,7 +1112,7 @@ struct InstalledView: View {
                 }
             }
         } label: {
-            Label(memory.profile.map { state.label(of: $0) } ?? "All Profiles", systemImage: "square.stack.3d.up")
+            Label(memory.profile.map { state.label(of: $0) } ?? "All Profiles", systemImage: memory.profile.map { state.symbol(of: $0) } ?? "square.stack.3d.up")
         }
         .labelStyle(.titleAndIcon)
         .help("Show the apps of one profile")

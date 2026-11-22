@@ -147,7 +147,7 @@ struct AddToProfileButton: View {
                         store.add(ref, comment: comment, to: name, state: state)
                     } label: {
                         Label(state.layers.contains(name) ? state.title(of: name) : "\(state.title(of: name)) (not on this Mac)",
-                              systemImage: state.icon(of: name) ?? "square.stack.3d.up")
+                              systemImage: state.symbol(of: name))
                     }
                 }
             } label: {
@@ -174,7 +174,7 @@ struct ProfileMoveMenu: View {
             Menu {
                 ForEach(others, id: \.self) { target in
                     Button { onMove(target) } label: {
-                        Label(state.title(of: target), systemImage: state.icon(of: target) ?? "square.stack.3d.up")
+                        Label(state.title(of: target), systemImage: state.symbol(of: target))
                     }
                 }
             } label: {

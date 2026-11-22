@@ -329,8 +329,9 @@ struct DeviceCard: View {
                     }
                     // The profiles this Mac follows, as their icons; the names are in the details.
                     if !state.simpleMode {
-                        ChipFlowLayout(spacing: 4) {
-                            ForEach(state.layers, id: \.self) { name in ProfileChip(name: name) }
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 4) { ForEach(state.layers, id: \.self) { ProfileChip(name: $0, showName: true) } }
+                            ChipFlowLayout(spacing: 4) { ForEach(state.layers, id: \.self) { ProfileChip(name: $0) } }
                         }
                     }
                 }

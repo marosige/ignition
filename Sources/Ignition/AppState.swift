@@ -247,6 +247,13 @@ final class AppState: ObservableObject {
         return icon
     }
 
+    /// The symbol that stands for a profile in menus: its icon, else its first letter.
+    func symbol(of name: String) -> String {
+        if let icon = icon(of: name) { return icon }
+        let letter = name.lowercased().folding(options: .diacriticInsensitive, locale: nil).prefix(1)
+        return letter.first.map { $0.isASCII && ($0.isLetter || $0.isNumber) } == true ? "\(letter).circle" : "circle"
+    }
+
     func setIcon(_ symbol: String?, of name: String) {
         guard var p = profiles[name] else { return }
         p.icon = symbol

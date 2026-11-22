@@ -1,6 +1,25 @@
 import SwiftUI
 
-/// A profile as a small colored capsule: its icon, or its name when it has none.
+/// Gives its content at most `cap` points of width, and takes no more room than the content needs (unlike
+/// `frame(maxWidth:)`). With `ViewThatFits` inside: names while they fit in the cap, icons when they do not.
+struct WidthCap: Layout {
+    var cap: CGFloat
+
+    private func capped(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: min(proposal.width ?? cap, cap), height: proposal.height)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(capped(proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// A profile as a small colored capsule: icon and name, or (without `showName`) its icon, its first letter when it
+/// has none.
 struct ProfileChip: View {
     @EnvironmentObject var state: AppState
     let name: String
@@ -14,17 +33,39 @@ struct ProfileChip: View {
             if state.simpleMode {
                 Image(systemName: "checkmark")
                 Text("Saved")
-            } else if let icon = state.icon(of: name) {
-                Image(systemName: icon)
-                if showName { Text(state.title(of: name)) }
             } else {
-                Text(state.title(of: name))
+                ProfileMark(name: name, showName: showName)
             }
         }
         .font(.caption2.weight(.semibold))
+        .frame(minWidth: 12)
         .padding(.horizontal, 7).padding(.vertical, 2)
         .background(color.opacity(dimmed ? 0.10 : 0.22), in: .capsule)
         .foregroundStyle(color.opacity(dimmed ? 0.6 : 1))
+    }
+}
+
+/// What stands for a profile inside a pill: icon and name, or only the icon (the first letter when there is none).
+/// The icons share one height, so pills with and without an icon are equally tall. Long names are cut off.
+struct ProfileMark: View {
+    @EnvironmentObject var state: AppState
+    let name: String
+    let showName: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let icon = state.icon(of: name) {
+                Image(systemName: icon).frame(height: 12)
+            } else if !showName {
+                Text(String(name.prefix(1)).uppercased())
+            }
+            if showName {
+                Text(state.title(of: name)).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: 120, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .help(showName ? "" : state.title(of: name))
     }
 }
 
@@ -119,7 +160,7 @@ struct ProfileTargetPicker: View {
             let n = count?(name) ?? 0
             Button { select(name) } label: {
                 Label(state.title(of: name) + (n > 0 ? " (\(n))" : ""),
-                      systemImage: state.device.editingProfile == name ? "checkmark" : (state.icon(of: name) ?? "square.stack.3d.up"))
+                      systemImage: state.device.editingProfile == name ? "checkmark" : state.symbol(of: name))
             }
         }
     }
@@ -173,7 +214,7 @@ struct AddPill: View {
                 ForEach(targets, id: \.self) { name in
                     Button { add(name) } label: {
                         Label(state.layers.contains(name) ? state.label(of: name) : "\(state.label(of: name)) (not on this Mac)",
-                              systemImage: state.icon(of: name) ?? "square.stack.3d.up")
+                              systemImage: state.symbol(of: name))
                     }
                 }
             } label: { pill }
