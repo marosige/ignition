@@ -350,15 +350,28 @@ struct ApplyView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Form {
-                headerSection
-                if firstRun, plan?.isEmpty == false { beforeYouStart }
-                planSections
-                manualAppsSection
-                reminderSection
+            if plan?.isEmpty == true, !running, output.isEmpty, state.effective.packages.manual.allSatisfy({ AppIconIndex.path(for: [$0.name]) != nil }), state.effective.menuBarApps.isEmpty {
+                // Nothing to do: one calm message in the middle instead of an empty list.
+                VStack(spacing: 14) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(.green)
+                    Text("Everything is in place").font(.title.bold())
+                    Text(state.device.lastApplied.map { "Last applied \(ago($0)). This Mac matches \(state.simpleMode ? "your saved setup" : "your profiles")." }
+                         ?? "This Mac matches \(state.simpleMode ? "your saved setup" : "your profiles").")
+                        .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .padding(40)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Form {
+                    headerSection
+                    if firstRun, plan?.isEmpty == false { beforeYouStart }
+                    planSections
+                    manualAppsSection
+                    reminderSection
+                }
+                .formStyle(.grouped)
+                .frame(maxHeight: .infinity)
             }
-            .formStyle(.grouped)
-            .frame(maxHeight: .infinity)
 
             if running || !output.isEmpty { logView }
         }
