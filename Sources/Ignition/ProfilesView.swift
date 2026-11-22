@@ -5,6 +5,8 @@ struct ProfilesView: View {
     @EnvironmentObject var state: AppState
     @State private var creating = false
     @State private var starting = false
+    @State private var merging = false
+    @State private var confirmBack = false
     @State private var editing: String?
 
     private struct Entry: Identifiable { let name: String; let index: Int; var id: String { name } }
@@ -28,8 +30,28 @@ struct ProfilesView: View {
                 ToolbarItem(placement: .primaryAction) {
                     AddButton(help: "Add a profile") { creating = true }
                 }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        var choices: [AddButton.Choice] = []
+                        if state.profileNames.count > 1 {
+                            choices.append(.init(title: "Merge Two Profiles…", symbol: "arrow.triangle.merge") { merging = true })
+                        } else {
+                            choices.append(.init(title: "Back to One Saved Setup…", symbol: "arrow.uturn.backward") { confirmBack = true })
+                        }
+                        AddButton.popUp(choices)
+                    } label: { Label("Profile options", systemImage: "gearshape") }
+                    .help("Merge profiles, or go back to a single saved setup")
+                }
             }
         } }
+        .sheet(isPresented: $merging) { MergeProfilesSheet() }
+        .confirmationDialog("Go back to one saved setup?", isPresented: $confirmBack) {
+            Button("Go Back") { state.backToSaved() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Profile names disappear again and everything is just saved. Nothing saved is lost.")
+        }
         .sheet(isPresented: $creating) { NewProfileSheet() }
         .sheet(isPresented: $starting) { StartProfilesSheet() }
         .sheet(item: Binding(get: { editing.map(EditTarget.init) }, set: { editing = $0?.name })) { target in
@@ -306,6 +328,47 @@ struct StartProfilesSheet: View {
             main.color = state.profileColor(of: name)
             main.icon = state.icon(of: name) ?? "square.stack.3d.up"
         }
+    }
+}
+
+struct MergeProfilesSheet: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var source = ""
+    @State private var target = ""
+
+    /// The first profile (the bottom layer) cannot disappear into another one: it is always the one that stays.
+    private var sources: [String] { state.orderedProfiles.filter { $0 != state.mainProfile } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            InfoBox("Everything the first profile has is added to the second one, with its files, and the first one is removed. Where both set the same thing, the one lower in the Profiles list wins.")
+                .padding(.horizontal, 20).padding(.top, 20)
+            Form {
+                Picker("Merge", selection: $source) {
+                    ForEach(sources, id: \.self) { Text(state.label(of: $0)).tag($0) }
+                }
+                Picker("into", selection: $target) {
+                    ForEach(state.orderedProfiles.filter { $0 != source }, id: \.self) { Text(state.label(of: $0)).tag($0) }
+                }
+            }
+            .formStyle(.grouped)
+            HStack {
+                Button("Cancel") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Merge") { if state.mergeProfile(source, into: target) { dismiss() } }
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(source.isEmpty || target.isEmpty || source == target)
+            }
+            .padding()
+        }
+        .frame(width: 520, height: 340)
+        .onAppear {
+            source = sources.last ?? ""
+            target = state.orderedProfiles.first { $0 != source } ?? ""
+        }
+        .onChange(of: source) { _, new in if target == new { target = state.orderedProfiles.first { $0 != new } ?? "" } }
     }
 }
 

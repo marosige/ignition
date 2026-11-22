@@ -441,6 +441,59 @@ final class AppState: ObservableObject {
         return true
     }
 
+    /// Puts one profile into another: everything it has is added to `target` (where both set the same thing, the one
+    /// higher in the layering wins), its files move along, and it is removed. Macs that followed it follow `target`.
+    func mergeProfile(_ source: String, into target: String) -> Bool {
+        guard source != target, source != mainProfile, let s = profiles[source], let t = profiles[target] else { return false }
+        let order = orderedProfiles
+        let sourceIsHigher = (order.firstIndex(of: source) ?? 0) > (order.firstIndex(of: target) ?? 0)
+        var merged = Profile.merged(sourceIsHigher ? [t, s] : [s, t])
+        merged.color = t.color; merged.icon = t.icon; merged.main = t.main; merged.extends = t.extends
+        merged.formerNames = t.formerNames + [source] + s.formerNames
+        let fm = FileManager.default
+        let from = AppPaths.dotfilesDir(source), to = AppPaths.dotfilesDir(target)
+        if let walker = fm.enumerator(at: from, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                                      options: [.producesRelativePathURLs]) {
+            for case let url as URL in walker {
+                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard values?.isRegularFile == true || values?.isSymbolicLink == true else { continue }
+                let dest = to.appendingPathComponent(url.relativePath)
+                if fm.fileExists(atPath: dest.path) || (try? fm.destinationOfSymbolicLink(atPath: dest.path)) != nil {
+                    guard sourceIsHigher else { continue }
+                    try? fm.removeItem(at: dest)
+                }
+                try? fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? fm.moveItem(at: from.appendingPathComponent(url.relativePath), to: dest)
+            }
+        }
+        do {
+            try ConfigStore.saveProfile(merged, name: target)
+            for (name, other) in profiles where other.extends == source {
+                var child = other
+                child.extends = target
+                try ConfigStore.saveProfile(child, name: name)
+            }
+            try ConfigStore.deleteProfile(source)
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+        device.profileOrder.removeAll { $0 == source }
+        device.activeProfiles = device.activeProfiles.map { $0 == source ? target : $0 }
+        var seen = Set<String>()
+        device.activeProfiles = device.activeProfiles.filter { seen.insert($0).inserted }
+        if device.editingProfile == source { device.editingProfile = target }
+        reloadProfiles()
+        refreshLive()
+        return true
+    }
+
+    /// Back to one plain "Saved" setup: the only profile is stored under its first name again, without profile names.
+    func backToSaved() {
+        guard profileNames.count == 1, mainProfile != "default" else { return }
+        _ = renameProfile(mainProfile, to: "default")
+    }
+
     func deleteProfile(_ name: String) {
         guard name != mainProfile else { return }
         device.profileOrder.removeAll { $0 == name }
