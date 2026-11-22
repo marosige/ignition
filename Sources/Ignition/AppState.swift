@@ -754,7 +754,7 @@ final class AppState: ObservableObject {
     /// does not list yet.
     var menuBarByHand: [String: MenuBarVisibility] {
         guard let menuBar else { return [:] }
-        guard let items = menuBar.items else { return effective.menuBarApps }
+        guard let items = menuBar.items else { return effective.menuBarApps.filter { MenuBarStore.isInstalled($0.key) } }
         return Dictionary(uniqueKeysWithValues: MenuBarStore.notListedYet(effective.menuBarApps, in: items).map { ($0, .hidden) })
     }
 

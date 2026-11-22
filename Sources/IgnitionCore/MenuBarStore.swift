@@ -153,6 +153,9 @@ public enum MenuBarStore {
         Setup.appPath(named: name).flatMap { Bundle(path: $0)?.bundleIdentifier }
     }
 
+    /// The app is on this Mac.
+    public static func isInstalled(_ name: String) -> Bool { Setup.appPath(named: name) != nil }
+
     /// The saved apps this Mac has differently.
     public static func changes(_ wanted: [String: MenuBarVisibility], in items: [MenuBarItem]) -> [MenuBarChange] {
         wanted.sorted { $0.key < $1.key }.compactMap { name, visibility in
