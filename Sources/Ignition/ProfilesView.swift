@@ -62,13 +62,10 @@ struct ProfilesView: View {
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 8) {
-                InfoBox("Switch on the profiles this Mac uses.")
-                // The order matters when two profiles set the same thing.
-                FieldInfo("The profiles this Mac uses are layered from the top of the list downwards. When two of them set the same thing, the one lower in the list overrides the one above it. Use the arrows on a profile to move it.")
-                    .padding(.top, 12)
+            InfoBox("Switch on the profiles this Mac uses.")
+            if entries.count > 1 {
+                InfoBox("When profiles set the same thing, the lower one wins. Use the arrows to change the order.")
             }
-            .padding(.bottom, 4)
             ForEach(entries) { entry in
                 ProfileCard(name: entry.name, position: entry.index, count: entries.count) { editing = entry.name }
             }
@@ -337,12 +334,12 @@ struct MergeProfilesSheet: View {
     @State private var source = ""
     @State private var target = ""
 
-    /// The first profile (the bottom layer) cannot disappear into another one: it is always the one that stays.
+    /// The profile you started with cannot disappear into another one: it is always the one that stays.
     private var sources: [String] { state.orderedProfiles.filter { $0 != state.mainProfile } }
 
     var body: some View {
         VStack(spacing: 0) {
-            InfoBox("Everything the first profile has is added to the second one, with its files, and the first one is removed. Where both set the same thing, the one lower in the Profiles list wins.")
+            InfoBox("Everything the first profile has is added to the second one, with its files, and the first one is removed. Where both set the same thing, the one lower in the Profiles list wins. The profile you started with stays.")
                 .padding(.horizontal, 20).padding(.top, 20)
             Form {
                 Picker("Merge", selection: $source) {
@@ -403,15 +400,15 @@ struct ProfileCard: View {
                 }
                 Spacer(minLength: 12)
                 // Order: lower overrides higher.
-                if count > 2, position > 0 {
+                if count > 1 {
                     VStack(spacing: 2) {
                         Button { state.moveProfile(name, by: -1) } label: { Image(systemName: "chevron.up") }
-                            .disabled(position <= 1)
+                            .disabled(position <= 0)
                         Button { state.moveProfile(name, by: 1) } label: { Image(systemName: "chevron.down") }
                             .disabled(position >= count - 1)
                     }
                     .buttonStyle(.borderless).controlSize(.small)
-                    .help("Move up or down. A profile lower in the list overrides the ones above it.")
+                    .help("Move up or down. A profile lower in the list wins over the ones above it.")
                 }
                 // With a single profile there is nothing to switch.
                 if state.profileNames.count > 1 {

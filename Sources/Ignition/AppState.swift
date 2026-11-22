@@ -212,6 +212,12 @@ final class AppState: ObservableObject {
             }
             let keyed = rest.map { (name: $0, depth: depth($0, [])) }
             order += keyed.sorted { $0.depth != $1.depth ? $0.depth < $1.depth : $0.name < $1.name }.map(\.name)
+            // Once the order was set by hand it holds every profile, the main one too.
+            if device.profileOrder.contains(mainProfile) {
+                var full: [String] = []
+                for name in device.profileOrder where profiles[name] != nil && !full.contains(name) { full.append(name) }
+                return full + ([mainProfile] + order).filter { !full.contains($0) }
+            }
             return [mainProfile] + order
         }
     }
@@ -223,7 +229,7 @@ final class AppState: ObservableObject {
     }
 
     func moveProfile(_ name: String, by offset: Int) {
-        var order = orderedProfiles.filter { $0 != mainProfile }
+        var order = orderedProfiles
         guard let i = order.firstIndex(of: name), order.indices.contains(i + offset) else { return }
         order.swapAt(i, i + offset)
         device.profileOrder = order
