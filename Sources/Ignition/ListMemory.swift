@@ -7,7 +7,6 @@ import IgnitionCore
 @MainActor
 final class DiscoverMemory: ObservableObject {
     @Published var query = ""
-    @Published var kind: BrewDiscoverView.KindFilter = .all
     @Published var storeResults: [MasEntry] = []
     @Published var searchedStore = ""
 }

@@ -605,21 +605,9 @@ struct BrewDiscoverView: View {
     @State private var centerText = ""
     @FocusState private var toolbarFocused: Bool
 
-    enum KindFilter: String, CaseIterable, Identifiable {
-        case all = "All", apps = "Apps", tools = "Command line", appStore = "App Store"
-        var id: String { rawValue }
-        var kinds: Set<BrewPackage.Kind> {
-            switch self {
-            case .all: return [.cask, .formula]
-            case .apps: return [.cask]
-            case .tools: return [.formula]
-            case .appStore: return []
-            }
-        }
-    }
-
-    private var results: [BrewPackage] { Brew.search(memory.query, in: store.catalog, kinds: memory.kind.kinds) }
-    private var showsStore: Bool { memory.kind == .all || memory.kind == .appStore }
+    /// Always both sources: Homebrew apps and tools, and the App Store.
+    private var results: [BrewPackage] { Brew.search(memory.query, in: store.catalog, kinds: [.cask, .formula]) }
+    private var showsStore: Bool { true }
 
     var body: some View {
         Group {
@@ -631,12 +619,16 @@ struct BrewDiscoverView: View {
                 ContentUnavailableView.search(text: memory.query)
             } else {
                 Form {
-                    ForEach(results) { p in
-                        Button { state.path.append(.brew(p)) } label: {
-                            PackageRow(package: p, installed: store.installedIDs.contains(p.id))
-                                .contentShape(Rectangle())
+                    if !results.isEmpty {
+                        Section("Homebrew") {
+                            ForEach(results) { p in
+                                Button { state.path.append(.brew(p)) } label: {
+                                    PackageRow(package: p, installed: store.installedIDs.contains(p.id))
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        .buttonStyle(.plain)
                     }
                     if showsStore, !memory.storeResults.isEmpty, memory.searchedStore == memory.query {
                         Section("Mac App Store") {
@@ -678,12 +670,12 @@ struct BrewDiscoverView: View {
         .searchable(text: $memory.query, placement: .toolbar, prompt: "Search apps and tools")
         .searchFocused($toolbarFocused)
         .onSubmit(of: .search) { searchStore() }
-        // Where to search, in the middle of the toolbar like the other pages' views.
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Source", selection: $memory.kind) { ForEach(KindFilter.allCases) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
+        // The App Store is searched as you type, a moment after you stop.
+        .task(id: memory.query) {
+            guard memory.query.count > 1 else { return }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            searchStore()
         }
 
         .task {
@@ -701,7 +693,7 @@ struct BrewDiscoverView: View {
             Text("Search Homebrew and the App Store").font(.title2.weight(.semibold))
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                // The big field only searches when you press return, so typing never jumps elsewhere.
+                // The big field searches when you press return, so typing never jumps elsewhere.
                 TextField("", text: $centerText, prompt: Text("Search apps and tools"))
                     .textFieldStyle(.plain)
                     .font(.title3)
@@ -716,7 +708,7 @@ struct BrewDiscoverView: View {
             .padding(.horizontal, 16).padding(.vertical, 11)
             .frame(maxWidth: 440)
             .glassEffect(.regular, in: .capsule)
-            Text("Try “firefox”, “raycast” or “ripgrep”. Press return to include the App Store.")
+            Text("Try “firefox”, “raycast” or “ripgrep”.")
                 .font(.callout).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 28)
