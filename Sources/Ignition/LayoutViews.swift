@@ -321,36 +321,34 @@ struct DockEditorView: View {
         }
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) { ProfileTargetPicker(count: { name in (state.profiles[name]?.dock ?? []).filter { $0.kind == .app || $0.kind == .folder }.count }) }
+            // One menu for everything that fills the list; the call-to-action color while the list is empty.
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("App…") { showPicker = true }
-                    Button("Small spacer") { update { $0.append(DockItem(kind: .spacer)) } }
-                    Button("Large spacer") { update { $0.append(DockItem(kind: .largeSpacer)) } }
                     Button("Folder…") { pickFolder() }
-                } label: { Label("Add", systemImage: "plus") }
-                .labelStyle(.titleAndIcon)
-                .menuIndicator(.hidden)
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItemGroup(placement: .primaryAction) {
-                let unsaved = items.isEmpty
-                Button {
-                    // An empty list has nothing to overwrite, so no question.
-                    if unsaved || importConfirmed { importDock() } else { confirmImport = true }
-                } label: {
-                    Label("Load from This Mac", systemImage: "square.and.arrow.down")
-                }
-                .labelStyle(.titleAndIcon)
-                .modifier(ProminentWhen(on: unsaved))
-                .help("Replace this layout with the Dock as it is on this Mac right now")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                CopyFromProfileMenu(sources: state.profileNames
-                    .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.dock ?? []).isEmpty }
-                    .map { (name: $0, summary: "\(state.profiles[$0]?.dock?.count ?? 0) items") }) { name in
-                        let copied = (state.profiles[name]?.dock ?? []).map { item -> DockItem in var c = item; c.id = UUID(); return c }
-                        update { $0 = copied }
+                    Button("Small Spacer") { update { $0.append(DockItem(kind: .spacer)) } }
+                    Button("Large Spacer") { update { $0.append(DockItem(kind: .largeSpacer)) } }
+                    Divider()
+                    Button("Load from This Mac") {
+                        // An empty list has nothing to overwrite, so no question.
+                        if items.isEmpty || importConfirmed { importDock() } else { confirmImport = true }
                     }
+                    let sources = state.profileNames.filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.dock ?? []).isEmpty }
+                    if !sources.isEmpty {
+                        Menu("Copy from Profile") {
+                            ForEach(sources, id: \.self) { name in
+                                Button(state.label(of: name)) {
+                                    let copied = (state.profiles[name]?.dock ?? []).map { item -> DockItem in var c = item; c.id = UUID(); return c }
+                                    update { $0 = copied }
+                                }
+                            }
+                        }
+                    }
+                } label: { Label("Add", systemImage: "plus") }
+                .labelStyle(.iconOnly)
+                .help("Add")
+                .menuIndicator(.hidden)
+                .modifier(ProminentWhen(on: items.isEmpty))
             }
         } }
         .confirmationDialog("Replace this layout with this Mac's Dock?", isPresented: $confirmImport, titleVisibility: .visible) {
@@ -481,7 +479,8 @@ struct LoginAppsView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button { showPicker = true } label: { Label("Add", systemImage: "plus") }
-                    .labelStyle(.titleAndIcon)
+                    .labelStyle(.iconOnly)
+                    .help("Add")
             }
             ToolbarItem(placement: .primaryAction) {
                 Button { Task { await loadFromMac() } } label: {
@@ -604,34 +603,36 @@ struct FinderSidebarView: View {
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) { ProfileTargetPicker(count: { name in state.profiles[name]?.finderSidebar?.count ?? 0 }) }
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    let panel = NSOpenPanel()
-                    panel.canChooseDirectories = true
-                    panel.canChooseFiles = false
-                    if panel.runModal() == .OK, let url = panel.url {
-                        update { $0.append(SidebarItem(name: url.lastPathComponent, path: collapseTilde(url.path))) }
+                Menu {
+                    Button("Folder…") {
+                        let panel = NSOpenPanel()
+                        panel.canChooseDirectories = true
+                        panel.canChooseFiles = false
+                        if panel.runModal() == .OK, let url = panel.url {
+                            update { $0.append(SidebarItem(name: url.lastPathComponent, path: collapseTilde(url.path))) }
+                        }
+                    }
+                    Divider()
+                    Button("Load from This Mac") {
+                        if let current = Setup.currentSidebar() { update { $0 = current } }
+                        else { state.errorMessage = "Install the mysides tool first (it is in the Software list)." }
+                    }
+                    let sources = state.profileNames.filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }
+                    if !sources.isEmpty {
+                        Menu("Copy from Profile") {
+                            ForEach(sources, id: \.self) { name in
+                                Button(state.label(of: name)) {
+                                    let copied = (state.profiles[name]?.finderSidebar ?? []).map { item -> SidebarItem in var c = item; c.id = UUID(); return c }
+                                    update { $0 = copied }
+                                }
+                            }
+                        }
                     }
                 } label: { Label("Add", systemImage: "plus") }
-                .labelStyle(.titleAndIcon)
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                let unsaved = (state.editing.finderSidebar ?? []).isEmpty
-                Button {
-                    if let current = Setup.currentSidebar() { update { $0 = current } }
-                    else { state.errorMessage = "Install the mysides tool first (it is in the Software list)." }
-                } label: { Label("Load from This Mac", systemImage: "square.and.arrow.down") }
-                .labelStyle(.titleAndIcon)
-                .modifier(ProminentWhen(on: unsaved))
-                .help("Replace this list with the Finder favorites as they are on this Mac right now")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                CopyFromProfileMenu(sources: state.profileNames
-                    .filter { $0 != state.device.editingProfile && !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }
-                    .map { (name: $0, summary: "\(state.profiles[$0]?.finderSidebar?.count ?? 0) folders") }) { name in
-                        let copied = (state.profiles[name]?.finderSidebar ?? []).map { item -> SidebarItem in var c = item; c.id = UUID(); return c }
-                        update { $0 = copied }
-                    }
+                .labelStyle(.iconOnly)
+                .help("Add")
+                .menuIndicator(.hidden)
+                .modifier(ProminentWhen(on: (state.editing.finderSidebar ?? []).isEmpty))
             }
         } }
     }
