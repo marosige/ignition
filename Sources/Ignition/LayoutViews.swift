@@ -482,6 +482,7 @@ struct LoginAppsView: View {
                 Button { showPicker = true } label: { Label("Add", systemImage: "plus") }
                     .labelStyle(.titleAndIcon)
             }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
                 Button { Task { await loadFromMac() } } label: {
                     if loading { ProgressView().controlSize(.small) }
