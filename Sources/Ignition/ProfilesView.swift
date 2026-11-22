@@ -8,6 +8,10 @@ struct ProfilesView: View {
     @State private var merging = false
     @State private var confirmBack = false
     @State private var editing: String?
+    @State private var dragging: String?
+    @State private var dragY: CGFloat = 0
+    @State private var dropTarget: String?
+    @State private var frames: [String: CGRect] = [:]
 
     private struct Entry: Identifiable { let name: String; let index: Int; var id: String { name } }
     private var entries: [Entry] {
@@ -67,9 +71,44 @@ struct ProfilesView: View {
                 InfoBox("When profiles set the same thing, the lower one wins. Drag a profile to change the order.")
             }
             ForEach(entries) { entry in
-                ProfileCard(name: entry.name, position: entry.index, count: entries.count) { editing = entry.name }
+                ProfileCard(name: entry.name, position: entry.index, count: entries.count,
+                            dragOffset: dragging == entry.name ? dragY : 0,
+                            isTarget: dragging != nil && dragging != entry.name && dropTarget == entry.name,
+                            onDrag: { y in drag(entry.name, y) },
+                            onDrop: { y in drop(entry.name, y) }) { editing = entry.name }
             }
         }
+        .coordinateSpace(name: "profile-list")
+        .onPreferenceChange(CardFrames.self) { frames = $0 }
+    }
+
+    /// The card under the dragged one's middle, if any.
+    private func target(for name: String, _ y: CGFloat) -> Entry? {
+        guard let frame = frames[name] else { return nil }
+        let middle = frame.midY + y
+        let cards = entries.compactMap { entry in frames[entry.name].map { (entry, $0) } }
+        if let hit = cards.first(where: { $0.1.minY <= middle && middle <= $0.1.maxY }) { return hit.0 }
+        if let first = cards.first, middle < first.1.minY { return first.0 }
+        return cards.last?.0
+    }
+
+    private func drag(_ name: String, _ y: CGFloat) {
+        dragging = name
+        dragY = y
+        dropTarget = target(for: name, y)?.name
+    }
+
+    private func drop(_ name: String, _ y: CGFloat) {
+        if let hit = target(for: name, y), hit.name != name { state.moveProfile(name, to: hit.index) }
+        withAnimation(.snappy) { dragging = nil; dragY = 0; dropTarget = nil }
+    }
+}
+
+/// Where each profile card sits in the list, so a dragged card knows which one it is over.
+private struct CardFrames: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { $1 }
     }
 }
 
@@ -378,20 +417,26 @@ struct ProfileCard: View {
     /// Place in the layering (0 = the bottom layer).
     var position = 0
     var count = 1
+    /// How far the card is dragged from its place (0 when it is not the one being dragged).
+    var dragOffset: CGFloat = 0
+    /// Another card is being dragged over this one.
+    var isTarget = false
+    var onDrag: (CGFloat) -> Void = { _ in }
+    var onDrop: (CGFloat) -> Void = { _ in }
     let onEdit: () -> Void
-    @State private var dropping = false
     @State private var overTile = false
 
     var body: some View {
         let color = state.color(of: name)
-        card(handle: true)
-            .overlay { if dropping { RoundedRectangle(cornerRadius: 20).strokeBorder(color, lineWidth: 2) } }
+        card
+            .background(GeometryReader { proxy in
+                Color.clear.preference(key: CardFrames.self, value: [name: proxy.frame(in: .named("profile-list"))])
+            })
+            .overlay { if isTarget { RoundedRectangle(cornerRadius: 20).strokeBorder(color, lineWidth: 2) } }
+            .offset(y: dragOffset)
+            .shadow(color: .black.opacity(dragOffset == 0 ? 0 : 0.35), radius: 14, y: 6)
+            .zIndex(dragOffset == 0 ? 0 : 1)
             .onTapGesture(perform: onEdit)
-            .dropDestination(for: String.self) { items, _ in
-                guard count > 1, let dragged = items.first else { return false }
-                state.moveProfile(dragged, to: position)
-                return true
-            } isTargeted: { dropping = $0 }
             .contextMenu {
                 Button("Edit…", action: onEdit)
             }
@@ -402,7 +447,7 @@ struct ProfileCard: View {
         let color = state.color(of: name)
         return ProfileTile(color: color, icon: state.icon(of: name), name: name)
             .overlay {
-                if count > 1, overTile {
+                if count > 1, overTile || dragOffset != 0 {
                     RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.35))
                         .overlay { Image(systemName: "line.3.horizontal").font(.title2.weight(.semibold)).foregroundStyle(.white) }
                 }
@@ -411,19 +456,18 @@ struct ProfileCard: View {
                 overTile = inside
                 if count > 1 { if inside { NSCursor.openHand.push() } else { NSCursor.pop() } }
             }
+            .gesture(count > 1 ? DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                .onChanged { onDrag($0.translation.height) }
+                .onEnded { onDrop($0.translation.height) } : nil)
             .help(count > 1 ? "Drag to change the order. A profile lower in the list wins over the ones above it." : "")
     }
 
-    private func card(handle: Bool) -> some View {
+    private var card: some View {
         let on = state.layers.contains(name)
         let needed = state.requiredBy(name)
         let color = state.color(of: name)
         return HStack(spacing: 16) {
-                Group {
-                    if handle && count > 1 {
-                        tile.draggable(name) { AnyView(card(handle: false)).frame(width: 700).opacity(0.95) }
-                    } else { tile }
-                }
+                tile
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(name.capitalized).font(.title3.weight(.semibold))
