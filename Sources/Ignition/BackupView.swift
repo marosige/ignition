@@ -150,54 +150,71 @@ struct BackupView: View {
     @State private var changes: [PlanChange] = []
 
     var body: some View {
-        Form {
-            Section {
-                if changes.isEmpty {
-                    Label(state.lastBackup == nil ? "Nothing saved yet" : "Nothing changed since the last backup",
-                          systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
-                } else {
-                    ForEach(changes) { change in
-                        HStack(spacing: 10) {
-                            Image(systemName: change.kind.symbol).foregroundStyle(change.kind.color)
-                            Image(systemName: change.symbol).foregroundStyle(.secondary).frame(width: 20)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(change.title)
-                                if let detail = change.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
-                            }
-                            Spacer()
-                            if !state.simpleMode { ProfileChip(name: change.profile) }
-                        }
-                    }
-                }
-            } header: {
-                Text(state.lastBackup == nil ? "To Back Up" : "Changes Since the Last Backup")
-            }
-            if !state.backupHistory.isEmpty {
-                Section("History") {
-                    ForEach(state.backupHistory) { entry in
-                        DisclosureGroup {
-                            ForEach(Array(entry.changes.prefix(40).enumerated()), id: \.offset) { _, title in
-                                Text(title).font(.callout).foregroundStyle(.secondary)
-                            }
-                            if entry.changes.count > 40 { Text("and \(entry.changes.count - 40) more").font(.caption).foregroundStyle(.tertiary) }
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(entry.date.formatted(date: .abbreviated, time: .shortened))
-                                    Text(entry.file).font(.caption).foregroundStyle(.secondary)
+        ScrollView {
+            VStack(spacing: 24) {
+                BackupHeader()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(state.lastBackup == nil ? "To Back Up" : "Changes Since the Last Backup")
+                        .font(.headline).foregroundStyle(.secondary)
+                    VStack(spacing: 0) {
+                        if changes.isEmpty {
+                            Label(state.lastBackup == nil ? "Nothing saved yet" : "Nothing changed since the last backup",
+                                  systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.secondary).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            ForEach(Array(changes.enumerated()), id: \.element.id) { index, change in
+                                if index > 0 { Divider() }
+                                HStack(spacing: 10) {
+                                    Image(systemName: change.kind.symbol).foregroundStyle(change.kind.color)
+                                    Image(systemName: change.symbol).foregroundStyle(.secondary).frame(width: 20)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(change.title)
+                                        if let detail = change.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                                    }
+                                    Spacer()
+                                    if !state.simpleMode { ProfileChip(name: change.profile) }
                                 }
-                                Spacer()
-                                Text("\(entry.changes.count) change\(entry.changes.count == 1 ? "" : "s")")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                .padding(.horizontal, 14).padding(.vertical, 8)
                             }
                         }
-                        .disabled(entry.changes.isEmpty)
+                    }
+                    .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
+                }
+                if !state.backupHistory.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("History").font(.headline).foregroundStyle(.secondary)
+                        VStack(spacing: 0) {
+                            ForEach(Array(state.backupHistory.enumerated()), id: \.element.id) { index, entry in
+                                if index > 0 { Divider() }
+                                DisclosureGroup {
+                                    ForEach(Array(entry.changes.prefix(40).enumerated()), id: \.offset) { _, title in
+                                        Text(title).font(.callout).foregroundStyle(.secondary)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    if entry.changes.count > 40 { Text("and \(entry.changes.count - 40) more").font(.caption).foregroundStyle(.tertiary) }
+                                } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(entry.date.formatted(date: .abbreviated, time: .shortened))
+                                            Text(entry.file).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Text("\(entry.changes.count) change\(entry.changes.count == 1 ? "" : "s")")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .disabled(entry.changes.isEmpty)
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                            }
+                        }
+                        .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
                     }
                 }
             }
+            .padding(.horizontal, 28).padding(.bottom, 40)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
-        .safeAreaInset(edge: .top, spacing: 0) { BackupHeader().padding(.bottom, 10) }
         .navigationTitle("Backup")
         .task(id: "\(state.profilesFingerprint)|\(state.lastBackup?.timeIntervalSince1970 ?? 0)") {
             changes = await Task.detached { await MainActor.run { state.changesSinceBackup() } }.value
@@ -205,7 +222,6 @@ struct BackupView: View {
     }
 }
 
-/// Save to ZIP and Load from ZIP, with the last backup time and the confirmation before loading.
 /// The top of both sides of Save & Sync (backup file, GitHub sign-in): the same icon, title and subtitle in the
 /// same place, so switching the segment changes the content and nothing else.
 struct SyncHeader: View {
@@ -225,8 +241,7 @@ struct SyncHeader: View {
                 Text(subtitle).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity)
         .padding(.top, 40)
     }
 }
@@ -253,7 +268,7 @@ struct BackupHeader: View {
             }
             .controlSize(.large)
             InfoBox("Keep the file off this Mac, for example in iCloud Drive or on a USB drive.")
-                .frame(maxWidth: 460)
+                .frame(maxWidth: 520)
         }
     }
 }
