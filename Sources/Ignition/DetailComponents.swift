@@ -187,15 +187,26 @@ struct ProfileMoveMenu: View {
 }
 
 
-/// The icon for an app that is not installed on this Mac: the same dashed tile everywhere (Dock, login apps…).
+/// The icon for an app that is not installed on this Mac: its saved icon (from the repository) in a faded tile, or
+/// the same dashed tile everywhere (Dock, login apps…) when none is saved yet.
 struct MissingAppIcon: View {
+    @EnvironmentObject var state: AppState
+    var name: String = ""
     var size: CGFloat = 26
     var body: some View {
-        Image(systemName: "questionmark.app.dashed")
-            .font(.system(size: size * 0.62))
-            .foregroundStyle(.orange)
-            .frame(width: size, height: size)
-            .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: size * 0.24))
-            .help("Not installed on this Mac")
+        let _ = state.iconRevision
+        if let image = AppIconStore.image(for: name) {
+            Image(nsImage: image).resizable().interpolation(.high)
+                .frame(width: size, height: size)
+                .opacity(0.55).saturation(0.6)
+                .help("Not installed on this Mac")
+        } else {
+            Image(systemName: "questionmark.app.dashed")
+                .font(.system(size: size * 0.62))
+                .foregroundStyle(.orange)
+                .frame(width: size, height: size)
+                .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: size * 0.24))
+                .help("Not installed on this Mac")
+        }
     }
 }

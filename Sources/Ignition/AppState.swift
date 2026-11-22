@@ -111,6 +111,10 @@ final class AppState: ObservableObject {
     @Published var changeCount = 0
     private var changeCountTask: Task<Void, Never>?
     private var changesTask: Task<Void, Never>?
+    private var iconsTask: Task<Void, Never>?
+    /// Bumped when saved app icons changed, so lists redraw them.
+    @Published var iconRevision = 0
+    private var someUnreadable = false
     /// What the Apply page found for the plan with this fingerprint (how many things it would do).
     @Published var planCheck: (fingerprint: String, count: Int)?
     @Published var commits: [String] = []
@@ -306,6 +310,7 @@ final class AppState: ObservableObject {
         }
         // A profile that cannot be read stays out of the app, so it can never be overwritten by an empty one.
         profiles = loaded
+        someUnreadable = !unreadable.isEmpty
         profileNames = sortedProfileNames()
         // One that was renamed on another Mac: this Mac goes on with it under its new name.
         func today(_ name: String) -> String {
@@ -328,6 +333,7 @@ final class AppState: ObservableObject {
             device.editingProfile = layers.last ?? mainProfile
         }
         saveDevice()
+        syncIcons()
         refreshChanges()
     }
 
@@ -353,7 +359,30 @@ final class AppState: ObservableObject {
         guard let profile = profiles[name] else { return }
         do { try ConfigStore.saveProfile(profile, name: name) }
         catch { errorMessage = error.localizedDescription }
+        syncIcons()
         refreshChanges()
+    }
+
+    /// Keeps the saved app icons (Dock and login apps of every profile) up to date, and deletes the ones nothing uses.
+    func syncIcons() {
+        iconsTask?.cancel()
+        iconsTask = Task {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled, !profiles.isEmpty, !someUnreadable else { return }
+            var names: [String] = []
+            var dockPaths: [String: String] = [:]
+            for profile in profiles.values {
+                for item in profile.dock ?? [] where item.kind == .app {
+                    names.append(item.title)
+                    let path = expandTilde(item.path ?? "")
+                    if FileManager.default.fileExists(atPath: path) { dockPaths[AppIconStore.key(item.title)] = path }
+                }
+                names += profile.startup.apps
+            }
+            let apps = names.map { name in (name: name, path: dockPaths[AppIconStore.key(name)] ?? AppIconIndex.path(for: [name])) }
+            let changed = await Task.detached(priority: .utility) { AppIconStore.sync(apps: apps) }.value
+            if changed { iconRevision += 1; refreshChanges() }
+        }
     }
 
     /// How a typed profile name is stored.

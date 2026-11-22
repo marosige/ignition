@@ -226,7 +226,7 @@ struct DockEditorView: View {
             case .app:
                 let path = expandTilde(item.path ?? "")
                 let exists = FileManager.default.fileExists(atPath: path)
-                if exists { AppIcon(path: path, size: 26) } else { MissingAppIcon() }
+                if exists { AppIcon(path: path, size: 26) } else { MissingAppIcon(name: item.title) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title)
                     if !exists {
@@ -586,7 +586,7 @@ struct LoginAppsView: View {
     private func row(_ name: String, removable: Bool = true) -> some View {
         HStack(spacing: 12) {
             let path = AppIconIndex.path(for: [name])
-            if let path { AppIcon(path: path, size: 26) } else { MissingAppIcon() }
+            if let path { AppIcon(path: path, size: 26) } else { MissingAppIcon(name: name) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(name)
                 if path == nil, removable { Text("Not installed on this Mac").font(.caption).foregroundStyle(.orange) }
