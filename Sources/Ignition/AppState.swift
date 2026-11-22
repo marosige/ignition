@@ -838,6 +838,8 @@ final class AppState: ObservableObject {
             return r.ok ? nil : r.combined
         }
         connected = FileManager.default.fileExists(atPath: AppPaths.repo.appendingPathComponent(".git").path)
+        // Just signed in: the Save & Sync page opens on GitHub (the backup file stays one click away).
+        if connected, device.syncMode != "github" { device.syncMode = "github"; saveDevice() }
         let out = await Task.detached { sync.sync(push: false) }.value
         if case .failed(let m) = out, !m.isEmpty { errorMessage = m }
         if case .conflicts = out { navigate(to: .sync) }

@@ -6,9 +6,14 @@ import IgnitionCore
 // MARK: - State
 
 extension AppState {
-    /// Sync through a GitHub repository (the default), or work locally and keep ZIP backups.
-    /// Sync through GitHub when chosen, or when an older setup already has a repository; else backup files.
-    var usesGitHub: Bool { device.syncMode == "github" || (device.syncMode == nil && !device.repository.isEmpty) }
+    /// Signed in to GitHub (the repository is connected): then the app talks about Save & Sync everywhere, and the
+    /// backup file is one more thing inside it. Without it, it is always Backup.
+    var usesGitHub: Bool { connected }
+
+    /// What the Save & Sync page shows: the GitHub side (sync, or the sign-in while it is chosen) or the backup file.
+    var showsGitHubPage: Bool {
+        connected ? device.syncMode != "local" : device.syncMode == "github"
+    }
 
     func setSyncMode(_ mode: String) {
         device.syncMode = mode
@@ -282,14 +287,14 @@ struct SaveSyncView: View {
 
     var body: some View {
         Group {
-            if !state.usesGitHub { BackupView() }
+            if !state.showsGitHubPage { BackupView() }
             else if state.sync == nil || !state.connected { ConnectionSheet(inline: true) }
             else { SyncView() }
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Keep the setup in", selection: Binding(
-                    get: { state.usesGitHub },
+                    get: { state.showsGitHubPage },
                     set: { state.setSyncMode($0 ? "github" : "local") })) {
                     Text("Backup File").tag(false)
                     Text("GitHub").tag(true)
