@@ -10,10 +10,10 @@ struct PreferencesView: View {
     let category: PrefCategory
     @EnvironmentObject var memory: SettingsMemory
 
-    /// Remembered per page, so it is still there after opening another screen and coming back.
+    /// Remembered for every settings page, so it is still there after opening another page and coming back.
     private var filter: Filter {
-        get { memory.filters[category] ?? (ListMemory.testTab == "profile" ? .planned : .all) }
-        nonmutating set { memory.filters[category] = newValue }
+        get { memory.filter ?? (ListMemory.testTab == "profile" ? .planned : .all) }
+        nonmutating set { memory.filter = newValue }
     }
 
     enum Filter: String, CaseIterable, Identifiable {
@@ -29,8 +29,8 @@ struct PreferencesView: View {
     private var plannedCount: Int { defs.filter { state.isPlanned($0) }.count }
 
     private var profileFilter: String? {
-        get { memory.profileFilters[category] ?? nil }
-        nonmutating set { memory.profileFilters[category] = newValue }
+        get { memory.profileFilter }
+        nonmutating set { memory.profileFilter = newValue }
     }
 
     private func visible(_ def: PreferenceDef) -> Bool {
@@ -651,9 +651,17 @@ struct MenuBarAppsSection: View {
 /// over what is not saved yet; it is not in the sidebar, where each category has its own page.
 struct AllSettingsView: View {
     @EnvironmentObject var state: AppState
-    @State private var filter: PreferencesView.Filter = .open
+    @EnvironmentObject var memory: SettingsMemory
+    /// The same choice as on the category pages (this page starts on "No profile" until one was made).
+    private var filter: PreferencesView.Filter {
+        get { memory.filter ?? .open }
+        nonmutating set { memory.filter = newValue }
+    }
     /// On the "In a profile" tab: one profile's settings (nil: any).
-    @State private var profile: String?
+    private var profile: String? {
+        get { memory.profileFilter }
+        nonmutating set { memory.profileFilter = newValue }
+    }
 
     private var categories: [PrefCategory] { PrefCategory.allCases.filter { !PreferenceCatalog.defs(in: $0).isEmpty } }
 
@@ -713,7 +721,7 @@ struct AllSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .profileFilterBar(visible: filter == .planned, selection: $profile, count: { name in
+        .profileFilterBar(visible: filter == .planned, selection: Binding(get: { profile }, set: { profile = $0 }), count: { name in
             PreferenceCatalog.all.filter { def in
                 name.map { state.profiles[$0]?.preferences[def.id] != nil } ?? state.isPlanned(def)
             }.count
@@ -727,7 +735,7 @@ struct AllSettingsView: View {
         .navigationTitle("All Settings")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) {
-                Picker("Show", selection: $filter) {
+                Picker("Show", selection: Binding(get: { filter }, set: { filter = $0 })) {
                     ForEach(PreferencesView.Filter.allCases) { Text($0.title(simple: state.simpleMode)).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()

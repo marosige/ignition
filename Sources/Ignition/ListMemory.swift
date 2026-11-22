@@ -43,8 +43,10 @@ enum ListMemory {
 
 @MainActor
 final class SettingsMemory: ObservableObject {
-    @Published var filters: [PrefCategory: PreferencesView.Filter] = [:]
-    @Published var profileFilters: [PrefCategory: String?] = [:]
+    /// The tab (All / In a profile / No profile) and the profile picked there: one for every settings page, so what was
+    /// chosen last stays while going from one page to the next. Nil: never chosen yet.
+    @Published var filter: PreferencesView.Filter?
+    @Published var profileFilter: String?
 }
 
 /// Scroll positions by list name.

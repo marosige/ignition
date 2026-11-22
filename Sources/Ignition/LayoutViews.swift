@@ -198,7 +198,11 @@ struct DockEditorView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
     /// Looking at the Dock of this Mac (read only) instead of a profile's.
-    @State private var thisMac = false
+    /// Showing this Mac (read only) or a profile: one choice for the Dock, Finder and login pages.
+    private var thisMac: Bool {
+        get { state.workspaceThisMac ?? false }
+        nonmutating set { state.workspaceThisMac = newValue }
+    }
     @State private var live: [DockItem] = []
 
     private var saved: [DockItem] { state.editing.dock ?? [] }
@@ -311,13 +315,10 @@ struct DockEditorView: View {
                 if let name { state.device.editingProfile = name; state.saveDevice() }
             }), count: { name in name.map { count(state.profiles[$0]?.dock ?? []) } ?? count(live) })
         .navigationTitle("Dock Layout")
-        // Open on the layout this Mac actually uses: the last switched-on profile that has one.
         .onAppear {
-            if let current = state.layers.last(where: { !(state.profiles[$0]?.dock ?? []).isEmpty }),
-               current != state.device.editingProfile { state.device.editingProfile = current }
             live = Setup.currentDock()
             // Nothing saved: start with what there is to save.
-            thisMac = saved.isEmpty
+            if state.workspaceThisMac == nil { thisMac = saved.isEmpty }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in live = Setup.currentDock() }
         .toolbar { PageToolbar {
@@ -470,7 +471,11 @@ struct LoginAppsView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
     /// Looking at the login items of this Mac (read only) instead of a profile's list.
-    @State private var thisMac = false
+    /// Showing this Mac (read only) or a profile: one choice for the Dock, Finder and login pages.
+    private var thisMac: Bool {
+        get { state.workspaceThisMac ?? false }
+        nonmutating set { state.workspaceThisMac = newValue }
+    }
     /// Nil: not read yet, or macOS does not let Ignition read them.
     @State private var live: [String]?
     @State private var loading = false
@@ -504,10 +509,8 @@ struct LoginAppsView: View {
             }), count: { name in name.map { state.profiles[$0]?.startup.apps.count ?? 0 } ?? live?.count ?? 0 })
         .navigationTitle("Login Apps")
         .onAppear {
-            if let current = state.layers.last(where: { !(state.profiles[$0]?.startup.apps ?? []).isEmpty }),
-               current != state.device.editingProfile { state.device.editingProfile = current }
             // Nothing saved: start with what there is to save.
-            thisMac = apps.isEmpty
+            if state.workspaceThisMac == nil { thisMac = apps.isEmpty }
         }
         .task { await load(asking: thisMac) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -650,7 +653,11 @@ struct LoginAppsView: View {
 struct FinderSidebarView: View {
     @EnvironmentObject var state: AppState
     /// Looking at the Finder sidebar of this Mac (read only) instead of a profile's list.
-    @State private var thisMac = false
+    /// Showing this Mac (read only) or a profile: one choice for the Dock, Finder and login pages.
+    private var thisMac: Bool {
+        get { state.workspaceThisMac ?? false }
+        nonmutating set { state.workspaceThisMac = newValue }
+    }
     /// Nil: mysides, which reads the sidebar, is not installed.
     @State private var live: [SidebarItem]?
 
@@ -672,10 +679,8 @@ struct FinderSidebarView: View {
             }), count: { name in name.map { state.profiles[$0]?.finderSidebar?.count ?? 0 } ?? live?.count ?? 0 })
         .navigationTitle("Finder Favorites")
         .onAppear {
-            if let current = state.layers.last(where: { !(state.profiles[$0]?.finderSidebar ?? []).isEmpty }),
-               current != state.device.editingProfile { state.device.editingProfile = current }
             // Nothing saved: start with what there is to save.
-            thisMac = items.isEmpty
+            if state.workspaceThisMac == nil { thisMac = items.isEmpty }
         }
         .task { await load() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await load() } }
@@ -859,10 +864,7 @@ struct DirectoriesView: View {
             }
         } }
         .navigationTitle("Folder Structure")
-        // Open on the profile this Mac follows that actually has folders: its main profile, else the one it builds on.
         .onAppear {
-            if let current = state.layers.last(where: { !(state.profiles[$0]?.directories ?? []).isEmpty }),
-               current != state.device.editingProfile { state.device.editingProfile = current }
         }
         .confirmationDialog(
             "Rename inside the other paths too?",

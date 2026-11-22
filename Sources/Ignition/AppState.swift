@@ -114,6 +114,8 @@ final class AppState: ObservableObject {
     private var iconsTask: Task<Void, Never>?
     /// Bumped when saved app icons changed, so lists redraw them.
     @Published var iconRevision = 0
+    /// Dock, Finder and login pages: This Mac (true) or a profile (false); nil until it was chosen.
+    @Published var workspaceThisMac: Bool?
     private var someUnreadable = false
     /// What the Apply page found for the plan with this fingerprint (how many things it would do).
     @Published var planCheck: (fingerprint: String, count: Int)?
