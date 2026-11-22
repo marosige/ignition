@@ -690,9 +690,8 @@ struct MenuBarAppsSection: View {
     }
 
     private func pill(_ row: Row, _ visibility: MenuBarVisibility, profile: String, wins: Bool, names: Bool) -> some View {
-        // Orange when this Mac has it the other way round (it changes on the next Apply).
         let differs = wins && row.item.map { $0.visibility != visibility } == true
-        let color: Color = differs ? .orange : (state.simpleMode ? .green : state.color(of: profile))
+        let color: Color = state.simpleMode ? .green : state.color(of: profile)
         return Menu {
             Picker("", selection: Binding(get: { visibility }, set: { state.setMenuBar(row.name, $0, in: profile) })) {
                 ForEach(MenuBarVisibility.allCases) { Text($0.label).tag($0) }
