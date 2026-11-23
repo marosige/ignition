@@ -242,7 +242,7 @@ public enum Setup {
     }
 
     /// Where an app is installed, by its name ("Magnet" → /Applications/Magnet.app).
-    static func appPath(named name: String) -> String? {
+    public static func appPath(named name: String) -> String? {
         let fm = FileManager.default
         let roots = ["/Applications", "~/Applications", "/System/Applications", "/Applications/Utilities",
                      "/System/Applications/Utilities"].map(expandTilde)

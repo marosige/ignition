@@ -103,7 +103,9 @@ public struct GitSync {
 
     private var identity: [String] {
         let slug = deviceName.lowercased().filter { $0.isLetter || $0.isNumber }
-        return ["-c", "user.name=Ignition (\(deviceName))", "-c", "user.email=\(slug.isEmpty ? "mac" : slug)@ignition.local", "-c", "core.editor=true"]
+        return ["-c", "user.name=Ignition (\(deviceName))", "-c", "user.email=\(slug.isEmpty ? "mac" : slug)@ignition.local", "-c", "core.editor=true",
+                // Names with accents come back as they are, not as "\\303\\263".
+                "-c", "core.quotepath=off"]
     }
 
     @discardableResult
@@ -170,6 +172,19 @@ public struct GitSync {
             }
     }
 
+    /// Saved app icons (`icons/…`): they only make lists look right, so they travel along with real changes and never
+    /// count as one, and nobody is asked which Mac's drawing of an icon to keep.
+    public func isIcon(_ path: String) -> Bool { path.hasPrefix(configFolder + "/icons/") }
+
+    /// Takes GitHub's side of every icon conflict. Returns the conflicts that are left.
+    private func settleIcons() -> [String] {
+        for file in conflicts() where isIcon(file) {
+            if git(["checkout", "--theirs", "--", file]).ok { git(["add", "--", file]) }
+            else { git(["rm", "--quiet", "--force", "--ignore-unmatch", "--", file]) }   // GitHub deleted it
+        }
+        return conflicts()
+    }
+
     public func conflicts() -> [String] {
         git(["diff", "--name-only", "--diff-filter=U"]).out
             .components(separatedBy: "\n").filter { !$0.isEmpty }
@@ -191,7 +206,7 @@ public struct GitSync {
             let f = git(["fetch", "origin"])
             if !f.ok { info.error = f.combined.isEmpty ? "Cannot reach GitHub" : f.combined }
         }
-        info.changedFiles = changedFiles()
+        info.changedFiles = changedFiles().filter { !isIcon($0) }
         info.conflicts = conflicts()
         info.merging = isMerging
         info.local = commit(of: "HEAD")
@@ -205,6 +220,11 @@ public struct GitSync {
                 let counts = git(["rev-list", "--left-right", "--count", "HEAD...\(remoteRef)"]).out
                     .components(separatedBy: .whitespaces).compactMap(Int.init)
                 if counts.count == 2 { info.ahead = counts[0]; info.behind = counts[1] }
+                // Commits that hold nothing but icons (or nothing at all) are no reason to ask for a save.
+                if info.ahead > 0 {
+                    let own = git(["diff", "--name-only", "\(remoteRef)...HEAD"])
+                    if own.ok, own.out.components(separatedBy: "\n").filter({ !$0.isEmpty }).allSatisfy(isIcon) { info.ahead = 0 }
+                }
             }
         } else if info.local != nil {
             info.ahead = Int(git(["rev-list", "--count", "HEAD"]).out) ?? 1
@@ -217,7 +237,7 @@ public struct GitSync {
     /// Commits local changes, merges what is on GitHub and (optionally) pushes.
     public func sync(push: Bool) -> SyncOutcome {
         if isMerging {
-            let c = conflicts()
+            let c = settleIcons()
             return c.isEmpty ? finishMerge() : .conflicts(c)
         }
         let files = changedFiles()
@@ -239,8 +259,12 @@ public struct GitSync {
                 if (Int(counts) ?? 0) > 0 {
                     let m = git(["merge", "--no-edit", "--allow-unrelated-histories", "-m", "[\(deviceName)] Merge changes from GitHub", "origin/\(branch)"])
                     if !m.ok {
-                        let c = conflicts()
-                        return c.isEmpty ? .failed(m.combined) : .conflicts(c)
+                        guard !conflicts().isEmpty else { return .failed(m.combined) }
+                        let left = settleIcons()
+                        guard left.isEmpty else { return .conflicts(left) }
+                        // Only icons were in the way: the merge can be finished right here.
+                        let done = git(["commit", "--no-edit"])
+                        guard done.ok else { return .failed(done.combined) }
                     }
                 }
             }

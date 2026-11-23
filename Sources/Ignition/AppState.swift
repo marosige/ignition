@@ -195,9 +195,10 @@ final class AppState: ObservableObject {
 
     // MARK: Profiles
 
-    /// With a single profile, items are simply "saved"; profile names and pickers appear once there is a second one.
-    var simpleMode: Bool { profileNames.count <= 1 && mainProfile == "default" }
-    /// The bottom layer. Until it gets a name of its own (with a second profile) it is stored as "default" and shown as "Saved".
+    /// With a single profile that was never named, items are simply "saved"; profile names and pickers appear once it was
+    /// converted to a profile, or there is a second one.
+    var simpleMode: Bool { profileNames.count <= 1 && profiles[mainProfile]?.main != true }
+    /// The profile everything started with. Until it gets a name of its own it is stored as "default" and shown as "Saved".
     var mainProfile: String { profileNames.first ?? "default" }
     /// How a profile is named in a sentence ("Remove from Work", or "Remove from your setup" in simple mode).
     func title(of name: String) -> String { simpleMode ? "your setup" : name.capitalized }
@@ -241,14 +242,6 @@ final class AppState: ObservableObject {
         guard let from = order.firstIndex(of: name), from != index else { return }
         order.remove(at: from)
         order.insert(name, at: min(index, order.count))
-        device.profileOrder = order
-        saveDevice()
-    }
-
-    func moveProfile(_ name: String, by offset: Int) {
-        var order = orderedProfiles
-        guard let i = order.firstIndex(of: name), order.indices.contains(i + offset) else { return }
-        order.swapAt(i, i + offset)
         device.profileOrder = order
         saveDevice()
     }
@@ -393,19 +386,23 @@ final class AppState: ObservableObject {
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled, !profiles.isEmpty, !someUnreadable else { return }
             var names: [String] = []
-            var dockPaths: [String: String] = [:]
+            // Where the app is, by exactly its name: a guess could save another app's icon under this one's name.
+            var known: [String: String] = [:]
+            for item in menuBar?.items ?? [] { if let path = item.path { known[AppIconStore.key(item.name)] = path } }
             for profile in profiles.values {
                 for item in profile.dock ?? [] where item.kind == .app {
                     names.append(item.title)
                     let path = expandTilde(item.path ?? "")
-                    if FileManager.default.fileExists(atPath: path) { dockPaths[AppIconStore.key(item.title)] = path }
+                    if FileManager.default.fileExists(atPath: path) { known[AppIconStore.key(item.title)] = path }
                 }
                 names += profile.startup.apps
                 names += profile.menuBarApps.keys
             }
-            let apps = names.map { name in (name: name, path: dockPaths[AppIconStore.key(name)] ?? AppIconIndex.path(for: [name])) }
-            let changed = await Task.detached(priority: .utility) { AppIconStore.sync(apps: apps) }.value
-            if changed { iconRevision += 1; refreshChanges() }
+            let wanted = names, paths = known
+            let changed = await Task.detached(priority: .utility) {
+                AppIconStore.sync(apps: wanted.map { (name: $0, path: paths[AppIconStore.key($0)] ?? Setup.appPath(named: $0)) })
+            }.value
+            if changed { iconRevision += 1 }
         }
     }
 
@@ -460,13 +457,15 @@ final class AppState: ObservableObject {
     /// From one setup that is just "saved" to profiles: what is saved becomes a profile with a name. More come later.
     func startProfiles(main: ProfileDraft) -> Bool {
         guard renameProfile(mainProfile, to: main.name) else { return false }
+        // Named on purpose, even when the name is the one it already had ("Default").
+        updateProfile(mainProfile) { $0.main = true }
         setColor(main.color, of: mainProfile)
         setIcon(main.icon, of: mainProfile)
         return true
     }
 
     /// Puts one profile into another: everything it has is added to `target` (where both set the same thing, the one
-    /// higher in the layering wins), its files move along, and it is removed. Macs that followed it follow `target`.
+    /// lower in the list wins, as always), its files move along, and it is removed. Macs that followed it follow `target`.
     func mergeProfile(_ source: String, into target: String) -> Bool {
         guard source != target, source != mainProfile, let s = profiles[source], let t = profiles[target] else { return false }
         let order = orderedProfiles
@@ -474,23 +473,9 @@ final class AppState: ObservableObject {
         var merged = Profile.merged(sourceIsHigher ? [t, s] : [s, t])
         merged.color = t.color; merged.icon = t.icon; merged.main = t.main; merged.extends = t.extends
         merged.formerNames = t.formerNames + [source] + s.formerNames
-        let fm = FileManager.default
-        let from = AppPaths.dotfilesDir(source), to = AppPaths.dotfilesDir(target)
-        if let walker = fm.enumerator(at: from, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-                                      options: [.producesRelativePathURLs]) {
-            for case let url as URL in walker {
-                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-                guard values?.isRegularFile == true || values?.isSymbolicLink == true else { continue }
-                let dest = to.appendingPathComponent(url.relativePath)
-                if fm.fileExists(atPath: dest.path) || (try? fm.destinationOfSymbolicLink(atPath: dest.path)) != nil {
-                    guard sourceIsHigher else { continue }
-                    try? fm.removeItem(at: dest)
-                }
-                try? fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? fm.moveItem(at: from.appendingPathComponent(url.relativePath), to: dest)
-            }
-        }
         do {
+            // The source goes last, once everything it had is safely in the target.
+            try Dotfiles.copyFiles(of: source, into: target, overwrite: sourceIsHigher)
             try ConfigStore.saveProfile(merged, name: target)
             for (name, other) in profiles where other.extends == source {
                 var child = other
@@ -514,8 +499,8 @@ final class AppState: ObservableObject {
 
     /// Back to one plain "Saved" setup: the only profile is stored under its first name again, without profile names.
     func backToSaved() {
-        guard profileNames.count == 1, mainProfile != "default" else { return }
-        _ = renameProfile(mainProfile, to: "default")
+        guard profileNames.count == 1, renameProfile(mainProfile, to: "default") else { return }
+        updateProfile(mainProfile) { $0.main = false }
     }
 
     func deleteProfile(_ name: String) {
@@ -855,6 +840,7 @@ final class AppState: ObservableObject {
             // change worth saving, and the change list could not show anything for it anyway.
             let files = await Task.detached(priority: .utility) {
                 sync.changedFiles().filter { path in
+                    if sync.isIcon(path) { return false }
                     guard path.hasSuffix("/profile.json"), path.contains("/profiles/"),
                           let now = sync.fileData(path, at: .working), let before = sync.fileData(path, at: .head),
                           let a = try? ConfigStore.profile(from: now),

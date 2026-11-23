@@ -29,7 +29,8 @@ struct PreferencesView: View {
     private var plannedCount: Int { defs.filter { state.isPlanned($0) }.count }
 
     private var profileFilter: String? {
-        get { memory.profileFilter }
+        // A profile that was deleted or renamed meanwhile is no filter any more.
+        get { memory.profileFilter.flatMap { state.profileNames.contains($0) ? $0 : nil } }
         nonmutating set { memory.profileFilter = newValue }
     }
 
@@ -54,6 +55,7 @@ struct PreferencesView: View {
     private func focus(_ proxy: ScrollViewProxy) {
         guard let id = state.focusPref else { return }
         filter = .all
+        profileFilter = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             withAnimation { proxy.scrollTo(id, anchor: .center) }
         }
@@ -127,7 +129,8 @@ struct PreferencesView: View {
         // What is changed on this Mac and not saved yet, of the rows shown (on "All" too).
         let rows = defs.filter { visible($0) && !state.isPlanned($0) && state.isChangedHere($0) }
             .compactMap { def in state.liveValue(def).map { (def, $0) } }
-        let bar = category == MenuBarSettings.category ? state.unsavedHiddenMenuBarApps : []
+        let showsUnsaved = filter != .planned && profileFilter == nil
+        let bar = category == MenuBarSettings.category && showsUnsaved ? state.unsavedHiddenMenuBarApps : []
         let count = rows.count + bar.count
         let save = { (name: String) in
             if !rows.isEmpty { state.set(rows, in: name) }
@@ -318,8 +321,7 @@ struct SaveToProfileMenu: View {
     }
 
     private var menu: some View {
-        let have = state.origins(for: def).map(\.profile)
-        return Menu {
+        Menu {
             Section(labelled ? "Add to profile" : "Save this Mac's value to") {
                 ForEach(state.profileNames, id: \.self) { name in
                     Button {
@@ -628,7 +630,7 @@ struct MenuBarAppsSection: View {
         HStack(spacing: 10) {
             Label {
                 Text(state.menuBar == .noAccess
-                     ? "With Full Disk Access, Ignition shows and sets this list. Without it, Apply lists what to switch."
+                     ? "With Full Disk Access, Ignition shows and sets this list. Without it, Apply lists what to switch. After an update it may have to be added again."
                      : "This version of macOS keeps the list in a way Ignition does not know yet. Apply lists what to switch.")
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
@@ -638,7 +640,7 @@ struct MenuBarAppsSection: View {
             Spacer()
             if state.menuBar == .noAccess {
                 Button("Allow…") { open(MenuBarSettings.fullDiskURL) }.buttonStyle(.glass)
-                    .help("Switch on Ignition under Full Disk Access, then reopen it")
+                    .help("Switch on Ignition under Full Disk Access, then reopen it. If it is on already (after an update), remove it from that list with − and add it again.")
             }
             Button("Open System Settings") { open(MenuBarSettings.settingsURL) }.buttonStyle(.glass)
         }
@@ -650,7 +652,7 @@ struct MenuBarAppsSection: View {
 
     private func rowView(_ row: Row) -> some View {
         HStack(spacing: 12) {
-            let path = row.item?.path ?? AppIconIndex.path(for: [row.name])
+            let path = row.item?.path ?? Setup.appPath(named: row.name)
             if let path { AppIcon(path: path, size: 22) } else { MissingAppIcon(name: row.name, size: 22) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.name)
@@ -800,7 +802,7 @@ struct AllSettingsView: View {
     }
     /// On the "In a profile" tab: one profile's settings (nil: any).
     private var profile: String? {
-        get { memory.profileFilter }
+        get { memory.profileFilter.flatMap { state.profileNames.contains($0) ? $0 : nil } }
         nonmutating set { memory.profileFilter = newValue }
     }
 
@@ -876,7 +878,7 @@ struct AllSettingsView: View {
         .navigationTitle("All Settings")
         .toolbar { PageToolbar {
             ToolbarItem(placement: .principal) {
-                Picker("Show", selection: Binding(get: { filter }, set: { filter = $0 })) {
+                Picker("Show", selection: Binding(get: { filter }, set: { filter = $0; profile = nil })) {
                     ForEach(PreferencesView.Filter.allCases) { Text($0.title(simple: state.simpleMode)).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()

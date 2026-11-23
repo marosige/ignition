@@ -71,7 +71,7 @@ struct ProfilesView: View {
                 InfoBox("When profiles set the same thing, the lower one wins. Drag a profile to change the order.")
             }
             ForEach(entries) { entry in
-                ProfileCard(name: entry.name, position: entry.index, count: entries.count,
+                ProfileCard(name: entry.name, count: entries.count,
                             dragOffset: dragging == entry.name ? dragY : 0,
                             isTarget: dragging != nil && dragging != entry.name && dropTarget == entry.name,
                             onDrag: { y in drag(entry.name, y) },
@@ -82,14 +82,11 @@ struct ProfilesView: View {
         .onPreferenceChange(CardFrames.self) { frames = $0 }
     }
 
-    /// The card under the dragged one's middle, if any.
+    /// The card closest to the dragged one's middle (between two cards there is a gap that belongs to neither).
     private func target(for name: String, _ y: CGFloat) -> Entry? {
         guard let frame = frames[name] else { return nil }
         let middle = frame.midY + y
-        let cards = entries.compactMap { entry in frames[entry.name].map { (entry, $0) } }
-        if let hit = cards.first(where: { $0.1.minY <= middle && middle <= $0.1.maxY }) { return hit.0 }
-        if let first = cards.first, middle < first.1.minY { return first.0 }
-        return cards.last?.0
+        return entries.filter { frames[$0.name] != nil }.min { abs(frames[$0.name]!.midY - middle) < abs(frames[$1.name]!.midY - middle) }
     }
 
     private func drag(_ name: String, _ y: CGFloat) {
@@ -332,8 +329,7 @@ struct NewProfileSheet: View {
     }
 }
 
-/// From one setup to profiles: first a name for what is saved, then the first other profile. Nothing changes until the
-/// end.
+/// From one setup to profiles: a name for what is saved. Other profiles are added later.
 struct StartProfilesSheet: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
@@ -414,8 +410,6 @@ struct MergeProfilesSheet: View {
 struct ProfileCard: View {
     @EnvironmentObject var state: AppState
     let name: String
-    /// Place in the layering (0 = the bottom layer).
-    var position = 0
     var count = 1
     /// How far the card is dragged from its place (0 when it is not the one being dragged).
     var dragOffset: CGFloat = 0
@@ -452,10 +446,8 @@ struct ProfileCard: View {
                         .overlay { Image(systemName: "line.3.horizontal").font(.title2.weight(.semibold)).foregroundStyle(.white) }
                 }
             }
-            .onHover { inside in
-                overTile = inside
-                if count > 1 { if inside { NSCursor.openHand.push() } else { NSCursor.pop() } }
-            }
+            .onHover { overTile = $0 }
+            .pointerStyle(count > 1 ? (dragOffset == 0 ? .grabIdle : .grabActive) : nil)
             .gesture(count > 1 ? DragGesture(minimumDistance: 3, coordinateSpace: .global)
                 .onChanged { onDrag($0.translation.height) }
                 .onEnded { onDrop($0.translation.height) } : nil)

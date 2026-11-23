@@ -148,6 +148,40 @@ public enum Dotfiles {
         }
     }
 
+    public struct MergeError: LocalizedError {
+        public let path: String
+        public var errorDescription: String? {
+            "“\(path)” is a file in one profile and a folder in the other, so they cannot be merged. Nothing was changed."
+        }
+    }
+
+    /// Copies the files of one profile into another; `overwrite`: where both have a file, this one's wins. Everything is
+    /// checked first, and nothing of `source` is touched: it is only to be deleted once this has succeeded.
+    public static func copyFiles(of source: String, into target: String, overwrite: Bool) throws {
+        let from = AppPaths.dotfilesDir(source), to = AppPaths.dotfilesDir(target)
+        func isFolder(_ url: URL) -> Bool { (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        func exists(_ url: URL) -> Bool { (try? fm.attributesOfItem(atPath: url.path)) != nil }   // a dangling link too
+        let found = files(of: [source]).keys.sorted()
+        for rel in found {
+            if isFolder(to.appendingPathComponent(rel)) { throw MergeError(path: rel) }
+            var parent = (rel as NSString).deletingLastPathComponent
+            while !parent.isEmpty {
+                let url = to.appendingPathComponent(parent)
+                if exists(url), !isFolder(url) { throw MergeError(path: parent) }
+                parent = (parent as NSString).deletingLastPathComponent
+            }
+        }
+        for rel in found {
+            let dest = to.appendingPathComponent(rel)
+            try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if exists(dest) {
+                guard overwrite else { continue }
+                try fm.removeItem(at: dest)
+            }
+            try fm.copyItem(at: from.appendingPathComponent(rel), to: dest)
+        }
+    }
+
     public static func remove(_ e: DotfileEntry) throws {
         if e.state == .linked { try fm.removeItem(at: e.destination) }
         try fm.removeItem(at: e.source)

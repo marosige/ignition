@@ -200,6 +200,7 @@ struct OverviewView: View {
                             saveAll: { target in
                                 state.set(settings.compactMap { def in state.live[def.id].map { (def, $0) } }, in: target)
                             }) {
+                showNotSaved()
                 state.navigate(to: .allSettings)
             })
         }
@@ -209,16 +210,17 @@ struct OverviewView: View {
                             title: "\(hidden.count) hidden menu bar app\(hidden.count == 1 ? " is" : "s are") not saved",
                             detail: hidden.prefix(3).map(\.name).joined(separator: ", ") + (hidden.count > 3 ? "…" : ""),
                             saveAll: { target in state.saveMenuBar(hidden, in: target) }) {
+                showNotSaved()
                 state.navigate(to: .pref(MenuBarSettings.category))
             })
         }
         let refs = store.installed.map(\.ref) + store.masEntries.map { PackageRef.mas($0.id, $0.name) } + store.otherApps.map { PackageRef.manual($0.name) }
         let unused = refs.filter { !$0.isIgnitionTool && store.isInAnyProfile($0, state: state) && !store.isSaved($0, state: state) }
         if !unused.isEmpty {
+            // They are saved, just not for this Mac: to look at, never part of "Save Everything".
             out.append(Todo(id: "unused", signature: "\(unused.count)", symbol: "square.grid.2x2", color: .orange,
                             title: "\(unused.count) app\(unused.count == 1 ? " is" : "s are") only in a profile that is off on this Mac",
-                            detail: "Installed here, but no profile switched on here has \(unused.count == 1 ? "it" : "them"). Save \(unused.count == 1 ? "it" : "them") to a profile this Mac uses, or review.",
-                            saveAll: { target in Task { await store.saveAll(unused, to: target, state: state) } }) {
+                            detail: "Installed here, but no profile switched on here has \(unused.count == 1 ? "it" : "them"). Open to review.") {
                 installedMemory.resetView()
                 installedMemory.profileOffOnly = true
                 state.navigate(to: .brewInstalled)
@@ -316,6 +318,12 @@ struct OverviewView: View {
         }
         out.append(contentsOf: backupTodo)
         return out
+    }
+
+    /// The settings pages open on what is not saved, whatever was looked at last.
+    private func showNotSaved() {
+        settingsMemory.filter = .open
+        settingsMemory.profileFilter = nil
     }
 
     /// Last: is the setup itself safe? (GitHub sync state, or the backup file.)

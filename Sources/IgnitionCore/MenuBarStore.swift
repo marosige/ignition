@@ -183,33 +183,49 @@ public enum MenuBarStore {
         lock.lock()
         defer { lock.unlock() }
         guard AppPaths.isTestRun || FullDiskAccess.granted == true else { throw Failure.noAccess }
-        let data: Data
-        do { data = try Data(contentsOf: file) } catch { throw Failure.notWritten(error.localizedDescription) }
-        let before = try parse(data)
-        let wanted = changes.filter { before[$0.key] != nil && before[$0.key] != $0.value }
-        guard !wanted.isEmpty else { return }
-        let updated = try updating(data, wanted)
-        do { try backUp(data) } catch { throw Failure.notWritten(error.localizedDescription) }
+        func content() throws -> Data {
+            do { return try Data(contentsOf: file) } catch { throw Failure.notWritten(error.localizedDescription) }
+        }
+        func differing(_ data: Data) throws -> [String: Bool] {
+            let now = try parse(data)
+            return changes.filter { now[$0.key] != nil && now[$0.key] != $0.value }
+        }
+        guard try !differing(content()).isEmpty else { return }
 
-        // macOS puts the old list back if Control Center or the preferences daemon still hold it, so the file is only
-        // written while Control Center stands still and the daemon is gone; a second try goes through the same.
+        // Once more if macOS put the old list back.
         for _ in 0..<2 {
-            do { try replaceAndRestart(updated) } catch { throw Failure.notWritten(error.localizedDescription) }
+            try whileControlCenterStandsStill {
+                let data = try content()
+                let wanted = try differing(data)
+                guard !wanted.isEmpty else { return }
+                let updated = try updating(data, wanted)
+                do {
+                    try backUp(data)
+                    try replace(with: updated)
+                } catch { throw Failure.notWritten(error.localizedDescription) }
+            }
             for attempt in 0..<10 {
                 if !AppPaths.isTestRun { Thread.sleep(forTimeInterval: attempt == 0 ? 2 : 1) }
-                guard let now = try? Data(contentsOf: file), let values = try? parse(now) else { continue }
-                if wanted.allSatisfy({ values[$0.key] == $0.value }) { return }
+                if let data = try? content(), let left = try? differing(data), left.isEmpty { return }
             }
         }
         throw Failure.notKept
     }
 
-    private static func replaceAndRestart(_ updated: Data) throws {
-        if !AppPaths.isTestRun { Shell.run("killall", ["-STOP", "ControlCenter"]) }
-        defer { if !AppPaths.isTestRun { Shell.run("killall", ["-9", "ControlCenter"]) } }
-        try replace(with: updated)
-        // Killed, not asked to quit: a daemon that quits politely writes what it remembers back to the file.
-        if !AppPaths.isTestRun { Shell.run("killall", ["-9", "cfprefsd"]) }
+    /// Control Center holds the list and writes it whenever it likes, and the preferences daemon holds it as well. So
+    /// Control Center is paused, what it wrote last gets a moment to reach the file, and after the change both are
+    /// restarted without a chance to write what they remember. macOS starts both again at once.
+    private static func whileControlCenterStandsStill(_ change: () throws -> Void) throws {
+        guard !AppPaths.isTestRun else { return try change() }
+        Shell.run("killall", ["-STOP", "ControlCenter"])
+        Thread.sleep(forTimeInterval: 0.5)
+        do { try change() } catch {
+            // Nothing was written: it just goes on.
+            Shell.run("killall", ["-CONT", "ControlCenter"])
+            throw error
+        }
+        Shell.run("killall", ["-9", "cfprefsd"])
+        Shell.run("killall", ["-9", "ControlCenter"])
     }
 
     /// The whole file in one step, so it is never half written, keeping its permissions.

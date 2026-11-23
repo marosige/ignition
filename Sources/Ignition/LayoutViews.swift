@@ -166,11 +166,25 @@ struct CopyFromProfileMenu: View {
     let sources: [(name: String, summary: String)]
     /// What this Mac has right now (read only), to copy into the list: a short description, and the copy itself.
     var thisMac: (summary: String, copy: () -> Void)?
+    /// The list has something that would be replaced.
+    var replaces = false
     let onCopy: (String) -> Void
+    @State private var asking: (() -> Void)?
 
     var body: some View {
         // Only when there is something to copy: from this Mac, or from another profile.
-        if thisMac != nil || !sources.isEmpty { menu }
+        if thisMac != nil || !sources.isEmpty {
+            menu.alert("Replace what is saved?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
+                Button("Replace") { asking?(); asking = nil }
+                Button("Cancel", role: .cancel) { asking = nil }
+            } message: {
+                Text("The list as it is now is replaced by the copy.")
+            }
+        }
+    }
+
+    private func request(_ copy: @escaping () -> Void) {
+        if replaces { asking = copy } else { copy() }
     }
 
     /// A button like the others in the toolbar, that opens the list of profiles.
@@ -178,11 +192,11 @@ struct CopyFromProfileMenu: View {
         Button {
             var choices: [AddButton.Choice] = []
             if let thisMac {
-                choices.append(.init(title: "This Mac · \(thisMac.summary)", symbol: "desktopcomputer", action: thisMac.copy))
+                choices.append(.init(title: "This Mac · \(thisMac.summary)", symbol: "desktopcomputer") { request(thisMac.copy) })
             }
             choices += sources.map { source in
                 .init(title: "\(source.name.capitalized) · \(source.summary)", symbol: state.symbol(of: source.name)) {
-                    onCopy(source.name)
+                    request { onCopy(source.name) }
                 }
             }
             AddButton.popUp(choices)
@@ -197,12 +211,10 @@ struct CopyFromProfileMenu: View {
 struct DockEditorView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
-    /// Looking at the Dock of this Mac (read only) instead of a profile's.
-    /// Showing this Mac (read only) or a profile: one choice for the Dock, Finder and login pages.
-    private var thisMac: Bool {
-        get { state.workspaceThisMac ?? false }
-        nonmutating set { state.workspaceThisMac = newValue }
-    }
+    /// Showing this Mac (read only) instead of a profile. What was picked in the bar counts for the Dock, Finder and
+    /// login pages; `pageThisMac` is this page's own (nothing saved yet, or just saved) and is not remembered.
+    private var thisMac: Bool { pageThisMac ?? state.workspaceThisMac ?? false }
+    @State private var pageThisMac: Bool?
     @State private var live: [DockItem] = []
 
     private var saved: [DockItem] { state.editing.dock ?? [] }
@@ -311,14 +323,15 @@ struct DockEditorView: View {
         .thisMacBar(selection: Binding(
             get: { thisMac ? nil : state.device.editingProfile },
             set: { name in
-                thisMac = name == nil
+                pageThisMac = nil
+                state.workspaceThisMac = name == nil
                 if let name { state.device.editingProfile = name; state.saveDevice() }
             }), count: { name in name.map { count(state.profiles[$0]?.dock ?? []) } ?? count(live) })
         .navigationTitle("Dock Layout")
         .onAppear {
             live = Setup.currentDock()
             // Nothing saved: start with what there is to save.
-            if state.workspaceThisMac == nil { thisMac = saved.isEmpty }
+            if state.workspaceThisMac == nil { pageThisMac = saved.isEmpty }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in live = Setup.currentDock() }
         .toolbar { PageToolbar {
@@ -330,7 +343,7 @@ struct DockEditorView: View {
                         state.updateProfile(name) { $0.dock = live }
                         state.device.editingProfile = name
                         state.saveDevice()
-                        thisMac = false
+                        pageThisMac = false
                     }
                 }
             } else {
@@ -351,7 +364,7 @@ struct DockEditorView: View {
                         thisMac: live.isEmpty ? nil : ("\(live.count) items", {
                             let copied = live.map { item -> DockItem in var c = item; c.id = UUID(); return c }
                             update { $0 = copied }
-                        })) { name in
+                        }), replaces: !saved.isEmpty) { name in
                             let copied = (state.profiles[name]?.dock ?? []).map { item -> DockItem in var c = item; c.id = UUID(); return c }
                             update { $0 = copied }
                         }
@@ -470,12 +483,10 @@ struct DockEditorView: View {
 struct LoginAppsView: View {
     @EnvironmentObject var state: AppState
     @State private var showPicker = false
-    /// Looking at the login items of this Mac (read only) instead of a profile's list.
-    /// Showing this Mac (read only) or a profile: one choice for the Dock, Finder and login pages.
-    private var thisMac: Bool {
-        get { state.workspaceThisMac ?? false }
-        nonmutating set { state.workspaceThisMac = newValue }
-    }
+    /// Showing this Mac (read only) instead of a profile. What was picked in the bar counts for the Dock, Finder and
+    /// login pages; `pageThisMac` is this page's own (nothing saved yet, or just saved) and is not remembered.
+    private var thisMac: Bool { pageThisMac ?? state.workspaceThisMac ?? false }
+    @State private var pageThisMac: Bool?
     /// Nil: not read yet, or macOS does not let Ignition read them.
     @State private var live: [String]?
     @State private var loading = false
@@ -503,14 +514,15 @@ struct LoginAppsView: View {
         .thisMacBar(selection: Binding(
             get: { thisMac ? nil : state.device.editingProfile },
             set: { name in
-                thisMac = name == nil
+                pageThisMac = nil
+                state.workspaceThisMac = name == nil
                 if let name { state.device.editingProfile = name; state.saveDevice() }
                 else if live == nil { Task { await load(asking: true) } }
             }), count: { name in name.map { state.profiles[$0]?.startup.apps.count ?? 0 } ?? live?.count ?? 0 })
         .navigationTitle("Login Apps")
         .onAppear {
             // Nothing saved: start with what there is to save.
-            if state.workspaceThisMac == nil { thisMac = apps.isEmpty }
+            if state.workspaceThisMac == nil { pageThisMac = apps.isEmpty }
         }
         .task { await load(asking: thisMac) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -526,7 +538,7 @@ struct LoginAppsView: View {
                         state.updateProfile(name) { $0.startup.apps += added }
                         state.device.editingProfile = name
                         state.saveDevice()
-                        thisMac = false
+                        pageThisMac = false
                     }
                 }
             } else {
@@ -542,7 +554,7 @@ struct LoginAppsView: View {
                             thisMac: (live ?? []).isEmpty ? nil : ("\((live ?? []).count) apps", {
                                 let copied = live ?? []
                                 update { $0.startup.apps = copied }
-                            })) { name in
+                            }), replaces: !apps.isEmpty) { name in
                                 let copied = state.profiles[name]?.startup.apps ?? []
                                 update { $0.startup.apps = copied }
                             }
@@ -652,12 +664,10 @@ struct LoginAppsView: View {
 
 struct FinderSidebarView: View {
     @EnvironmentObject var state: AppState
-    /// Looking at the Finder sidebar of this Mac (read only) instead of a profile's list.
-    /// Showing this Mac (read only) or a profile: one choice for the Dock, Finder and login pages.
-    private var thisMac: Bool {
-        get { state.workspaceThisMac ?? false }
-        nonmutating set { state.workspaceThisMac = newValue }
-    }
+    /// Showing this Mac (read only) instead of a profile. What was picked in the bar counts for the Dock, Finder and
+    /// login pages; `pageThisMac` is this page's own (nothing saved yet, or just saved) and is not remembered.
+    private var thisMac: Bool { pageThisMac ?? state.workspaceThisMac ?? false }
+    @State private var pageThisMac: Bool?
     /// Nil: mysides, which reads the sidebar, is not installed.
     @State private var live: [SidebarItem]?
 
@@ -674,13 +684,14 @@ struct FinderSidebarView: View {
         .thisMacBar(selection: Binding(
             get: { thisMac ? nil : state.device.editingProfile },
             set: { name in
-                thisMac = name == nil
+                pageThisMac = nil
+                state.workspaceThisMac = name == nil
                 if let name { state.device.editingProfile = name; state.saveDevice() }
             }), count: { name in name.map { state.profiles[$0]?.finderSidebar?.count ?? 0 } ?? live?.count ?? 0 })
         .navigationTitle("Finder Favorites")
         .onAppear {
             // Nothing saved: start with what there is to save.
-            if state.workspaceThisMac == nil { thisMac = items.isEmpty }
+            if state.workspaceThisMac == nil { pageThisMac = items.isEmpty }
         }
         .task { await load() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await load() } }
@@ -693,7 +704,7 @@ struct FinderSidebarView: View {
                         state.updateProfile(name) { $0.finderSidebar = live }
                         state.device.editingProfile = name
                         state.saveDevice()
-                        thisMac = false
+                        pageThisMac = false
                     }
                 }
             } else {
@@ -716,7 +727,7 @@ struct FinderSidebarView: View {
                             thisMac: (live ?? []).isEmpty ? nil : ("\((live ?? []).count) folders", {
                                 let copied = (live ?? []).map { item -> SidebarItem in var c = item; c.id = UUID(); return c }
                                 update { $0 = copied }
-                            })) { name in
+                            }), replaces: !(state.editing.finderSidebar ?? []).isEmpty) { name in
                                 let copied = (state.profiles[name]?.finderSidebar ?? []).map { item -> SidebarItem in var c = item; c.id = UUID(); return c }
                                 update { $0 = copied }
                             }
@@ -864,8 +875,6 @@ struct DirectoriesView: View {
             }
         } }
         .navigationTitle("Folder Structure")
-        .onAppear {
-        }
         .confirmationDialog(
             "Rename inside the other paths too?",
             isPresented: Binding(get: { pendingRename != nil }, set: { if !$0 { pendingRename = nil } }),
