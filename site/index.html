@@ -28,7 +28,7 @@
     }
   }
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 72px; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 80px; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
@@ -76,7 +76,8 @@
   .shot { margin: 0; border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); background: var(--code); border: 1px solid var(--line); }
   .shot img { width: 100%; height: auto; }
 
-  section { padding: 84px 0 0; }
+  /* Space between sections is margin, not padding, so a link scrolls the heading (not the gap above it) under the top bar. */
+  section { margin-top: 84px; }
   h2 { margin: 0 0 14px; font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.1; letter-spacing: -.028em; font-weight: 700; text-wrap: balance; }
   .sub { margin: 0; color: var(--muted); }
 
@@ -131,7 +132,7 @@
   .lightbox .close { position: absolute; top: 14px; right: 20px; background: none; border: 0; color: #fff; font-size: 32px; line-height: 1; cursor: pointer; }
 
   @media (max-width: 820px) {
-    section { padding-top: 64px; }
+    section { margin-top: 64px; }
     .steps { grid-template-columns: 1fr; border-top: 0; }
     .steps li, .steps li + li { padding: 22px 0; border-left: 0; border-top: 1px solid var(--line); }
     .covers { grid-template-columns: 1fr; }
