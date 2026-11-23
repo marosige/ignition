@@ -125,7 +125,9 @@ def dock_json(items):
 SIDEBAR = [("Applications", "/Applications"), ("Home", "~"), ("workspace", "~/workspace"), ("Desktop", "~/Desktop"), ("Downloads", "~/Downloads")]
 DIRS = [("~/workspace", "Everything I build"), ("~/workspace/work", "Client and team projects"),
         ("~/workspace/personal", "Side projects"), ("~/workspace/playground", "Throwaway experiments"),
-        ("~/bin", "My own scripts"), ("~/Screenshots", "Where screenshots land")]
+        ("~/bin", "My own scripts"), ("~/Screenshots", "Where screenshots land"),
+        ("~/workspace/third", "Other people's code, for reference"), ("~/tmp", "Temporary files"),
+        ("~/Documents/Invoices", "Freelance paperwork"), ("~/Documents/Design", "Design files and exports")]
 STARTUP = ["Raycast", "Rectangle", "Magnet", "1Password"]
 
 DOTFILES = {
@@ -259,7 +261,9 @@ for rel in DOTFILES:
     dest = home / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.symlink_to(base_dots / rel)
-for p, _ in DIRS[:4] + DIRS[4:5]:
+for p, _ in DIRS:
+    if p == "~/Screenshots":
+        continue   # missing on purpose: Apply will create it
     (Path(str(home) + p[1:])).mkdir(parents=True, exist_ok=True)
 for d in ("Downloads", "Desktop", "Library/Safari"):
     (home / d).mkdir(parents=True, exist_ok=True)

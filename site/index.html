@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Ignition – your Mac, set up your way, on every Mac</title>
-<meta name="description" content="Ignition is a native Mac app that saves your settings, Dock, apps and dotfiles to your own private GitHub repo or a file, and puts them back on any Mac.">
+<title>Ignition – your Mac settings, on every Mac</title>
+<meta name="description" content="Ignition is a native Mac app that saves your settings, apps and look and feel to your own private GitHub repo or a file, and puts them back on any Mac.">
 <link rel="icon" href="icon.png">
 <link rel="canonical" href="https://ignition.marosi.me/">
-<meta property="og:title" content="Ignition – your Mac, set up your way, on every Mac">
+<meta property="og:title" content="Ignition – your Mac settings, on every Mac">
 <meta property="og:description" content="Save your settings, Dock, apps and dotfiles once. Put them back on any Mac with Apply.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ignition.marosi.me/">
@@ -109,12 +109,6 @@
   .panel .cap { margin: 20px 0 0; max-width: 40em; color: var(--muted); }
   .panel .cap strong { color: var(--text); font-weight: 650; }
 
-  /* Trust */
-  .points { list-style: none; margin: 36px 0 0; padding: 0; max-width: 760px; }
-  .points li { padding: 18px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 11em 1fr; gap: 20px; }
-  .points b { font-weight: 650; }
-  .points span { color: var(--muted); }
-
   /* Install */
   .install-steps { display: grid; gap: 36px; margin-top: 36px; max-width: 640px; }
   .install-steps h3 { margin: 0 0 6px; font-size: 1.1rem; }
@@ -141,7 +135,6 @@
     .steps { grid-template-columns: 1fr; border-top: 0; }
     .steps li, .steps li + li { padding: 22px 0; border-left: 0; border-top: 1px solid var(--line); }
     .covers { grid-template-columns: 1fr; }
-    .points li { grid-template-columns: 1fr; gap: 2px; }
     .hero { padding-top: 40px; }
     .shot { border-radius: 12px; }
   }
@@ -163,18 +156,16 @@
 <div class="wrap">
 
   <header class="hero" id="top">
-    <h1>Your Mac, set up your way. On every Mac.</h1>
-    <p class="lead">Ignition saves your settings, Dock, apps and dotfiles, then puts them back on any Mac. A new laptop, a clean install or a second machine: connect, press Apply, and it feels like yours.</p>
+    <h1>Your Mac settings. On every Mac.</h1>
+    <p class="lead">Ignition saves your settings, apps and look and feel, then puts them back on any Mac.<br>A new laptop, a clean install or a second machine: connect, press Apply, and it feels like yours.</p>
     <div class="cta">
       <a id="download" class="btn" href="#install">Download for macOS</a>
-      <a class="link" href="#how">See how it works</a>
     </div>
     <p class="meta"><span id="version"></span>Requires macOS 26 or later</p>
   </header>
 
   <section id="how">
     <h2>Set it up once. Apply it anywhere.</h2>
-    <p class="sub">No scripts to write and no files to hunt down. You work in a window that looks like System Settings.</p>
     <ol class="steps">
       <li><h3>Set up one Mac</h3><p>Change settings, arrange the Dock and pick your apps. Ignition reads what is on this Mac, so you start from what you already have.</p></li>
       <li><h3>Save it</h3><p>Everything goes into your own private GitHub repo, with full history, or into a ZIP file you keep wherever you like.</p></li>
@@ -184,44 +175,42 @@
 
   <section id="inside">
     <h2>What it does</h2>
-    <p class="sub">Settings, Dock, apps, dotfiles and folders: saved once, and kept in step across your Macs. Ignition follows the look of macOS, in light and dark.</p>
 
     <div role="tablist" class="tabs" id="tabs" aria-label="Screenshots"></div>
     <div id="panels">
-      <div class="panel" role="tabpanel" data-title="Settings">
-        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/settings-dark.webp"><img src="screens/settings-light.webp" width="2200" height="1529" alt="Desktop and Dock settings, each with the macOS default next to it"></picture></figure>
-        <p class="cap"><strong>Settings, like System Settings.</strong> Dock, Finder, keyboard, trackpad, clock, menu bar and more. Each row shows the macOS default next to your choice, and can be reset to it.</p>
+      <div class="panel" role="tabpanel" data-title="Overview">
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/overview-dark.webp"><img src="screens/overview-light.webp" width="2200" height="1529" alt="Overview: what is not saved yet, and 19 changes to apply"></picture></figure>
+        <p class="cap"><strong>See what is missing at a glance.</strong> What this Mac has that is not saved yet, and what is saved that this Mac still needs. Nothing changes until you press Apply.</p>
       </div>
-      <div class="panel" role="tabpanel" data-title="Dock" hidden>
+      <div class="panel" role="tabpanel" data-title="Settings" hidden>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/settings-dark.webp"><img src="screens/settings-light.webp" width="2200" height="1529" alt="Desktop and Dock settings, each with the macOS default next to it" loading="lazy"></picture></figure>
+        <p class="cap"><strong>Settings.</strong> Dock, Finder, keyboard, trackpad, clock, menu bar and more. Every row can be reset to the macOS default.</p>
+      </div>
+      <div class="panel" role="tabpanel" data-title="Dock and Finder" hidden>
         <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/dock-dark.webp"><img src="screens/dock-light.webp" width="2200" height="1529" alt="The Dock layout editor with apps, spacers and folders" loading="lazy"></picture></figure>
-        <p class="cap"><strong>Your Dock, built visually.</strong> Drag apps, spacers and folders into place and apply it in one go. The Finder sidebar and your login apps work the same way.</p>
+        <p class="cap"><strong>Dock and Finder.</strong> Arrange the Dock visually, with spacers and folders. Keep the Finder sidebar and your login apps too.</p>
       </div>
       <div class="panel" role="tabpanel" data-title="Apps" hidden>
         <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/apps-dark.webp"><img src="screens/apps-light.webp" width="2200" height="1529" alt="One list of apps and tools on this Mac, with what is saved and which have updates" loading="lazy"></picture></figure>
-        <p class="cap"><strong>One list for all your software.</strong> Homebrew apps and tools, Mac App Store apps and VS Code extensions: what is installed, what is saved, what is missing and what has updates.</p>
+        <p class="cap"><strong>Apps.</strong> Homebrew apps and tools, Mac App Store apps and VS Code extensions in one list, with updates.</p>
       </div>
-      <div class="panel" role="tabpanel" data-title="Overview" hidden>
-        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/overview-dark.webp"><img src="screens/overview-light.webp" width="2200" height="1529" alt="Overview: what is not saved yet, and 19 changes to apply" loading="lazy"></picture></figure>
-        <p class="cap"><strong>See what is missing at a glance.</strong> What this Mac has that is not saved yet, and what is saved that this Mac still needs. That includes dotfiles, linked from your repo with a backup of anything replaced, and your folder structure.</p>
+      <div class="panel" role="tabpanel" data-title="Dotfiles" hidden>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/dotfiles-dark.webp"><img src="screens/dotfiles-light.webp" width="2200" height="1529" alt="Tracked dotfiles, linked from the repo into the home folder" loading="lazy"></picture></figure>
+        <p class="cap"><strong>Dotfiles.</strong> Your shell and config files live in the repo and are linked back. Anything replaced is backed up first.</p>
+      </div>
+      <div class="panel" role="tabpanel" data-title="Folders" hidden>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/folders-dark.webp"><img src="screens/folders-light.webp" width="2200" height="1529" alt="The folder structure Ignition recreates on a new Mac" loading="lazy"></picture></figure>
+        <p class="cap"><strong>Folders.</strong> Recreate the folder structure you work in, like ~/workspace, on a Mac that has none of it.</p>
       </div>
       <div class="panel" role="tabpanel" data-title="Save &amp; Sync" hidden>
         <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/backup-dark.webp"><img src="screens/backup-light.webp" width="2200" height="1529" alt="Save and Sync showing changes on this Mac and new changes on GitHub from another Mac" loading="lazy"></picture></figure>
-        <p class="cap"><strong>Save, and keep your Macs in step.</strong> Changes are shown in plain words, whichever Mac made them. Or skip GitHub and export a ZIP file.</p>
+        <p class="cap"><strong>Save &amp; Sync.</strong> Your setup lives in your private GitHub repo, or in a ZIP file you keep, and nothing goes through us. Ignition only needs access to one repository, and the token stays in your Keychain. Changes are shown in plain words, whichever Mac made them.</p>
       </div>
       <div class="panel" role="tabpanel" data-title="Profiles" hidden>
         <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/profiles-dark.webp"><img src="screens/profiles-light.webp" width="2200" height="1529" alt="Base, Personal and Work profiles, each switched on for this Mac" loading="lazy"></picture></figure>
-        <p class="cap"><strong>One profile per kind of Mac.</strong> A shared base, plus Personal or Work on top. Each Mac switches on the ones it needs.</p>
+        <p class="cap"><strong>Profiles.</strong> Keep a Personal and a Work setup side by side. Each Mac switches on the ones it needs.</p>
       </div>
     </div>
-  </section>
-
-  <section>
-    <h2>Your data stays yours</h2>
-    <ul class="points">
-      <li><b>No account, no server</b><span>Your setup lives in your private repo, or in a file you keep. Nothing goes through us.</span></li>
-      <li><b>Token in the Keychain</b><span>Access to one repository is all Ignition needs, and the token never leaves your Keychain.</span></li>
-      <li><b>You see the plan first</b><span>Nothing changes until you press Apply. Apply everything, one section or a single row.</span></li>
-    </ul>
   </section>
 
   <section id="install">
