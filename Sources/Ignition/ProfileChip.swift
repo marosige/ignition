@@ -317,12 +317,17 @@ struct AddPill: View {
     @EnvironmentObject var state: AppState
     /// Profiles it can still be added to.
     let targets: [String]
+    /// Profiles that can ignore it instead (the menu then ends with "Ignore in…").
+    var ignoreTargets: [String] = []
     /// "+ Add" instead of a bare "+".
     var labelled = false
     /// Orange: it is not saved anywhere yet.
     var highlight = false
     var help = "Add to a profile"
     let add: (String) -> Void
+    var ignore: ((String) -> Void)?
+
+    private var canIgnore: Bool { ignore != nil && !ignoreTargets.isEmpty }
 
     var body: some View {
         if state.simpleMode {
@@ -333,18 +338,34 @@ struct AddPill: View {
             }
         } else {
             Menu {
-                ForEach(targets, id: \.self) { name in
-                    Button { add(name) } label: {
-                        Label(state.layers.contains(name) ? state.label(of: name) : "\(state.label(of: name)) (not on this Mac)",
-                              systemImage: state.symbol(of: name))
+                if canIgnore, let ignore {
+                    Section("Include") { includeItems }
+                    Section("Ignore") {
+                        ForEach(ignoreTargets, id: \.self) { name in
+                            Button { ignore(name) } label: { profileLabel(name) }
+                        }
                     }
+                } else {
+                    includeItems
                 }
             } label: { pill }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            .disabled(targets.isEmpty)
-            .opacity(targets.isEmpty ? 0.4 : 1)
-            .help(targets.isEmpty ? "Every profile already has it" : help)
+            .disabled(targets.isEmpty && !canIgnore)
+            .opacity(targets.isEmpty && !canIgnore ? 0.4 : 1)
+            .help(targets.isEmpty && !canIgnore ? "Every profile already has it" : help)
         }
+    }
+
+    @ViewBuilder
+    private var includeItems: some View {
+        ForEach(targets, id: \.self) { name in
+            Button { add(name) } label: { profileLabel(name) }
+        }
+    }
+
+    private func profileLabel(_ name: String) -> some View {
+        Label(state.layers.contains(name) ? state.label(of: name) : "\(state.label(of: name)) (not on this Mac)",
+              systemImage: state.symbol(of: name))
     }
 
     private var pill: some View {

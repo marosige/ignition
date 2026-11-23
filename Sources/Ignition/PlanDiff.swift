@@ -162,6 +162,12 @@ extension AppState {
             for m in old.packages.mas where !new.packages.mas.contains(where: { $0.id == m.id }) {
                 add(.removed, "app.badge", m.name, detail: "App Store") { $0.packages.mas.append(m) }
             }
+            for item in new.packages.ignored where !old.packages.ignored.contains(where: { $0.key == item.key }) {
+                add(.added, "eye.slash", item.title, detail: "ignored") { $0.packages.ignored.removeAll { $0.key == item.key } }
+            }
+            for item in old.packages.ignored where !new.packages.ignored.contains(where: { $0.key == item.key }) {
+                add(.removed, "eye.slash", item.title, detail: "no longer ignored") { $0.packages.ignored.append(item) }
+            }
             for t in Set(new.packages.taps).subtracting(old.packages.taps).sorted() {
                 add(.added, "shippingbox", t, detail: "tap") { $0.packages.taps.removeAll { $0 == t } }
             }
@@ -239,9 +245,6 @@ extension AppState {
                 let kind: PlanChange.Kind = o == nil ? .added : (n == nil ? .removed : .changed)
                 let detail = n.map { "menu bar: \($0.label.lowercased())" } ?? "menu bar: no longer listed"
                 add(kind, "menubar.rectangle", app, detail: detail) { $0.menuBarApps[app] = o }
-            }
-            if old.extends != new.extends {
-                add(.changed, "square.stack.3d.up", "Builds on", detail: "\(old.extends?.capitalized ?? "nothing") → \(new.extends?.capitalized ?? "nothing")") { $0.extends = old.extends }
             }
             if old.color != new.color { add(.changed, "paintpalette", "Color") { $0.color = old.color } }
             if old.icon != new.icon { add(.changed, "star", "Icon") { $0.icon = old.icon } }

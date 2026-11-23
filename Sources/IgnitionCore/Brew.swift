@@ -252,6 +252,15 @@ public enum Brew {
 public enum Mas {
     public static var isInstalled: Bool { Shell.which("mas") }
 
+    /// Whether an Apple Account is signed in to the App Store. Read from the media-services preferences macOS keeps
+    /// (the account number of the last active user, 0 or missing when nobody is signed in); never written.
+    public static var signedIn: Bool {
+        guard let status = CFPreferencesCopyAppValue("ICDefaultsCachedSubscriptionStatus" as CFString,
+                                                     "com.apple.itunescloud" as CFString) as? [String: Any],
+              let dsid = status["lastKnownActiveDSID"] as? NSNumber else { return false }
+        return dsid.int64Value != 0
+    }
+
     public static func installed() -> [MasEntry] {
         parse(Shell.run("mas", ["list"]).out)
     }

@@ -222,11 +222,18 @@ struct ConnectionSheet: View {
     private let suggestedRepoName = "ignition-data"
 
     @State private var showHelp = false
-    private enum LoginField { case repository, token }
-    @FocusState private var loginFocus: LoginField?
 
     var body: some View {
         if inline { loginBody } else { sheetBody }
+    }
+
+    /// Connect (the button, or Return in one of the fields once both are filled in).
+    private func connectFromLogin() {
+        guard !state.busy, !state.device.repository.isEmpty, !state.token.isEmpty else { return }
+        Task {
+            await state.connect()
+            if state.connected, state.errorMessage == nil { state.justConnected = true }
+        }
     }
 
     /// The GitHub side before anything is connected: a sign-in screen, with the guide one click away.
@@ -239,18 +246,15 @@ struct ConnectionSheet: View {
                 VStack(spacing: 0) {
                     // The content types let a password manager offer the saved repository and token.
                     HStack {
-                        TextField("Repository", text: $state.device.repository, prompt: Text("owner/repo or GitHub URL"))
-                            .textContentType(.username)
-                            .autocorrectionDisabled()
-                            .focused($loginFocus, equals: .repository)
+                        AutofillField(text: $state.device.repository, prompt: "owner/repo or GitHub URL", focusOnAppear: true,
+                                      onSubmit: connectFromLogin)
                         FieldInfo("The private repository in your GitHub account where Ignition keeps your setup, written as owner/name.")
                     }
                     .padding(14)
                     Divider()
                     HStack {
-                        SecureField("Access token", text: $state.token, prompt: Text("Fine-grained personal access token"))
-                            .textContentType(.password)
-                            .focused($loginFocus, equals: .token)
+                        AutofillField(text: $state.token, prompt: "Fine-grained personal access token", secure: true,
+                                      onSubmit: connectFromLogin)
                         FieldInfo("The key that lets Ignition write to that one repository. It expires; when it does, create a new one and paste it here. It is kept in your Keychain.")
                     }
                     .padding(14)
@@ -258,12 +262,7 @@ struct ConnectionSheet: View {
                 .textFieldStyle(.plain)
                 .glassEffect(.regular, in: .rect(cornerRadius: 16))
                 .frame(maxWidth: 420)
-                Button {
-                    Task {
-                        await state.connect()
-                        if state.connected, state.errorMessage == nil { state.justConnected = true }
-                    }
-                } label: {
+                Button(action: connectFromLogin) {
                     Text(state.busy ? "Connecting…" : "Connect").frame(minWidth: 140).padding(.vertical, 3)
                 }
                 .buttonStyle(.glassProminent).controlSize(.large)
@@ -276,8 +275,6 @@ struct ConnectionSheet: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Save & Sync")
-        // The repository field is focused when the screen opens, so macOS offers the saved logins there too.
-        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { loginFocus = .repository } }
         .sheet(isPresented: $showHelp) {
             VStack(spacing: 0) {
                 ScrollView { guide.padding(24) }
@@ -301,10 +298,8 @@ struct ConnectionSheet: View {
                 Section {
                     // The content types let a password manager (Apple Passwords, 1Password…) offer the saved
                     // credentials: repository as the username, token as the password.
-                    TextField("Repository", text: $state.device.repository, prompt: Text("owner/repo or GitHub URL"))
-                        .textContentType(.username)
-                    SecureField("Fine-grained personal access token", text: $state.token)
-                        .textContentType(.password)
+                    AutofillField(text: $state.device.repository, prompt: "owner/repo or GitHub URL")
+                    AutofillField(text: $state.token, prompt: "Fine-grained personal access token", secure: true)
                     TextField("Device name", text: $state.device.deviceName, prompt: Text("Mac mini"))
                     DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
                         TextField("Config folder in the repo", text: $state.device.configFolder, prompt: Text("ignition"))
@@ -398,6 +393,8 @@ struct ConnectionSheet: View {
 struct ConnectedSheet: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
+    /// Decided when the sheet opens, so it stays while the switches are used.
+    @State private var asksProfiles = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -412,9 +409,68 @@ struct ConnectedSheet: View {
                 Text("Shown next to the changes it saves, so you can tell your Macs apart.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Button("Done") { state.saveDevice(); dismiss() }
-                .buttonStyle(.glassProminent).controlSize(.large)
-                .keyboardShortcut(.defaultAction)
+            if asksProfiles {
+                ProfilePicker()
+            }
+            Button("Done") {
+                if state.profileNames.count > 1 { state.device.profilesChosen = true }
+                state.saveDevice(); state.refreshLive(); dismiss()
+            }
+            .buttonStyle(.glassProminent).controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+        }
+        .padding(28)
+        .frame(width: 400)
+        .onAppear { asksProfiles = state.needsProfileChoice }
+    }
+}
+
+/// Which profiles this Mac follows: one switch per profile.
+struct ProfilePicker: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Profiles on this Mac").font(.headline)
+            VStack(spacing: 0) {
+                ForEach(Array(state.profileNames.enumerated()), id: \.element) { index, name in
+                    if index > 0 { Divider() }
+                    let on = state.device.activeProfiles.contains(name)
+                    HStack {
+                        ProfileChip(name: name, showName: true)
+                        Spacer()
+                        Toggle("", isOn: Binding(get: { on }, set: { _ in state.toggleActive(name) }))
+                            .labelsHidden().toggleStyle(.switch)
+                            .disabled(on && state.device.activeProfiles.count <= 1)
+                    }
+                    .padding(.vertical, 6)
+                }
+            }
+            .padding(.horizontal, 12)
+            .background(Color.secondary.opacity(0.08), in: .rect(cornerRadius: 10))
+            Text("Choose the profiles this Mac follows. You can change this later on the Profiles page.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// After loading a backup file that holds several profiles: which ones this Mac follows.
+struct ProfilesAskSheet: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "person.2.crop.square.stack.fill").font(.system(size: 36)).foregroundStyle(Color.accentColor)
+            Text("Which profiles are on this Mac?").font(.title2.bold())
+            ProfilePicker()
+            Button("Continue") {
+                state.device.profilesChosen = true
+                state.saveDevice(); state.refreshLive(); dismiss()
+                state.navigate(to: .apply)
+            }
+            .buttonStyle(.glassProminent).controlSize(.large)
+            .keyboardShortcut(.defaultAction)
         }
         .padding(28)
         .frame(width: 400)

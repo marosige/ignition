@@ -109,16 +109,18 @@ extension BrewPackage {
 @MainActor
 final class BrewStore: ObservableObject {
     @Published var catalog: [BrewPackage] = []
-    @Published var installed: [BrewPackage] = []
+    /// Bumped whenever something the Installed list is built from changes, so the list is rebuilt only then.
+    private(set) var dataVersion = 0
+    @Published var installed: [BrewPackage] = [] { didSet { dataVersion &+= 1 } }
     @Published var masInstalled: Set<Int> = []
-    @Published var masEntries: [MasEntry] = []
+    @Published var masEntries: [MasEntry] = [] { didSet { dataVersion &+= 1 } }
     @Published var vscodeInstalled: Set<String> = []
     /// The `code` command (or the app) exists on this Mac.
     @Published var vscodeAvailable = false
     /// Apps in the Applications folder that neither Homebrew nor the App Store manages.
-    @Published var otherApps: [OtherApp] = []
+    @Published var otherApps: [OtherApp] = [] { didSet { dataVersion &+= 1 } }
     /// Of those, the ones Homebrew has a cask for (by app name).
-    @Published var otherMatches: [String: BrewPackage] = [:]
+    @Published var otherMatches: [String: BrewPackage] = [:] { didSet { dataVersion &+= 1 } }
     /// Installed extensions per tool id, lowercased (only tools that can say).
     @Published var pluginsInstalled: [String: Set<String>] = [:]
     /// Tools (by id) that are on this Mac.
@@ -134,7 +136,12 @@ final class BrewStore: ObservableObject {
     /// What was just updated: item key to the version it now has (shown until the next update run).
     @Published var updatedTo: [String: String] = [:]
     /// App Store descriptions (id to first lines), fetched on demand for the Installed list.
-    @Published var masDescriptions: [Int: String] = [:]
+    @Published var masDescriptions: [Int: String] = [:] { didSet { dataVersion &+= 1 } }
+    /// When the software lists were last read from this Mac.
+    private var lastRefresh: Date?
+    /// The look at the Mac that is running, and whether another one was asked for meanwhile.
+    private var refreshTask: Task<Void, Never>?
+    private var refreshAgain = false
     private var masDescriptionRequested = Set<Int>()
 
     func loadMasDescription(_ id: Int) async {
@@ -161,12 +168,40 @@ final class BrewStore: ObservableObject {
         updateOtherMatches()
     }
 
+    /// Only what changed is stored: an unchanged list does not touch the screen, a changed one lets the rows that
+    /// differ come and go instead of reloading everything.
     func refreshInstalled() async {
-        installed = await Task.detached { Brew.installed() }.value
+        let fresh = await Task.detached { Brew.installed() }.value
+        if fresh != installed { installed = fresh }
     }
 
-    /// Also looks at the App Store and VS Code (slower, used by the profile software page).
+    /// Shows what is cached right away and looks at the Mac in the background, unless that was done a moment ago.
+    func refreshIfStale(maxAge: TimeInterval = 30) async {
+        if let last = lastRefresh, Date().timeIntervalSince(last) < maxAge { return }
+        await refreshEverything()
+    }
+
+    /// Also looks at the App Store and VS Code (slower, used by the profile software page). A call while one is
+    /// running waits for it and has it look once more, so what an install or update just changed is always seen.
     func refreshEverything() async {
+        if let running = refreshTask {
+            refreshAgain = true
+            await running.value
+            return
+        }
+        let task = Task {
+            repeat {
+                refreshAgain = false
+                await readEverything()
+            } while refreshAgain
+            lastRefresh = Date()
+            refreshTask = nil
+        }
+        refreshTask = task
+        await task.value
+    }
+
+    private func readEverything() async {
         await refreshInstalled()
         let result = await Task.detached { () -> ([MasEntry], Set<String>) in
             let mas = Mas.isInstalled ? Mas.installed() : []
@@ -175,10 +210,13 @@ final class BrewStore: ObservableObject {
                 : []
             return (mas, code)
         }.value
-        masEntries = result.0
-        masInstalled = Set(result.0.map(\.id))
-        vscodeInstalled = result.1.filter { !$0.isEmpty }
-        vscodeAvailable = Shell.which("code") || FileManager.default.fileExists(atPath: "/Applications/Visual Studio Code.app")
+        if masEntries != result.0 { masEntries = result.0 }
+        let masIDs = Set(result.0.map(\.id))
+        if masInstalled != masIDs { masInstalled = masIDs }
+        let code = result.1.filter { !$0.isEmpty }
+        if vscodeInstalled != code { vscodeInstalled = code }
+        let codeAvailable = Shell.which("code") || FileManager.default.fileExists(atPath: "/Applications/Visual Studio Code.app")
+        if vscodeAvailable != codeAvailable { vscodeAvailable = codeAvailable }
         let tools = await Task.detached { () -> ([String], [String: Set<String>]) in
             var present: [String] = []
             var lists: [String: Set<String>] = [:]
@@ -188,8 +226,8 @@ final class BrewStore: ObservableObject {
             }
             return (present, lists)
         }.value
-        toolsInstalled = Set(tools.0)
-        pluginsInstalled = tools.1
+        if toolsInstalled != Set(tools.0) { toolsInstalled = Set(tools.0) }
+        if pluginsInstalled != tools.1 { pluginsInstalled = tools.1 }
         await refreshOtherApps()
     }
 
@@ -209,7 +247,8 @@ final class BrewStore: ObservableObject {
     func update(for ref: PackageRef) -> UpdateInfo? { updates[ref.key] }
 
     /// Asks Homebrew and the App Store what has a newer version. `refresh` updates Homebrew's index first.
-    func checkUpdates(refresh: Bool) async {
+    func checkUpdates(refresh: Bool, maxAge: TimeInterval = 0) async {
+        if let last = lastUpdateCheck, maxAge > 0, Date().timeIntervalSince(last) < maxAge { return }
         checkingUpdates = true
         defer { checkingUpdates = false }
         let found = await Task.detached { () -> [String: UpdateInfo] in
@@ -222,12 +261,12 @@ final class BrewStore: ObservableObject {
         // Pure dependencies (libraries pulled in by other tools) are hidden from the Installed list, so they
         // are not counted either: otherwise "1 update" would point at nothing you can see. `brew upgrade`
         // still brings them along.
-        if installed.isEmpty {
-            updates = found
-        } else {
+        var next = found
+        if !installed.isEmpty {
             let shown = Set(installed.map { $0.ref.key } + masEntries.map { "mas:\($0.id)" })
-            updates = found.filter { shown.contains($0.key) }
+            next = found.filter { shown.contains($0.key) }
         }
+        if next != updates { updates = next }
         lastUpdateCheck = Date()
     }
 
@@ -444,6 +483,37 @@ final class BrewStore: ObservableObject {
         return false
     }
 
+    /// Profiles (on this Mac or not) that ignore the package.
+    func ignoringProfiles(_ ref: PackageRef, state: AppState) -> [String] {
+        let order = state.viewLayers + state.profileNames.filter { !state.viewLayers.contains($0) }
+        return order.filter { name in state.profiles[name]?.packages.ignored.contains { $0.key == ref.key } ?? false }
+    }
+
+    /// Ignored by a profile this Mac follows: it is no "not in a profile" case here.
+    func isIgnored(_ ref: PackageRef, state: AppState) -> Bool {
+        if ignoringProfiles(ref, state: state).contains(where: state.layers.contains) { return true }
+        if case .manual(let name) = ref, let cask = otherMatches[name] {
+            return ignoringProfiles(cask.ref, state: state).contains(where: state.layers.contains)
+        }
+        return false
+    }
+
+    /// Installed here, and neither listed by a profile nor ignored by one of the profiles on this Mac.
+    func isUnassigned(_ ref: PackageRef, state: AppState) -> Bool {
+        !ref.isIgnitionTool && !isInAnyProfile(ref, state: state) && !isIgnored(ref, state: state)
+    }
+
+    func setIgnored(_ ref: PackageRef, _ on: Bool, in name: String, state: AppState) {
+        guard var profile = state.profiles[name] else { return }
+        profile.packages.ignored.removeAll { $0.key == ref.key }
+        if on {
+            profile.packages.ignored.append(IgnoredItem(key: ref.key, title: ref.title))
+            profile.packages.ignored.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        }
+        state.profiles[name] = profile
+        state.persist(name)
+    }
+
     /// Adds many items to a profile with one write. Apps from the web that Homebrew has go in as Homebrew apps.
     func saveAll(_ refs: [PackageRef], to name: String, state: AppState) async {
         await loadCatalog()
@@ -455,6 +525,7 @@ final class BrewStore: ObservableObject {
             if case .manual(let app) = ref, let cask = otherMatches[app] { target = cask.ref; comment = cask.desc }
             if case .cask(let t) = ref { comment = installed.first { $0.token == t }?.desc }
             if case .formula(let t) = ref { comment = installed.first { $0.token == t }?.desc }
+            profile.packages.ignored.removeAll { $0.key == target.key || $0.key == ref.key }
             if !target.contains(in: profile.packages) {
                 target.add(to: &profile.packages, comment: (comment?.isEmpty ?? true) ? nil : comment)
             }
@@ -465,6 +536,7 @@ final class BrewStore: ObservableObject {
 
     func add(_ ref: PackageRef, comment: String? = nil, to name: String, state: AppState) {
         guard var profile = state.profiles[name] else { return }
+        profile.packages.ignored.removeAll { $0.key == ref.key }
         ref.add(to: &profile.packages, comment: (comment?.isEmpty ?? true) ? nil : comment)
         state.profiles[name] = profile
         state.persist(name)
@@ -487,18 +559,30 @@ struct PackagePills: View {
     let ref: PackageRef
     var comment: String?
     var editable = true
+    @State private var toolInfo = false
 
     var body: some View {
         if ref.isIgnitionTool {
-            HStack(spacing: 3) {
-                Image(systemName: "flame.fill")
-                Text("Ignition")
+            Button { toolInfo = true } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "flame.fill")
+                    Text("Ignition")
+                }
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 7).padding(.vertical, 2)
+                .background(Color.orange.opacity(0.18), in: .capsule)
+                .foregroundStyle(.orange)
             }
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(Color.orange.opacity(0.18), in: .capsule)
-            .foregroundStyle(.orange)
-            .help("Ignition uses this tool and installs it when needed")
+            .buttonStyle(.plain)
+            .help("Why is this here?")
+            .popover(isPresented: $toolInfo, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("A tool Ignition depends on").font(.headline)
+                    Text("Ignition needs \(ref.title) to do its work, so it installs it by itself when needed. It does not have to be in a profile.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(16).frame(width: 280)
+            }
         } else {
             planPills
         }
@@ -511,7 +595,14 @@ struct PackagePills: View {
         let missing = state.profileNames.filter { name in
             !have.contains(name) && !state.resolve([name]).contains(where: have.contains)
         }
+        let ignoring = store.ignoringProfiles(ref, state: state)
+        // A profile can ignore what it does not list; one that lists it has no reason to.
+        let ignoreTargets = state.profileNames.filter { !have.contains($0) && !ignoring.contains($0) }
         HStack(spacing: 5) {
+            ForEach(ignoring, id: \.self) { name in
+                if editable { IgnoredPill(ref: ref, profile: name) }
+                else { IgnoredChip(profile: name) }
+            }
             if !have.isEmpty {
                 // Icon and name while they fit, else icon or first letter; a great many wrap into lines.
                 WidthCap(cap: 320) {
@@ -523,9 +614,10 @@ struct PackagePills: View {
                 }
             }
             if editable {
-                AddPill(targets: missing, highlight: have.isEmpty, help: have.isEmpty ? "Not in any profile – add it to one" : "Add to another profile") { name in
-                    store.add(ref, comment: comment, to: name, state: state)
-                }
+                AddPill(targets: missing, ignoreTargets: ignoreTargets, highlight: have.isEmpty && ignoring.isEmpty,
+                        help: have.isEmpty ? "Not in any profile – add it to one" : "Add to another profile",
+                        add: { name in store.add(ref, comment: comment, to: name, state: state) },
+                        ignore: { name in store.setIgnored(ref, true, in: name, state: state) })
             }
         }
         // The pills get their room before the description does.
@@ -541,6 +633,55 @@ struct PackagePills: View {
                 ProfileChip(name: name, dimmed: !state.layers.contains(name), showName: names)
             }
         }
+    }
+}
+
+/// A profile that knows this software and does not want it: its chip, dimmed, with a crossed-out eye.
+struct IgnoredChip: View {
+    @EnvironmentObject var state: AppState
+    let profile: String
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "eye.slash").font(.system(size: 9, weight: .bold))
+            if state.simpleMode {
+                // With one setup there is no profile to name (its chip would say "Saved").
+                Text("Ignored").font(.caption2.weight(.semibold))
+            } else {
+                ProfileChip(name: profile, dimmed: true, showName: false)
+            }
+        }
+        .foregroundStyle(.secondary)
+        .opacity(state.layers.contains(profile) ? 1 : 0.6)
+        .help("Ignored in \(state.title(of: profile))")
+    }
+}
+
+/// Click to stop ignoring the software in that profile.
+struct IgnoredPill: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var store: BrewStore
+    let ref: PackageRef
+    let profile: String
+    @State private var asking = false
+
+    var body: some View {
+        Button { asking = true } label: { IgnoredChip(profile: profile) }
+            .buttonStyle(.plain)
+            .popover(isPresented: $asking, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Stop ignoring “\(ref.title)” in \(state.title(of: profile))?").font(.headline)
+                    Text("It is ignored there: never installed by Apply, and not listed as missing from a profile. Without the ignore it shows up as not in a profile again.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { asking = false }
+                        Button("Stop Ignoring") { store.setIgnored(ref, false, in: profile, state: state); asking = false }
+                            .buttonStyle(.glassProminent)
+                    }
+                }
+                .padding(16).frame(width: 320)
+            }
     }
 }
 
@@ -831,6 +972,26 @@ struct SourceBadge: View {
     var size: CGFloat = 34
     /// Names to look the real app icon up by (Homebrew token, title).
     var names: [String?] = []
+    @EnvironmentObject private var state: AppState
+
+    /// The icon saved with the profiles (from the Mac that has the app), for software not installed here.
+    private var savedImage: NSImage? {
+        let _ = state.iconRevision
+        for name in names.compactMap({ $0 }) { if let image = AppIconStore.image(for: name) { return image } }
+        return nil
+    }
+
+    @ViewBuilder
+    private var savedOrFallback: some View {
+        if let image = savedImage {
+            Image(nsImage: image).resizable().interpolation(.high)
+                .frame(width: size, height: size).opacity(0.55).saturation(0.6)
+        } else if source == .appStore {
+            AppStoreLogo(size: size)
+        } else {
+            glassSymbol("app.dashed", tint: .orange, background: Color.orange.opacity(0.22))
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -852,15 +1013,15 @@ struct SourceBadge: View {
             glassSymbol(source.symbol, tint: .primary.opacity(0.7), background: Color.gray.opacity(0.28))
         case .cask:
             if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
-            else { glassSymbol("app.dashed", tint: .orange, background: Color.orange.opacity(0.22)) }
+            else { savedOrFallback }
         case .appStore:
             if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
-            else { AppStoreLogo(size: size) }
+            else { savedOrFallback }
         case .vscode:
             glassSymbol(source.symbol, tint: .blue, background: Color.blue.opacity(0.22))
         case .other:
             if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
-            else { glassSymbol("app.dashed", tint: .orange, background: Color.orange.opacity(0.22)) }
+            else { savedOrFallback }
         }
     }
 
@@ -920,6 +1081,17 @@ struct InstalledView: View {
 
     /// Everything installed on this Mac (Homebrew, App Store, apps from other sources).
     private var thisMacItems: [SoftwareItem] {
+        if cache.version == store.dataVersion { return cache.items }
+        let built = buildThisMacItems()
+        cache.version = store.dataVersion; cache.items = built
+        return built
+    }
+
+    /// The built list, kept until the data it is made from changes.
+    private final class ItemCache { var version = -1; var items: [SoftwareItem] = [] }
+    @State private var cache = ItemCache()
+
+    private func buildThisMacItems() -> [SoftwareItem] {
         let brew = store.installed.map {
             SoftwareItem(ref: $0.ref, name: $0.name, desc: $0.desc, source: $0.kind == .cask ? .cask : .formula, package: $0)
         }
@@ -986,12 +1158,12 @@ struct InstalledView: View {
 
     /// Installed here, but in no profile at all.
     private func needsProfile(_ item: SoftwareItem) -> Bool {
-        !item.ref.isIgnitionTool && !store.isInAnyProfile(item.ref, state: state)
+        store.isUnassigned(item.ref, state: state)
     }
 
     /// Installed here and in a profile, but only in profiles that are switched off on this Mac.
     private func isProfileOff(_ item: SoftwareItem) -> Bool {
-        !item.ref.isIgnitionTool && store.isInAnyProfile(item.ref, state: state) && !store.isSaved(item.ref, state: state)
+        !item.ref.isIgnitionTool && store.isInAnyProfile(item.ref, state: state) && !store.isSaved(item.ref, state: state) && !store.isIgnored(item.ref, state: state)
     }
 
     /// The tab for those: only when some profile is off here and has something installed here.
@@ -1082,15 +1254,19 @@ struct InstalledView: View {
             if memory.updatesOnly, !store.updates.isEmpty {
                 ToolbarItem(placement: .primaryAction) { updateAllButton }
             }
+            if memory.adoptableOnly, !adoptableShown.isEmpty || store.working.contains("adopt-all") {
+                ToolbarItem(placement: .primaryAction) { useHomebrewAllButton }
+            }
 
         } }
         .task {
             // The catalog is what tells which apps from the web Homebrew can take over ("Use Homebrew").
+            // What is cached shows at once; the Mac is looked at again in the background only when the cache is old.
             async let catalog: Void = store.loadCatalog()
-            await store.refreshEverything()
+            await store.refreshIfStale()
             await catalog
             store.updateOtherMatches()
-            await store.checkUpdates(refresh: false)
+            await store.checkUpdates(refresh: false, maxAge: 300)
         }
     }
 
@@ -1098,6 +1274,25 @@ struct InstalledView: View {
 
     /// Apps installed from the web that Homebrew has a cask for: worth letting Homebrew manage them.
     private var adoptableCount: Int { store.otherApps.filter { store.otherMatches[$0.name] != nil }.count }
+
+    /// The listed apps (search and filters applied) that Homebrew can take over.
+    private var adoptableShown: [BrewPackage] {
+        filtered.filter { $0.source == .other }.compactMap { store.otherMatches[$0.name] }
+    }
+
+    @ViewBuilder
+    private var useHomebrewAllButton: some View {
+        if store.working.contains("adopt-all") {
+            ProgressView().controlSize(.small)
+        } else {
+            let packages = adoptableShown
+            Button { Task { await store.adoptAll(packages, state: state) } } label: {
+                Label("Use Homebrew for All (\(packages.count))", systemImage: "shippingbox")
+            }
+            .labelStyle(.titleAndIcon)
+            .help("Let Homebrew manage every app in the list")
+        }
+    }
 
     /// What the list shows, in the middle of the toolbar: this Mac, what is saved, or what is not.
     @ViewBuilder
@@ -1130,8 +1325,14 @@ struct InstalledView: View {
     /// Quiet extras under the toolbar, only while there is something to do: updates, and apps Homebrew can take over.
     private var extrasBar: some View {
         HStack(spacing: 6) {
+            extra("All", count: 0, symbol: "list.bullet", color: .secondary, on: !memory.updatesOnly && !memory.adoptableOnly,
+                  help: "Show every app again") {
+                memory.updatesOnly = false
+                memory.adoptableOnly = false
+                store.updatedTo = [:]; store.updateFailures = [:]
+            }
             if !store.updates.isEmpty || memory.updatesOnly {
-                extra("Updates", count: store.updates.count, symbol: "arrow.down.circle", on: memory.updatesOnly,
+                extra("Updates", count: store.updates.count, symbol: "arrow.down.circle", color: .orange, on: memory.updatesOnly,
                       help: "Show only the apps with a newer version") {
                     memory.updatesOnly.toggle()
                     memory.adoptableOnly = false
@@ -1139,7 +1340,7 @@ struct InstalledView: View {
                 }
             }
             if adoptableCount > 0 || memory.adoptableOnly {
-                extra("Use Homebrew", count: adoptableCount, symbol: "shippingbox", on: memory.adoptableOnly,
+                extra("Use Homebrew", count: adoptableCount, symbol: "shippingbox", color: .green, on: memory.adoptableOnly,
                       help: "Show apps installed from the web that Homebrew can manage") {
                     memory.adoptableOnly.toggle()
                     memory.updatesOnly = false
@@ -1148,7 +1349,7 @@ struct InstalledView: View {
         }
     }
 
-    private func extra(_ title: String, count: Int, symbol: String, on: Bool, help: String, action: @escaping () -> Void) -> some View {
+    private func extra(_ title: String, count: Int, symbol: String, color: Color, on: Bool, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: symbol)
@@ -1157,8 +1358,8 @@ struct InstalledView: View {
             }
             .font(.callout.weight(on ? .semibold : .medium))
             .padding(.horizontal, 14).frame(height: 28)
-            .background(Color.accentColor.opacity(on ? 0.24 : 0.08), in: .capsule)
-            .foregroundStyle(Color.accentColor)
+            .background(color.opacity(on ? 0.26 : 0.09), in: .capsule)
+            .foregroundStyle(color)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)

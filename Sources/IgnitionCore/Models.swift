@@ -197,6 +197,13 @@ public struct MasEntry: Codable, Equatable, Identifiable, Hashable {
     }
 }
 
+/// Software a profile ignores: its key (`cask:slack`, `mas:497799835`, `manual:Zoom`) and its name for the change list.
+public struct IgnoredItem: Codable, Equatable, Hashable {
+    public var key: String
+    public var title: String
+    public init(key: String, title: String) { self.key = key; self.title = title }
+}
+
 public struct Packages: Codable, Equatable {
     public var taps: [String] = []
     public var brews: [PackageEntry] = []
@@ -207,10 +214,13 @@ public struct Packages: Codable, Equatable {
     public var extensions: [String: [PackageEntry]] = [:]
     /// Apps that are neither in Homebrew nor in the App Store: remembered by name, installed by hand from the web.
     public var manual: [PackageEntry] = []
+    /// Software this profile knows about and does not want: never installed by Apply, and not reported as "not in a
+    /// profile" while the profile is on.
+    public var ignored: [IgnoredItem] = []
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case taps, brews, casks, mas, vscode, extensions, manual }
+    enum CodingKeys: String, CodingKey { case taps, brews, casks, mas, vscode, extensions, manual, ignored }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -221,6 +231,7 @@ public struct Packages: Codable, Equatable {
         vscode = try c.decodeIfPresent([PackageEntry].self, forKey: .vscode) ?? []
         extensions = try c.decodeIfPresent([String: [PackageEntry]].self, forKey: .extensions) ?? [:]
         manual = try c.decodeIfPresent([PackageEntry].self, forKey: .manual) ?? []
+        ignored = try c.decodeIfPresent([IgnoredItem].self, forKey: .ignored) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -233,10 +244,11 @@ public struct Packages: Codable, Equatable {
         let used = extensions.filter { !$0.value.isEmpty }
         if !used.isEmpty { try c.encode(used, forKey: .extensions) }
         if !manual.isEmpty { try c.encode(manual, forKey: .manual) }
+        if !ignored.isEmpty { try c.encode(ignored, forKey: .ignored) }
     }
 
     public var isEmpty: Bool {
-        taps.isEmpty && brews.isEmpty && casks.isEmpty && mas.isEmpty && vscode.isEmpty && manual.isEmpty && extensions.values.allSatisfy(\.isEmpty)
+        taps.isEmpty && brews.isEmpty && casks.isEmpty && mas.isEmpty && vscode.isEmpty && manual.isEmpty && ignored.isEmpty && extensions.values.allSatisfy(\.isEmpty)
     }
 }
 
@@ -296,8 +308,6 @@ public struct Profile: Codable, Equatable {
     /// App name to whether it should be allowed in the menu bar. macOS does not let scripts
     /// change this, so Apply shows it as a checklist.
     public var menuBarApps: [String: MenuBarVisibility] = [:]
-    /// Name of the profile this one builds on (it is switched on together with it).
-    public var extends: String?
     /// Color name used for this profile's pills and icon (see ProfileColor in the app).
     public var color: String?
     /// SF Symbol shown instead of the profile name. Empty means the name is shown.
@@ -310,7 +320,7 @@ public struct Profile: Codable, Equatable {
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case schema, preferences, dock, finderSidebar, directories, packages, startup, copyFiles, menuBarApps, extends, color, icon, main, formerNames
+        case schema, preferences, dock, finderSidebar, directories, packages, startup, copyFiles, menuBarApps, color, icon, main, formerNames
     }
 
     public init(from decoder: Decoder) throws {
@@ -329,7 +339,6 @@ public struct Profile: Codable, Equatable {
         startup = try c.decodeIfPresent(Startup.self, forKey: .startup) ?? Startup()
         copyFiles = try c.decodeIfPresent([String].self, forKey: .copyFiles) ?? []
         menuBarApps = try c.decodeIfPresent([String: MenuBarVisibility].self, forKey: .menuBarApps) ?? [:]
-        extends = try c.decodeIfPresent(String.self, forKey: .extends)
         color = try c.decodeIfPresent(String.self, forKey: .color)
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
         main = try c.decodeIfPresent(Bool.self, forKey: .main) ?? false
@@ -347,7 +356,6 @@ public struct Profile: Codable, Equatable {
         try c.encode(startup, forKey: .startup)
         try c.encode(copyFiles, forKey: .copyFiles)
         try c.encode(menuBarApps, forKey: .menuBarApps)
-        try c.encodeIfPresent(extends, forKey: .extends)
         try c.encodeIfPresent(color, forKey: .color)
         try c.encodeIfPresent(icon, forKey: .icon)
         if main { try c.encode(main, forKey: .main) }
@@ -418,11 +426,13 @@ public struct DeviceConfig: Codable, Equatable {
     public var syncMode: String?
     /// Profiles from bottom to top: a profile further down is overridden by the ones after it. Empty: alphabetical.
     public var profileOrder: [String] = []
+    /// The user decided which profiles this Mac follows. False: Ignition still asks (after signing in or loading a backup).
+    public var profilesChosen: Bool = false
 
     public init(deviceName: String) { self.deviceName = deviceName }
 
     enum CodingKeys: String, CodingKey {
-        case deviceName, repository, configFolder, branch, activeProfiles, editingProfile, lastApplied, lastAppliedPlan, applySteps, syncMode, profileOrder
+        case deviceName, repository, configFolder, branch, activeProfiles, editingProfile, lastApplied, lastAppliedPlan, applySteps, syncMode, profileOrder, profilesChosen
     }
 
     public init(from decoder: Decoder) throws {
@@ -438,5 +448,6 @@ public struct DeviceConfig: Codable, Equatable {
         applySteps = try c.decodeIfPresent([String].self, forKey: .applySteps)
         syncMode = try c.decodeIfPresent(String.self, forKey: .syncMode)
         profileOrder = try c.decodeIfPresent([String].self, forKey: .profileOrder) ?? []
+        profilesChosen = try c.decodeIfPresent(Bool.self, forKey: .profilesChosen) ?? false
     }
 }

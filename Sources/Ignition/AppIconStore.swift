@@ -27,6 +27,9 @@ enum AppIconStore {
     }
 
     private static let lock = NSLock()
+    /// This session's look at each app: its bundle's date and the fingerprint of its icon. An app that was not
+    /// touched since is not drawn again (every profile edit runs a sync, and the software lists name many apps).
+    nonisolated(unsafe) private static var rendered: [String: (date: Date, fingerprint: String)] = [:]
 
     /// The app icon as PNG data (128 pt, so it stays sharp on a Retina list).
     private static func png(forApp path: String) -> Data? {
@@ -59,9 +62,13 @@ enum AppIconStore {
             let key = key(app.name)
             guard !key.isEmpty else { continue }
             keep.insert(key)
-            guard let path = app.path, fm.fileExists(atPath: path), let data = png(forApp: path) else { continue }
-            let now = fingerprint(data)
+            guard let path = app.path, fm.fileExists(atPath: path) else { continue }
             let stored = fm.fileExists(atPath: file(key).path)
+            let date = (try? fm.attributesOfItem(atPath: path)[.modificationDate]) as? Date
+            if stored, let date, let memo = rendered[path], memo.date == date, seen[key] == memo.fingerprint { continue }
+            guard let data = png(forApp: path) else { continue }
+            let now = fingerprint(data)
+            if let date { rendered[path] = (date, now) }
             // Saved already, and this Mac's icon is as it was (or is seen for the first time): leave what is there.
             if stored, seen[key] == nil || seen[key] == now { seen[key] = now; continue }
             try? fm.createDirectory(at: folder, withIntermediateDirectories: true)

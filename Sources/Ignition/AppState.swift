@@ -85,6 +85,8 @@ final class AppState: ObservableObject {
     @Published var afterConnect: Destination?
     /// Just connected from the sign-in screen: ask for this Mac's name once.
     @Published var justConnected = false
+    /// The sheet that asks which profiles this Mac follows (after loading a backup file).
+    @Published var askProfiles = false
     /// A setting to scroll to and flash after navigating from Apply or a diff.
     @Published var focusPref: String?
     @Published var checking = false
@@ -206,20 +208,12 @@ final class AppState: ObservableObject {
     func label(of name: String) -> String { simpleMode ? "Saved" : name.capitalized }
 
     /// Profiles from the bottom layer to the top: the main one first, then the others in the order set on the Profiles page
-    /// (an older setup that has none starts from what each profile builds on). The top one wins.
+    /// (alphabetical until it was set). The top one wins.
     var orderedProfiles: [String] {
         cached("ordered-profiles") {
             var order = device.profileOrder.filter { profiles[$0] != nil && $0 != mainProfile }
             let rest = profileNames.filter { $0 != mainProfile && !order.contains($0) }
-            // Older setups: what a profile built on goes below it.
-            let parents: [String: String] = Dictionary(uniqueKeysWithValues: profileNames.compactMap { n in
-                profiles[n]?.extends.map { (n, $0) } })
-            func depth(_ n: String, _ seen: Set<String>) -> Int {
-                guard let parent = parents[n], !seen.contains(parent) else { return 0 }
-                return 1 + depth(parent, seen.union([n]))
-            }
-            let keyed = rest.map { (name: $0, depth: depth($0, [])) }
-            order += keyed.sorted { $0.depth != $1.depth ? $0.depth < $1.depth : $0.name < $1.name }.map(\.name)
+            order += rest.sorted()
             // Once the order was set by hand it holds every profile, the main one too.
             if device.profileOrder.contains(mainProfile) {
                 var full: [String] = []
@@ -397,6 +391,12 @@ final class AppState: ObservableObject {
                 }
                 names += profile.startup.apps
                 names += profile.menuBarApps.keys
+                // The software lists: Homebrew apps by token, App Store and other apps by name.
+                let listed = profile.packages.casks.map(\.name) + profile.packages.mas.map(\.name) + profile.packages.manual.map(\.name)
+                for name in listed where known[AppIconStore.key(name)] == nil {
+                    if let path = AppIconIndex.exactPath(for: name) { known[AppIconStore.key(name)] = path }
+                }
+                names += listed
             }
             let wanted = names, paths = known
             let changed = await Task.detached(priority: .utility) {
@@ -442,11 +442,6 @@ final class AppState: ObservableObject {
             profile.formerNames = (profile.formerNames + [old]).filter { $0 != slug }
             if old == mainProfile { profile.main = true }
             try ConfigStore.saveProfile(profile, name: slug)
-            for (name, other) in profiles where other.extends == old {
-                var child = other
-                child.extends = slug
-                try ConfigStore.saveProfile(child, name: name)
-            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -471,17 +466,16 @@ final class AppState: ObservableObject {
         let order = orderedProfiles
         let sourceIsHigher = (order.firstIndex(of: source) ?? 0) > (order.firstIndex(of: target) ?? 0)
         var merged = Profile.merged(sourceIsHigher ? [t, s] : [s, t])
-        merged.color = t.color; merged.icon = t.icon; merged.main = t.main; merged.extends = t.extends
+        merged.color = t.color; merged.icon = t.icon; merged.main = t.main
+        // What either one ignored stays ignored (Profile.merged is about what to install, so it leaves these out).
+        for item in t.packages.ignored + s.packages.ignored where !merged.packages.ignored.contains(where: { $0.key == item.key }) {
+            merged.packages.ignored.append(item)
+        }
         merged.formerNames = t.formerNames + [source] + s.formerNames
         do {
             // The source goes last, once everything it had is safely in the target.
             try Dotfiles.copyFiles(of: source, into: target, overwrite: sourceIsHigher)
             try ConfigStore.saveProfile(merged, name: target)
-            for (name, other) in profiles where other.extends == source {
-                var child = other
-                child.extends = target
-                try ConfigStore.saveProfile(child, name: name)
-            }
             try ConfigStore.deleteProfile(source)
         } catch {
             errorMessage = error.localizedDescription
@@ -511,7 +505,11 @@ final class AppState: ObservableObject {
         reloadProfiles()
     }
 
+    /// More than one profile and none was ever switched on or off here: worth asking which ones this Mac follows.
+    var needsProfileChoice: Bool { !simpleMode && profileNames.count > 1 && !device.profilesChosen }
+
     func toggleActive(_ name: String) {
+        device.profilesChosen = true
         if let idx = device.activeProfiles.firstIndex(of: name) {
             guard device.activeProfiles.count > 1 else { return }
             device.activeProfiles.remove(at: idx)
@@ -624,9 +622,9 @@ final class AppState: ObservableObject {
 
     /// Installed things that no profile lists (shown as the badge on Installed).
     func unplannedCount(store: BrewStore) -> Int {
-        let brew = store.installed.filter { !$0.ref.isIgnitionTool && !store.isInAnyProfile($0.ref, state: self) }.count
-        let mas = store.masEntries.filter { !store.isInAnyProfile(.mas($0.id, $0.name), state: self) }.count
-        let other = store.otherApps.filter { !store.isInAnyProfile(.manual($0.name), state: self) }.count
+        let brew = store.installed.filter { store.isUnassigned($0.ref, state: self) }.count
+        let mas = store.masEntries.filter { store.isUnassigned(.mas($0.id, $0.name), state: self) }.count
+        let other = store.otherApps.filter { store.isUnassigned(.manual($0.name), state: self) }.count
         return brew + mas + other
     }
 

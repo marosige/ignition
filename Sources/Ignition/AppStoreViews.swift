@@ -12,12 +12,23 @@ enum AppIconIndex {
         text.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
-    /// The path of the installed app that best matches one of the names, if any.
-    static func path(for names: [String?]) -> String? {
+    private static func refreshIndex() {
         if Date().timeIntervalSince(builtAt) > 30 {
             index = Dictionary(InstalledApp.scan().map { (normalize($0.name), $0.path) }, uniquingKeysWith: { first, _ in first })
             builtAt = Date()
         }
+    }
+
+    /// The installed app with exactly this name ("visual-studio-code" is "Visual Studio Code"), no guessing: for
+    /// saving icons, where a near match would store another app's icon under this name.
+    static func exactPath(for name: String) -> String? {
+        refreshIndex()
+        return index[normalize(name)]
+    }
+
+    /// The path of the installed app that best matches one of the names, if any.
+    static func path(for names: [String?]) -> String? {
+        refreshIndex()
         let wanted = names.compactMap { $0 }.map(normalize).filter { !$0.isEmpty }
         for name in wanted { if let path = index[name] { return path } }
         // "visual-studio-code" vs "Visual Studio Code" already match above; this catches

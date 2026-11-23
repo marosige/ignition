@@ -88,6 +88,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $state.showDiff) { DiffSheet() }
         .sheet(isPresented: $state.showConnection) { ConnectionSheet() }
+        .sheet(isPresented: $state.askProfiles) { ProfilesAskSheet() }
         .task {
             // Everything installed (App Store and other apps too), so the sidebar counts are right from the start.
             async let software: Void = store.refreshEverything()

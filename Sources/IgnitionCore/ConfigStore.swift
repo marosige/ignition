@@ -36,9 +36,9 @@ public enum ConfigStore {
         return urls
             .filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("profile.json").path) }
             .map(\.lastPathComponent)
-            // The root profile ("default", or "base" in older setups) comes first.
+            // The root profile comes first.
             .sorted { a, b in
-                let ra = ["default", "base"].contains(a), rb = ["default", "base"].contains(b)
+                let ra = a == "default", rb = b == "default"
                 return ra != rb ? ra : a < b
             }
     }

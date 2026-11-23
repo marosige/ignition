@@ -71,8 +71,18 @@ extension BrewStore {
         otherMatches = matches
     }
 
+    /// Lets Homebrew take over several apps, one after the other; stops at the first one that fails.
+    func adoptAll(_ packages: [BrewPackage], state: AppState) async {
+        working.insert("adopt-all")
+        for package in packages {
+            guard await adopt(package, state: state) else { break }
+        }
+        working.remove("adopt-all")
+    }
+
     /// Lets Homebrew take over an app that is already installed.
-    func adopt(_ package: BrewPackage, state: AppState) async {
+    @discardableResult
+    func adopt(_ package: BrewPackage, state: AppState) async -> Bool {
         let key = package.id
         working.insert(key)
         logs[key] = []
@@ -80,7 +90,9 @@ extension BrewStore {
         working.remove(key)
         if result.ok {
             await refreshEverything()
-        } else if !Privileged.cancelledByUser {
+            return true
+        }
+        if !Privileged.cancelledByUser {
             let text = result.combined.trimmingCharacters(in: .whitespacesAndNewlines)
             if text.lowercased().contains("operation not permitted") {
                 // macOS protects apps from being changed by other apps unless they were allowed to: no log, just the way out.
@@ -89,6 +101,7 @@ extension BrewStore {
                 state.errorMessage = "Homebrew could not take over \(package.name).\n\n" + String(text.suffix(500))
             }
         }
+        return false
     }
 }
 

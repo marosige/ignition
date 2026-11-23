@@ -35,7 +35,7 @@ final class IgnitionCoreTests: XCTestCase {
         p.startup.apps = ["Magnet"]
         p.copyFiles = ["Library/Keyboard Layouts/en_hu.keylayout"]
         p.menuBarApps = ["Amphetamine": .hidden]
-        p.extends = "base"
+        p.packages.ignored = [IgnoredItem(key: "cask:zoom", title: "zoom")]
         p.color = "blue"
         p.icon = "house"
         let data = try ConfigStore.encoder.encode(p)

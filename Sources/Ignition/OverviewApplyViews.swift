@@ -215,7 +215,7 @@ struct OverviewView: View {
             })
         }
         let refs = store.installed.map(\.ref) + store.masEntries.map { PackageRef.mas($0.id, $0.name) } + store.otherApps.map { PackageRef.manual($0.name) }
-        let unused = refs.filter { !$0.isIgnitionTool && store.isInAnyProfile($0, state: state) && !store.isSaved($0, state: state) }
+        let unused = refs.filter { !$0.isIgnitionTool && store.isInAnyProfile($0, state: state) && !store.isSaved($0, state: state) && !store.isIgnored($0, state: state) }
         if !unused.isEmpty {
             // They are saved, just not for this Mac: to look at, never part of "Save Everything".
             out.append(Todo(id: "unused", signature: "\(unused.count)", symbol: "square.grid.2x2", color: .orange,
@@ -235,7 +235,7 @@ struct OverviewView: View {
                                 let refs = store.installed.map(\.ref).filter { !$0.isIgnitionTool }
                                     + store.masEntries.map { PackageRef.mas($0.id, $0.name) }
                                     + store.otherApps.map { PackageRef.manual($0.name) }
-                                let unsaved = refs.filter { !store.isInAnyProfile($0, state: state) }
+                                let unsaved = refs.filter { store.isUnassigned($0, state: state) }
                                 Task { await store.saveAll(unsaved, to: target, state: state) }
                             }) {
                 installedMemory.scope = nil
@@ -393,12 +393,13 @@ struct ApplyView: View {
     @State private var results: [ApplyStep: Bool] = [:]
     @State private var draft: Set<ApplyStep> = Set(ApplyStep.allCases)
     @State private var showOptions = false
+    @State private var permissionStatus: [String: AppPermission.Status] = [:]
 
     private var firstRun: Bool { state.device.lastApplied == nil }
 
     var body: some View {
         VStack(spacing: 0) {
-            if plan?.isEmpty == true, !running, output.isEmpty, state.effective.packages.manual.allSatisfy({ AppIconIndex.path(for: [$0.name]) != nil }), state.menuBarByHand.isEmpty {
+            if plan?.isEmpty == true, !running, output.isEmpty, state.effective.packages.manual.allSatisfy({ AppIconIndex.path(for: [$0.name]) != nil }), menuBarReminders.isEmpty, beforeYouStartItems.filter({ $0.permission != nil }).isEmpty {
                 // Nothing to do: one calm message in the middle instead of an empty list.
                 VStack(spacing: 14) {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(.green)
@@ -412,7 +413,7 @@ struct ApplyView: View {
             } else {
                 Form {
                     headerSection
-                    if firstRun, plan?.isEmpty == false { beforeYouStart }
+                    beforeYouStart
                     planSections
                     manualAppsSection
                     reminderSection
@@ -444,8 +445,18 @@ struct ApplyView: View {
                 }
             }
         } }
-        .onAppear { draft = state.enabledSteps }
+        .onAppear { draft = state.enabledSteps; refreshPermissions() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshPermissions() }
         .task(id: "\(state.applyConfigured)|\(state.planFingerprint)|\(state.enabledSteps.count)") { await refreshPlan() }
+    }
+
+    private func refreshPermissions() {
+        Task.detached {
+            var result: [String: AppPermission.Status] = [:]
+            for permission in AppPermission.all { result[permission.id] = permission.check() }
+            let snapshot = result
+            await MainActor.run { permissionStatus = snapshot }
+        }
     }
 
     // MARK: Sections
@@ -505,14 +516,48 @@ struct ApplyView: View {
         }
     }
 
-    /// Shown until the first Apply: what setting up a new Mac involves, so nothing comes as a surprise.
+    /// What is still needed before Apply can do its job, and only that: permissions not granted yet, an App Store
+    /// that is not signed in, Homebrew that is missing. The "keep it plugged in" note stays on the first run.
+    private var beforeYouStartItems: [(symbol: String, text: String, permission: AppPermission?)] {
+        var items: [(String, String, AppPermission?)] = []
+        for permission in AppPermission.all where permissionStatus[permission.id] == .missing && needed(permission) {
+            let why = permission.optional ? "so it can show and hide apps in the menu bar the way your profiles say." : permission.reason
+            items.append((permission.symbol, "Allow \(permission.title) for Ignition: \(why)", permission))
+        }
+        if plan?.contains(where: { $0.storeID != nil }) == true, !Mas.signedIn {
+            items.append(("bag", "Sign in to the App Store first, so App Store apps can be installed.", nil))
+        }
+        if !Brew.isInstalled, plan?.contains(where: { $0.title == "Install Homebrew" }) == true {
+            items.append(("terminal", "Homebrew is missing on this Mac, so Ignition installs it first. Its installer opens in Terminal and asks for your Mac password. Ignition waits for it.", nil))
+        }
+        if firstRun, plan?.isEmpty == false {
+            items.append(("powerplug", "Keep the Mac connected to power and the internet. Installing many apps can take a while.", nil))
+        }
+        return items
+    }
+
+    /// Full Disk Access (the optional one) only matters to Apply when the profiles say which apps show in the menu bar.
+    private func needed(_ permission: AppPermission) -> Bool {
+        !permission.optional || !state.effective.menuBarApps.isEmpty
+    }
+
+    @ViewBuilder
     private var beforeYouStart: some View {
-        Section {
-            Label("Sign in to the App Store first, so App Store apps can be installed.", systemImage: "bag")
-            Label("If Homebrew is missing, its installer opens in Terminal and asks for your Mac password. Ignition waits for it.", systemImage: "terminal")
-            Label("Keep the Mac connected to power and the internet. Installing many apps can take a while.", systemImage: "powerplug")
-        } header: {
-            Text("Before You Start")
+        let items = beforeYouStartItems
+        if plan != nil, !items.isEmpty {
+            Section {
+                ForEach(items.indices, id: \.self) { i in
+                    HStack {
+                        Label(items[i].text, systemImage: items[i].symbol)
+                        if let permission = items[i].permission {
+                            Spacer()
+                            Button("Open Settings") { permission.open() }.controlSize(.small)
+                        }
+                    }
+                }
+            } header: {
+                Text("Before You Start")
+            }
         }
     }
 
@@ -637,39 +682,33 @@ struct ApplyView: View {
         }
     }
 
-    /// Menu bar apps Ignition cannot switch itself.
+    /// Saved menu bar apps Ignition cannot switch itself: the ones to hide that macOS does not list yet (or all of them
+    /// when macOS keeps the list in a way Ignition does not know). Without Full Disk Access nothing is listed here:
+    /// the permission is asked for at the top, and with it Ignition sets them itself.
+    private var menuBarReminders: [String: MenuBarVisibility] {
+        guard state.menuBar != .noAccess else { return [:] }
+        return state.menuBarByHand
+    }
+
     @ViewBuilder
     private var reminderSection: some View {
-        let byHand = state.menuBarByHand
+        let byHand = menuBarReminders
         if !byHand.isEmpty {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(MenuBarSettings.title).font(.headline)
-                        Spacer()
-                        if state.menuBar == .noAccess {
-                            Button("Allow Full Disk Access…") { openSettings(MenuBarSettings.fullDiskURL) }.buttonStyle(.glass)
-                        }
-                        Button("Open System Settings") { openSettings(MenuBarSettings.settingsURL) }.buttonStyle(.glass)
-                    }
-                    ForEach(MenuBarVisibility.allCases) { visibility in
-                        let apps = byHand.filter { $0.value == visibility }.keys.sorted()
-                        if !apps.isEmpty {
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Image(systemName: visibility == .allowed ? "checkmark.circle.fill" : "eye.slash.fill")
-                                    .foregroundStyle(visibility == .allowed ? .green : .orange)
-                                Text("\(visibility == .allowed ? "Allow" : "Hide"): \(apps.joined(separator: ", "))")
-                                    .foregroundStyle(.secondary)
-                            }
+                ForEach(MenuBarVisibility.allCases) { visibility in
+                    let apps = byHand.filter { $0.value == visibility }.keys.sorted()
+                    if !apps.isEmpty {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: visibility == .allowed ? "checkmark.circle.fill" : "eye.slash.fill")
+                                .foregroundStyle(visibility == .allowed ? .green : .orange)
+                            Text("\(visibility == .allowed ? "Allow" : "Hide"): \(apps.joined(separator: ", "))").foregroundStyle(.secondary)
                         }
                     }
                 }
+                Button("Open System Settings") { openSettings(MenuBarSettings.settingsURL) }.buttonStyle(.glass)
             } header: { Text("Do by hand") } footer: {
-                switch state.menuBar {
-                case .noAccess: Text("With Full Disk Access, Ignition sets these for you.")
-                case .unknownFormat: Text("This version of macOS keeps the list in a way Ignition does not know yet.")
-                case .items, nil: Text("macOS lists an app once it has shown its icon. Open these, then Apply hides them.")
-                }
+                if state.menuBar?.items == nil { Text("This version of macOS keeps the list in a way Ignition does not know yet.") }
+                else { Text("macOS lists an app once it has shown its icon. Open these, then Apply hides them.") }
             }
         }
     }

@@ -3,22 +3,6 @@ import AppKit
 import IgnitionCore
 
 extension BrewStore {
-    /// Every extension of a tool that matters here: the ones installed (when the tool can say) plus the ones
-    /// any profile lists. A profile's own spelling wins (ids are case-insensitive).
-    func extensionNames(for tool: ExtensionTool, state: AppState) -> [String] {
-        var byKey: [String: String] = [:]
-        let installed = tool.id == "vscode" ? vscodeInstalled : (pluginsInstalled[tool.id] ?? [])
-        for id in installed where !id.isEmpty { byKey[id.lowercased()] = id }
-        for profile in state.profiles.values {
-            for entry in profile.packages.extensionList(for: tool) { byKey[entry.name.lowercased()] = entry.name }
-        }
-        return byKey.values.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-    }
-
-    func vscodeNames(state: AppState) -> [String] {
-        extensionNames(for: ExtensionTool.all[0], state: state)
-    }
-
     /// Only tools that are on this Mac or that a profile asks for get a section.
     func relevantTools(state: AppState) -> [ExtensionTool] {
         ExtensionTool.all.filter { tool in
@@ -39,9 +23,51 @@ struct ExtensionsView: View {
     @State private var newIDs: [String: String] = [:]
     @State private var installing: Set<String> = []
     @State private var done: Set<String> = []
+    @State private var selectedID = "vscode"
+    /// nil: This Mac (what is installed); a name: what that profile lists.
+    @State private var scope: String?
+
+    /// What the list shows for a tool: on This Mac what is installed (for tools that cannot say, what the profiles
+    /// on this Mac list); on a profile, what it lists.
+    private func names(_ tool: ExtensionTool, in scope: String?) -> [String] {
+        if let scope {
+            let list = state.profiles[scope]?.packages.extensionList(for: tool) ?? []
+            return list.map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        }
+        if tool.canListInstalled {
+            // The tools report lowercased ids; a profile's own spelling wins, so the row matches what it saved.
+            let installed = tool.id == "vscode" ? store.vscodeInstalled : (store.pluginsInstalled[tool.id] ?? [])
+            var byKey: [String: String] = [:]
+            for id in installed where !id.isEmpty { byKey[id.lowercased()] = id }
+            for profile in state.profiles.values {
+                for entry in profile.packages.extensionList(for: tool) where byKey[entry.name.lowercased()] != nil {
+                    byKey[entry.name.lowercased()] = entry.name
+                }
+            }
+            return byKey.values.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        }
+        var byKey: [String: String] = [:]
+        for name in state.layers {
+            for entry in state.profiles[name]?.packages.extensionList(for: tool) ?? [] { byKey[entry.name.lowercased()] = entry.name }
+        }
+        return byKey.values.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// The tool whose extensions are shown: the chosen one, else the first there is.
+    private func current(_ tools: [ExtensionTool]) -> ExtensionTool? {
+        tools.first { $0.id == selectedID } ?? tools.first
+    }
+
+    /// Installed extensions of the tool that no profile lists yet.
+    private func unsaved(_ tool: ExtensionTool) -> [PackageRef] {
+        guard tool.canListInstalled else { return [] }
+        return names(tool, in: nil).map { ref(tool, $0) }
+            .filter { store.isInstalled($0) && !store.isInAnyProfile($0, state: state) }
+    }
 
     var body: some View {
         let tools = store.relevantTools(state: state)
+        let shown = current(tools)
         Form {
             if tools.isEmpty {
                 Section {
@@ -49,12 +75,25 @@ struct ExtensionsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            ForEach(tools) { tool in section(tool) }
+            if let shown { section(shown) }
         }
         .formStyle(.grouped)
+        .thisMacBar(selection: $scope, count: { name in shown.map { names($0, in: name).count } ?? 0 })
+        .onAppear { if let name = scope, state.profiles[name] == nil { scope = nil } }
         .navigationTitle("Extensions")
-        .task { await store.refreshEverything() }
+        .task { await store.refreshIfStale() }
         .toolbar { PageToolbar {
+            if tools.count > 1 {
+                ToolbarItem(placement: .principal) {
+                    Picker("Tool", selection: Binding(get: { shown?.id ?? selectedID }, set: { selectedID = $0 })) {
+                        ForEach(tools) { Text($0.title).tag($0.id) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+            }
+            if scope == nil, let shown, !unsaved(shown).isEmpty {
+                ToolbarItem(placement: .primaryAction) { saveAllButton(unsaved(shown).map { $0 }) }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button { Task { await store.refreshEverything() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .help("Check again what is installed on this Mac")
@@ -62,11 +101,32 @@ struct ExtensionsView: View {
         } }
     }
 
+    @ViewBuilder
+    private func saveAllButton(_ refs: [PackageRef]) -> some View {
+        if state.simpleMode {
+            Button { Task { await store.saveAll(refs, to: state.mainProfile, state: state) } } label: {
+                Label("Save All (\(refs.count))", systemImage: "tray.and.arrow.down")
+            }
+            .labelStyle(.titleAndIcon)
+            .help("Save the extensions that are installed but not saved yet")
+        } else {
+            Menu {
+                ForEach(state.profileNames, id: \.self) { name in
+                    Button(state.label(of: name)) { Task { await store.saveAll(refs, to: name, state: state) } }
+                }
+            } label: {
+                Label("Add All (\(refs.count))", systemImage: "tray.and.arrow.down")
+            }
+            .labelStyle(.titleAndIcon)
+            .help("Add the installed extensions that no profile has to a profile")
+        }
+    }
+
     // MARK: Sections
 
     @ViewBuilder
     private func section(_ tool: ExtensionTool) -> some View {
-        let names = store.extensionNames(for: tool, state: state)
+        let names = names(tool, in: scope)
         let present = store.toolsInstalled.contains(tool.id) || (tool.id == "vscode" && store.vscodeAvailable)
         Section {
             // What to know about this tool comes first, under its title.
@@ -78,7 +138,7 @@ struct ExtensionsView: View {
             addRow(tool)
             ForEach(names, id: \.self) { name in row(tool, name, toolPresent: present) }
             if names.isEmpty {
-                Text("No extensions saved yet.").foregroundStyle(.secondary)
+                Text(scope == nil ? "Nothing installed yet." : "No extensions saved yet.").foregroundStyle(.secondary)
             }
         } header: {
             Label("\(tool.title) · \(names.count)", systemImage: tool.symbol)
@@ -91,10 +151,14 @@ struct ExtensionsView: View {
         return HStack(spacing: 10) {
             Image(systemName: "plus.circle.fill").foregroundStyle(.secondary)
             LeftTextField(text: binding, prompt: tool.idHint, onSubmit: {
-                if let target = state.layers.last ?? state.profileNames.first { add(tool, clean, to: target) }
+                if let target = scope ?? state.layers.last ?? state.profileNames.first { add(tool, clean, to: target) }
             })
             .frame(height: 20)
-            if state.simpleMode {
+            if let scope {
+                Button("Add") { add(tool, clean, to: scope) }
+                    .buttonStyle(.glass).fixedSize()
+                    .disabled(clean.isEmpty)
+            } else if state.simpleMode {
                 Button("Save") { add(tool, clean, to: state.mainProfile) }
                     .buttonStyle(.glass).fixedSize()
                     .disabled(clean.isEmpty)

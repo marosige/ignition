@@ -86,8 +86,8 @@ extension AppState {
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         restoreBackup(from: file.url)
-        // Several profiles: first choose which ones this Mac uses, then apply.
-        navigate(to: profileNames.count > 1 ? .profiles : .apply)
+        // Several profiles and this Mac never chose which ones it follows: ask right here, then apply.
+        if needsProfileChoice { askProfiles = true } else { navigate(to: profileNames.count > 1 ? .profiles : .apply) }
     }
 
     /// Replaces this Mac's profiles with the ones in the backup.

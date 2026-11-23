@@ -41,7 +41,8 @@ private func automationStatus(_ bundleID: String) -> AppPermission.Status {
     let result = AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, false)
     switch Int(result) {
     case 0: return .granted
-    case -1743, -1744: return .missing   // denied, or not asked yet
+    case -1743: return .missing   // denied: only System Settings can change that
+    // -1744: not asked yet. Ignition is not in the list until macOS has asked, so there is nothing to switch on.
     default: return .unknown
     }
 }
