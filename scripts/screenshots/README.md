@@ -3,10 +3,11 @@
 Real screenshots of Ignition running on a made-up Mac (the user "Alex"), so nothing personal is in them.
 
 ```sh
-scripts/screenshots/shoot-all.sh /tmp/ignition-demo      # writes site/screens/*-light.png and *-dark.png
+scripts/screenshots/shoot-all.sh /tmp/ignition-demo /tmp/ignition-raw   # raw captures: window on a soft backdrop
+scripts/screenshots/export.sh /tmp/ignition-raw                         # cuts out the window -> site/screens/*.webp
 ```
 
-Then convert them for the site: `cwebp -q 84 -resize 2200 0 in.png -o site/screens/name-light.webp`.
+`export.sh` keeps only the window (transparent rounded corners); the floating look on the site is a CSS drop shadow.
 
 How it works: `build_demo.py` creates a fake home folder with a cloned config repo (a local bare repo stands in for
 GitHub), dotfiles, and the data the stand-in tools (`demo-tool`, symlinked as brew, mas, code, ...) answer with.
