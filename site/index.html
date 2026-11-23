@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Ignition – your Mac settings, on every Mac</title>
+<title>Ignition – your Mac settings, on any Mac</title>
 <meta name="description" content="Ignition is a native Mac app that saves your settings, apps and look and feel to your own private GitHub repo or a file, and puts them back on any Mac.">
 <link rel="icon" href="icon.png">
 <link rel="canonical" href="https://ignition.marosi.me/">
-<meta property="og:title" content="Ignition – your Mac settings, on every Mac">
+<meta property="og:title" content="Ignition – your Mac settings, on any Mac">
 <meta property="og:description" content="Save your settings, Dock, apps and dotfiles once. Put them back on any Mac with Apply.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ignition.marosi.me/">
@@ -112,7 +112,7 @@
   .panel .cap strong { color: var(--text); font-weight: 650; }
 
   /* Install */
-  .install-steps { display: grid; gap: 36px; margin-top: 36px; }
+  .install-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; margin-top: 36px; }
   .install-steps h3 { margin: 0 0 6px; font-size: 1.1rem; }
   .note { color: var(--muted); font-size: .95rem; margin: 0; }
   code, pre { font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -138,6 +138,23 @@
     .steps li, .steps li + li { padding: 22px 0; border-left: 0; border-top: 1px solid var(--line); }
     .covers { grid-template-columns: 1fr; }
     .hero { padding-top: 40px; }
+    h1 { font-size: 2.4rem; }
+    .cta .btn { width: 100%; text-align: center; }
+
+    /* Phone: the window is shown bigger than the screen, so the text stays readable, and you swipe across it. */
+    .tabs { margin-left: -24px; margin-right: -24px; padding-left: 24px; padding-right: 24px; }
+    :root { --shot-shadow: drop-shadow(0 1px 2px rgba(20,12,4,.2)) drop-shadow(0 8px 12px rgba(20,12,4,.14)); }
+    .panel .shot { margin: 0 -24px; padding: 4px 24px 24px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; cursor: default; }
+    .panel .shot::-webkit-scrollbar { display: none; }
+    .panel .shot img { width: 800px; max-width: none; margin-right: 24px; }
+    .panel::after { content: "Swipe to look around"; display: block; margin-top: -6px; text-align: center; color: var(--muted); font-size: .85rem; }
+
+    /* The Copy button goes under the command instead of over it. */
+    .snippet pre { padding-right: 16px; }
+    .copy { position: static; margin-top: 8px; }
+  }
+  @media (max-width: 820px) and (prefers-color-scheme: dark) {
+    :root { --shot-shadow: drop-shadow(0 1px 2px rgba(0,0,0,.6)) drop-shadow(0 8px 12px rgba(0,0,0,.5)); }
   }
   @media (max-width: 560px) { .bar nav a:not(.strong) { display: none; } }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
@@ -157,7 +174,7 @@
 <div class="wrap">
 
   <header class="hero" id="top">
-    <h1>Your Mac settings. On every Mac.</h1>
+    <h1>Your Mac settings. On any Mac.</h1>
     <p class="lead">Ignition saves your settings, apps and look and feel, then puts them back on any Mac.<br>A new laptop, a clean install or a second machine: connect, press Apply, and it feels like yours.</p>
     <div class="cta">
       <a id="download" class="btn" href="#install">Download for macOS</a>
@@ -272,8 +289,9 @@
     });
 
     // Screenshots: one tab per panel (the panels are plain HTML, so the first one also shows without this script).
+    var phone = window.matchMedia("(max-width: 820px)");
     var tabs = document.getElementById("tabs");
-    var panels = Array.prototype.slice.call(document.querySelectorAll("#panels .panel"));
+    var panels =Array.prototype.slice.call(document.querySelectorAll("#panels .panel"));
     var buttons = panels.map(function (panel, i) {
       var b = document.createElement("button");
       b.type = "button"; b.className = "tab"; b.setAttribute("role", "tab");
@@ -289,6 +307,8 @@
         buttons[n].tabIndex = n === i ? 0 : -1;
       });
       if (focus) buttons[i].focus();
+      // On a phone start on the main part of the window, not on its sidebar.
+      if (phone.matches) panels[i].querySelector(".shot").scrollLeft = 190;
     }
     tabs.addEventListener("keydown", function (e) {
       var i = buttons.indexOf(document.activeElement);
@@ -316,6 +336,7 @@
     var lightbox = document.getElementById("lightbox"), body = document.getElementById("lightbox-body");
     document.querySelectorAll(".panel .shot").forEach(function (shot) {
       shot.addEventListener("click", function () {
+        if (phone.matches) return;   // on a phone the screenshot already scrolls
         body.innerHTML = shot.querySelector("picture").outerHTML;
         body.querySelector("img").removeAttribute("loading");
         lightbox.classList.add("open");
