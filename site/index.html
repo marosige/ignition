@@ -106,7 +106,7 @@
   .tab:focus-visible, .btn:focus-visible, .copy:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .panel[hidden] { display: none; }
   .panel .shot { cursor: zoom-in; }
-  .panel .cap { margin: 20px 0 0; max-width: 40em; color: var(--muted); }
+  .panel .cap { margin: 0 0 22px; color: var(--muted); }
   .panel .cap strong { color: var(--text); font-weight: 650; }
 
   /* Install */
@@ -179,36 +179,36 @@
     <div role="tablist" class="tabs" id="tabs" aria-label="Screenshots"></div>
     <div id="panels">
       <div class="panel" role="tabpanel" data-title="Overview">
-        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/overview-dark.webp"><img src="screens/overview-light.webp" width="2200" height="1529" alt="Overview: what is not saved yet, and 19 changes to apply"></picture></figure>
         <p class="cap"><strong>See what is missing at a glance.</strong> What this Mac has that is not saved yet, and what is saved that this Mac still needs. Nothing changes until you press Apply.</p>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/overview-dark.webp"><img src="screens/overview-light.webp" width="2200" height="1529" alt="Overview: what is not saved yet, and 19 changes to apply"></picture></figure>
       </div>
       <div class="panel" role="tabpanel" data-title="Settings" hidden>
-        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/settings-dark.webp"><img src="screens/settings-light.webp" width="2200" height="1529" alt="Desktop and Dock settings, each with the macOS default next to it" loading="lazy"></picture></figure>
         <p class="cap"><strong>Settings.</strong> Dock, Finder, keyboard, trackpad, clock, menu bar and more. Every row can be reset to the macOS default.</p>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/settings-dark.webp"><img src="screens/settings-light.webp" width="2200" height="1529" alt="Desktop and Dock settings, each with the macOS default next to it" loading="lazy"></picture></figure>
       </div>
       <div class="panel" role="tabpanel" data-title="Dock and Finder" hidden>
-        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/dock-dark.webp"><img src="screens/dock-light.webp" width="2200" height="1529" alt="The Dock layout editor with apps, spacers and folders" loading="lazy"></picture></figure>
         <p class="cap"><strong>Dock and Finder.</strong> Arrange the Dock visually, with spacers and folders. Keep the Finder sidebar and your login apps too.</p>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/dock-dark.webp"><img src="screens/dock-light.webp" width="2200" height="1529" alt="The Dock layout editor with apps, spacers and folders" loading="lazy"></picture></figure>
       </div>
       <div class="panel" role="tabpanel" data-title="Apps" hidden>
-        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/apps-dark.webp"><img src="screens/apps-light.webp" width="2200" height="1529" alt="One list of apps and tools on this Mac, with what is saved and which have updates" loading="lazy"></picture></figure>
         <p class="cap"><strong>Apps.</strong> Homebrew apps and tools, Mac App Store apps and VS Code extensions in one list, with updates.</p>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/apps-dark.webp"><img src="screens/apps-light.webp" width="2200" height="1529" alt="One list of apps and tools on this Mac, with what is saved and which have updates" loading="lazy"></picture></figure>
       </div>
       <div class="panel" role="tabpanel" data-title="Dotfiles" hidden>
-        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/dotfiles-dark.webp"><img src="screens/dotfiles-light.webp" width="2200" height="1529" alt="Tracked dotfiles, linked from the repo into the home folder" loading="lazy"></picture></figure>
         <p class="cap"><strong>Dotfiles.</strong> Your shell and config files live in the repo and are linked back. Anything replaced is backed up first.</p>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/dotfiles-dark.webp"><img src="screens/dotfiles-light.webp" width="2200" height="1529" alt="Tracked dotfiles, linked from the repo into the home folder" loading="lazy"></picture></figure>
       </div>
       <div class="panel" role="tabpanel" data-title="Folders" hidden>
-        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/folders-dark.webp"><img src="screens/folders-light.webp" width="2200" height="1529" alt="The folder structure Ignition recreates on a new Mac" loading="lazy"></picture></figure>
         <p class="cap"><strong>Folders.</strong> Recreate the folder structure you work in, like ~/workspace, on a Mac that has none of it.</p>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/folders-dark.webp"><img src="screens/folders-light.webp" width="2200" height="1529" alt="The folder structure Ignition recreates on a new Mac" loading="lazy"></picture></figure>
       </div>
       <div class="panel" role="tabpanel" data-title="Save &amp; Sync" hidden>
-        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/backup-dark.webp"><img src="screens/backup-light.webp" width="2200" height="1529" alt="Save and Sync showing changes on this Mac and new changes on GitHub from another Mac" loading="lazy"></picture></figure>
         <p class="cap"><strong>Save &amp; Sync.</strong> Your setup lives in your private GitHub repo, or in a ZIP file you keep, and nothing goes through us. Ignition only needs access to one repository, and the token stays in your Keychain. Changes are shown in plain words, whichever Mac made them.</p>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/backup-dark.webp"><img src="screens/backup-light.webp" width="2200" height="1529" alt="Save and Sync showing changes on this Mac and new changes on GitHub from another Mac" loading="lazy"></picture></figure>
       </div>
       <div class="panel" role="tabpanel" data-title="Profiles" hidden>
-        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/profiles-dark.webp"><img src="screens/profiles-light.webp" width="2200" height="1529" alt="Base, Personal and Work profiles, each switched on for this Mac" loading="lazy"></picture></figure>
         <p class="cap"><strong>Profiles.</strong> Keep a Personal and a Work setup side by side. Each Mac switches on the ones it needs.</p>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/profiles-dark.webp"><img src="screens/profiles-light.webp" width="2200" height="1529" alt="Base, Personal and Work profiles, each switched on for this Mac" loading="lazy"></picture></figure>
       </div>
     </div>
   </section>
