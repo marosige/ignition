@@ -297,6 +297,20 @@
     });
     select(0);
 
+    // Every description is as tall as the longest one, so the screenshot does not jump when you switch tabs.
+    function fitCaptions() {
+      var caps = panels.map(function (panel) { return panel.querySelector(".cap"); });
+      var hidden = panels.map(function (panel) { return panel.hidden; });
+      panels.forEach(function (panel) { panel.hidden = false; });
+      caps.forEach(function (cap) { cap.style.minHeight = ""; });
+      var tallest = Math.max.apply(null, caps.map(function (cap) { return cap.getBoundingClientRect().height; }));
+      caps.forEach(function (cap) { cap.style.minHeight = Math.ceil(tallest) + "px"; });
+      panels.forEach(function (panel, i) { panel.hidden = hidden[i]; });
+    }
+    fitCaptions();
+    window.addEventListener("resize", fitCaptions);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitCaptions);
+
     // Click a screenshot to see it large.
     var lightbox = document.getElementById("lightbox"), body = document.getElementById("lightbox-body");
     document.querySelectorAll(".panel .shot").forEach(function (shot) {
