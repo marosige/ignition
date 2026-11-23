@@ -994,8 +994,8 @@ struct InstalledView: View {
         !item.ref.isIgnitionTool && store.isInAnyProfile(item.ref, state: state) && !store.isSaved(item.ref, state: state)
     }
 
-    /// The tab for those: only when some profile is off here.
-    private var offersProfileOff: Bool { state.layers.count < state.profileNames.count }
+    /// The tab for those: only when some profile is off here and has something installed here.
+    private var offersProfileOff: Bool { state.layers.count < state.profileNames.count && thisMacItems.contains(where: isProfileOff) }
 
     /// Stable order: rows never jump when you add something to a profile.
     private var filtered: [SoftwareItem] {
@@ -1114,8 +1114,8 @@ struct InstalledView: View {
             })) {
             Text("This Mac").tag("")
             Text(state.simpleMode ? "Saved" : "In a profile").tag("~saved")
-            if offersProfileOff || memory.profileOffOnly { Text("Unused profile").tag("~off") }
             Text(state.simpleMode ? "Not saved" : "No profile").tag("~notsaved")
+            if offersProfileOff || memory.profileOffOnly { Text("Unused profile").tag("~off") }
         }
         .pickerStyle(.segmented).labelsHidden().fixedSize()
         .help("This Mac: installed here. In a profile: listed by a profile. Unused profile: installed here, but only in profiles this Mac does not use (they are switched off). No profile: installed here and in none.")
