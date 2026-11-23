@@ -44,6 +44,26 @@ enum Demo {
             NSApp.activate(ignoringOtherApps: true)
             NSApp.windows.first(where: { $0 != back && $0.canBecomeMain })?.makeKeyAndOrderFront(nil)
         }
+        // A person would scroll the sidebar to the page they opened: do the same, a few rows past it.
+        for delay in [2.0, 4.0, 6.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { revealSelectedSidebarRow() }
+        }
+    }
+
+    /// Pages in the lower sections of the sidebar (Dock, Software, ...): scroll the sidebar down so the item shows.
+    private static func revealSelectedSidebarRow() {
+        let lower: Set<String> = ["dock", "finder", "login", "folders", "dotfiles", "software", "extensions", "discover"]
+        guard let page = ProcessInfo.processInfo.environment["IGNITION_OPEN"], lower.contains(page),
+              let content = NSApp.windows.first(where: { $0 != backdrop && $0.canBecomeMain })?.contentView else { return }
+        func scrollViews(in view: NSView) -> [NSScrollView] {
+            (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews(in:))
+        }
+        // The sidebar is the narrow scroll view on the left.
+        guard let sidebar = scrollViews(in: content).filter({ $0.frame.width < 400 }).min(by: { $0.frame.minX < $1.frame.minX }),
+              let doc = sidebar.documentView else { return }
+        let extra = max(0, doc.frame.height - sidebar.contentView.bounds.height)
+        sidebar.contentView.scroll(to: NSPoint(x: 0, y: doc.isFlipped ? extra : 0))
+        sidebar.reflectScrolledClipView(sidebar.contentView)
     }
 }
 
