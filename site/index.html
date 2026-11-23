@@ -141,13 +141,15 @@
     h1 { font-size: 2.4rem; }
     .cta .btn { width: 100%; text-align: center; }
 
-    /* Phone: the window is shown bigger than the screen, so the text stays readable, and you swipe across it. */
+    /* Phone: the screenshot fits the screen width; tap it to open a viewer you can pinch to zoom and drag to pan. */
     .tabs { margin-left: -24px; margin-right: -24px; padding-left: 24px; padding-right: 24px; }
     :root { --shot-shadow: drop-shadow(0 1px 2px rgba(20,12,4,.2)) drop-shadow(0 8px 12px rgba(20,12,4,.14)); }
-    .panel .shot { margin: 0 -24px; padding: 4px 24px 24px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; cursor: default; }
-    .panel .shot::-webkit-scrollbar { display: none; }
-    .panel .shot img { width: 800px; max-width: none; margin-right: 24px; }
-    .panel::after { content: "Swipe to look around"; display: block; margin-top: -6px; text-align: center; color: var(--muted); font-size: .85rem; }
+    .panel .shot { padding: 4px 0 24px; }
+    .panel .shot img { width: 100%; max-width: 100%; }
+    .panel::after { content: "Tap to zoom"; display: block; margin-top: -6px; text-align: center; color: var(--muted); font-size: .85rem; }
+    .lightbox { padding: 0; cursor: default; touch-action: none; }
+    .lightbox picture, .lightbox img { max-width: 100vw; max-height: 100vh; width: 100vw; transform-origin: 0 0; touch-action: none; user-select: none; -webkit-user-drag: none; }
+    #lightbox-body { overflow: hidden; width: 100vw; }
 
     /* The Copy button goes under the command instead of over it. */
     .snippet pre { padding-right: 16px; }
@@ -307,8 +309,6 @@
         buttons[n].tabIndex = n === i ? 0 : -1;
       });
       if (focus) buttons[i].focus();
-      // On a phone start on the main part of the window, not on its sidebar.
-      if (phone.matches) panels[i].querySelector(".shot").scrollLeft = 190;
     }
     tabs.addEventListener("keydown", function (e) {
       var i = buttons.indexOf(document.activeElement);
@@ -336,14 +336,66 @@
     var lightbox = document.getElementById("lightbox"), body = document.getElementById("lightbox-body");
     document.querySelectorAll(".panel .shot").forEach(function (shot) {
       shot.addEventListener("click", function () {
-        if (phone.matches) return;   // on a phone the screenshot already scrolls
         body.innerHTML = shot.querySelector("picture").outerHTML;
         body.querySelector("img").removeAttribute("loading");
+        resetView();
         lightbox.classList.add("open");
       });
     });
     function closeZoom() { lightbox.classList.remove("open"); body.innerHTML = ""; }
-    lightbox.addEventListener("click", closeZoom);
+    lightbox.addEventListener("click", function (e) {
+      if (phone.matches && !(e.target === lightbox || e.target === body || e.target.classList.contains("close"))) return;
+      closeZoom();
+    });
+
+    // Phone viewer: pinch or double tap to zoom, drag to pan.
+    var view = { s: 1, x: 0, y: 0 }, pts = {}, last = null, moved = false;
+    function img() { return body.querySelector("img"); }
+    function apply() {
+      var im = img(); if (!im) return;
+      var w = im.clientWidth, h = im.clientHeight;
+      view.s = Math.min(6, Math.max(1, view.s));
+      view.x = Math.min(0, Math.max(w - w * view.s, view.x));
+      view.y = Math.min(0, Math.max(h - h * view.s, view.y));
+      im.style.transform = "translate(" + view.x + "px," + view.y + "px) scale(" + view.s + ")";
+    }
+    function resetView() { view = { s: 1, x: 0, y: 0 }; pts = {}; last = null; moved = false; var im = img(); if (im) im.style.transform = ""; }
+    function zoomAt(cx, cy, factor) {
+      var r = body.getBoundingClientRect(), px = cx - r.left, py = cy - r.top, old = view.s;
+      view.s = Math.min(6, Math.max(1, view.s * factor));
+      var k = view.s / old;
+      view.x = px - (px - view.x) * k; view.y = py - (py - view.y) * k;
+      apply();
+    }
+    function pair() { var a = Object.keys(pts).map(function (k) { return pts[k]; }); return { d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }; }
+    body.addEventListener("pointerdown", function (e) {
+      if (!phone.matches) return;
+      body.setPointerCapture(e.pointerId);
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      last = Object.keys(pts).length === 2 ? pair() : null;
+    });
+    body.addEventListener("pointermove", function (e) {
+      if (!pts[e.pointerId]) return;
+      var prev = pts[e.pointerId];
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var n = Object.keys(pts).length;
+      if (n === 2 && last) {
+        var c = pair();
+        view.x += c.x - last.x; view.y += c.y - last.y;
+        zoomAt(c.x, c.y, c.d / last.d);
+        last = c;
+      } else if (n === 1) {
+        view.x += e.clientX - prev.x; view.y += e.clientY - prev.y;
+        apply();
+      }
+    });
+    function endPtr(e) { delete pts[e.pointerId]; last = null; }
+    body.addEventListener("pointerup", endPtr);
+    body.addEventListener("pointercancel", endPtr);
+    body.addEventListener("dblclick", function (e) {
+      if (!phone.matches) return;
+      if (view.s > 1) { resetView(); } else { zoomAt(e.clientX, e.clientY, 2.5); }
+    });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeZoom(); });
   })();
 </script>
