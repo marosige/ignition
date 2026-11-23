@@ -147,6 +147,27 @@ COLORS = {MAIN: ("slate", "square.stack.3d.up"), "default": ("slate", "square.st
 def entries(names, comments=True):
     return [{"name": n, **({"comment": COMMENT[n]} if comments and n in COMMENT else {})} for n in names]
 
+# What Personal and Work add on top of the main profile (multi set only), so the Profiles page has something to show.
+EXTRA_PREFS = {
+    "personal": {"dock.show-recents": True, "finder.trash-warning": True, "keyboard.spellcheck": True},
+    "work": {"dock.autohide": False, "clock.seconds": True, "finder.hidden": False, "notifications.banner-time": 6},
+}
+EXTRA_DOCK = {
+    "personal": [("spacer", None), ("app", "/Applications/Safari.app"), ("app", "/System/Applications/Music.app"),
+                 ("app", "/System/Applications/Photos.app"), ("app", "/System/Applications/Messages.app"),
+                 ("spacer", None), ("app", "/System/Applications/Notes.app"), ("folder", "~/Downloads")],
+    "work": [("spacer", None), ("app", "/Applications/Google Chrome.app"), ("app", "/System/Applications/Mail.app"),
+             ("app", "/System/Applications/Calendar.app"), ("spacer", None), ("app", "/Applications/Visual Studio Code.app"),
+             ("app", "/Applications/Figma.app"), ("app", "/System/Applications/Utilities/Terminal.app"), ("folder", "~/Downloads")],
+}
+EXTRA_DOTS = {
+    "personal": {".config/yt-dlp/config": "-f bestvideo+bestaudio\n-o ~/Movies/%(title)s.%(ext)s\n",
+                 "bin/ripmusic": "#!/bin/sh\nyt-dlp -x --audio-format mp3 \"$1\"\n"},
+    "work": {".npmrc": "registry=https://registry.npmjs.org/\nsave-exact=true\n",
+             ".config/gh/hosts.yml": "github.com:\n  git_protocol: ssh\n",
+             ".ssh/config": "Host *.corp\n  ForwardAgent yes\n"},
+}
+
 work = root / "work"
 (work / "ignition/profiles").mkdir(parents=True)
 for name, spec in layers.items():
@@ -163,9 +184,16 @@ for name, spec in layers.items():
         prof["finderSidebar"] = [{"name": n, "path": p} for n, p in SIDEBAR]
     elif mode == "multi":
         prof["extends"] = MAIN
+        prof["preferences"] = EXTRA_PREFS[name]
+        prof["dock"] = dock_json(EXTRA_DOCK[name])
     d = work / "ignition/profiles" / name
     d.mkdir(parents=True, exist_ok=True)
     (d / "profile.json").write_text(json.dumps(prof, indent=2, sort_keys=True))
+    if mode == "multi" and name != MAIN:
+        for rel, text in EXTRA_DOTS[name].items():
+            f = d / "dotfiles" / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text)
     if name == MAIN:
         for rel, text in DOTFILES.items():
             f = d / "dotfiles" / rel
@@ -247,8 +275,9 @@ if mode == "single":
     edit_profile(repo, from_here)
 
 # ---------------------------------------------------------------- device, home folders, dotfile links
+# In the multi-profile set Personal stays switched off on this Mac.
 device = {"deviceName": "Alex’s MacBook Pro", "repository": "alex-rivera/mac-setup", "configFolder": "ignition", "branch": "",
-          "activeProfiles": list(layers.keys()), "editingProfile": MAIN, "syncMode": "github",
+          "activeProfiles": [MAIN, "work"] if mode == "multi" else [MAIN], "editingProfile": MAIN, "syncMode": "github",
           "profileOrder": ["personal", "work"] if mode == "multi" else [],
           "applySteps": ["preferences", "dock", "sidebar", "folders", "dotfiles", "startup", "packages"],
           "lastApplied": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - 86400 * 9))}
