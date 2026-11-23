@@ -1024,6 +1024,12 @@ struct InstalledView: View {
 
     var body: some View {
         Form {
+            if memory.profileOffOnly {
+                Section {
+                    InfoBox("Apps that are saved in a profile, but only in profiles that are switched off on this Mac. They are installed here, but no profile this Mac follows has them.")
+                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                }
+            }
             Section {
                 ForEach(filtered) { row($0) }
             }
@@ -1115,10 +1121,10 @@ struct InstalledView: View {
             Text("This Mac").tag("")
             Text(state.simpleMode ? "Saved" : "In a profile").tag("~saved")
             Text(state.simpleMode ? "Not saved" : "No profile").tag("~notsaved")
-            if offersProfileOff || memory.profileOffOnly { Text("Unused profile").tag("~off") }
+            if offersProfileOff || memory.profileOffOnly { Text("Off profile").tag("~off") }
         }
         .pickerStyle(.segmented).labelsHidden().fixedSize()
-        .help("This Mac: installed here. In a profile: listed by a profile. Unused profile: installed here, but only in profiles this Mac does not use (they are switched off). No profile: installed here and in none.")
+        .help("This Mac: installed here. In a profile: listed by a profile. Off profile: installed here, but only in profiles that are switched off on this Mac. No profile: installed here and in none.")
     }
 
     /// Quiet extras under the toolbar, only while there is something to do: updates, and apps Homebrew can take over.

@@ -216,7 +216,7 @@ struct OverviewView: View {
         let unused = refs.filter { !$0.isIgnitionTool && store.isInAnyProfile($0, state: state) && !store.isSaved($0, state: state) }
         if !unused.isEmpty {
             out.append(Todo(id: "unused", signature: "\(unused.count)", symbol: "square.grid.2x2", color: .orange,
-                            title: "\(unused.count) app\(unused.count == 1 ? " is" : "s are") only in a profile this Mac does not use",
+                            title: "\(unused.count) app\(unused.count == 1 ? " is" : "s are") only in a profile that is off on this Mac",
                             detail: "Installed here, but no profile switched on here has \(unused.count == 1 ? "it" : "them"). Save \(unused.count == 1 ? "it" : "them") to a profile this Mac uses, or review.",
                             saveAll: { target in Task { await store.saveAll(unused, to: target, state: state) } }) {
                 installedMemory.resetView()
