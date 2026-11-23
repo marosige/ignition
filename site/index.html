@@ -28,7 +28,7 @@
     }
   }
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 72px; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
@@ -39,7 +39,14 @@
   .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 
   /* Top bar */
-  .bar { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .topbar {
+    position: sticky; top: 0; z-index: 20; border-bottom: 1px solid transparent;
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(14px); backdrop-filter: saturate(180%) blur(14px);
+    transition: border-color .2s;
+  }
+  .topbar.scrolled { border-bottom-color: var(--line); }
+  .bar { display: flex; align-items: center; justify-content: space-between; padding: 14px 24px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 1.05rem; text-decoration: none; letter-spacing: -.01em; }
   .brand img { width: 30px; height: 30px; border-radius: 7px; }
   .bar nav { display: flex; gap: 22px; align-items: center; font-size: .95rem; }
@@ -48,7 +55,7 @@
   .bar nav a.strong { color: var(--text); font-weight: 600; }
 
   /* Hero */
-  .hero { padding: 72px 0 0; }
+  .hero { padding: 56px 0 0; }
   h1 {
     margin: 0; font-size: clamp(2.5rem, 7vw, 4.6rem); line-height: 1.03; letter-spacing: -.035em; font-weight: 720;
     max-width: 14em; text-wrap: balance;
@@ -109,7 +116,6 @@
   .points span { color: var(--muted); }
 
   /* Install */
-  #install { scroll-margin-top: 24px; }
   .install-steps { display: grid; gap: 36px; margin-top: 36px; max-width: 640px; }
   .install-steps h3 { margin: 0 0 6px; font-size: 1.1rem; }
   .note { color: var(--muted); font-size: .95rem; margin: 0; }
@@ -144,9 +150,8 @@
 </style>
 </head>
 <body>
-<div class="wrap">
-
-  <div class="bar">
+<div class="topbar" id="topbar">
+  <div class="wrap bar">
     <a class="brand" href="#top"><img src="icon.png" alt="" width="30" height="30">Ignition</a>
     <nav>
       <a href="#how">How it works</a>
@@ -154,6 +159,8 @@
       <a class="strong" href="#install">Install</a>
     </nav>
   </div>
+</div>
+<div class="wrap">
 
   <header class="hero" id="top">
     <h1>Your Mac, set up your way. On every Mac.</h1>
@@ -256,6 +263,11 @@
         document.getElementById("install-version").textContent = "(" + v.trim() + ")";
       })
       .catch(function () {});
+
+    // The top bar gets a hairline once the page has scrolled under it.
+    var topbar = document.getElementById("topbar");
+    function onScroll() { topbar.classList.toggle("scrolled", window.scrollY > 8); }
+    window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
 
     // Install command with this site's own address.
     document.getElementById("install-cmd").textContent = 'bash -c "$(curl -fsSL ' + location.origin + '/install.sh)"';
