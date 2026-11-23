@@ -6,7 +6,17 @@ public enum DefaultsService {
 
     // MARK: Read
 
+    /// Screenshot mode (see Demo.swift): the Mac's settings come from a JSON file (preference id to value),
+    /// and nothing is ever written to the real preferences.
+    static let demoPrefs: [String: PrefValue]? = {
+        guard ProcessInfo.processInfo.environment["IGNITION_DEMO"] != nil else { return nil }
+        let path = ProcessInfo.processInfo.environment["IGNITION_DEMO_PREFS"] ?? ""
+        return (try? Data(contentsOf: URL(fileURLWithPath: path))).flatMap { try? JSONDecoder().decode([String: PrefValue].self, from: $0) } ?? [:]
+    }()
+    static var demoOn: Bool { demoPrefs != nil }
+
     public static func read(_ def: PreferenceDef) -> PrefValue? {
+        if let demo = demoPrefs { return demo[def.id] }
         if let custom = def.custom { return readCustom(custom) }
         if def.scope == .system || def.domain.hasPrefix("/") {
             return readViaCLI(def)
@@ -75,6 +85,7 @@ public enum DefaultsService {
 
     @discardableResult
     public static func write(_ def: PreferenceDef, _ value: PrefValue) -> ShellResult {
+        if demoOn { return ShellResult(status: 0, out: "", err: "") }
         if let custom = def.custom { return writeCustom(custom, value) }
         if def.scope == .system {
             let cmd = (["defaults"] + writeArguments(def, value)).map(Shell.quote).joined(separator: " ")
@@ -86,6 +97,7 @@ public enum DefaultsService {
     /// Removes the key so macOS falls back to its own default for this OS version.
     @discardableResult
     public static func reset(_ def: PreferenceDef) -> ShellResult {
+        if demoOn { return ShellResult(status: 0, out: "", err: "") }
         if let custom = def.custom { return resetCustom(custom) }
         if def.scope == .system {
             let cmd = (["defaults"] + deleteArguments(def)).map(Shell.quote).joined(separator: " ")

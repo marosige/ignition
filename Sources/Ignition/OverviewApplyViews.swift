@@ -290,7 +290,7 @@ struct OverviewView: View {
                             saveAll: { target in
                                 var copied: [String] = []
                                 for rel in files {
-                                    let url = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(rel)
+                                    let url = URL(fileURLWithPath: AppPaths.home).appendingPathComponent(rel)
                                     if let done = try? Dotfiles.adopt(url, into: target, copy: true) { copied += done }
                                 }
                                 state.updateProfile(target) { p in for rel in copied where !p.copyFiles.contains(rel) { p.copyFiles.append(rel) } }

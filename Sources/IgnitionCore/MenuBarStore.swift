@@ -49,7 +49,7 @@ public enum MenuBarStore {
     /// A test run works on a file of its own, never on this Mac's.
     static var file: URL {
         if AppPaths.isTestRun { return AppPaths.support.appendingPathComponent("menu-bar-test.plist") }
-        return URL(fileURLWithPath: NSHomeDirectory())
+        return URL(fileURLWithPath: AppPaths.home)
             .appendingPathComponent("Library/Group Containers/group.com.apple.controlcenter/Library/Preferences/group.com.apple.controlcenter.plist")
     }
 
@@ -258,7 +258,7 @@ public enum FullDiskAccess {
     public static var granted: Bool? {
         let fm = FileManager.default
         for folder in ["Library/Safari", "Library/Application Support/com.apple.TCC"] {
-            let path = NSHomeDirectory() + "/" + folder
+            let path = AppPaths.home + "/" + folder
             guard fm.fileExists(atPath: path) else { continue }
             return (try? fm.contentsOfDirectory(atPath: path)) != nil
         }

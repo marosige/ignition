@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Stand-in for brew, mas, code, osascript and mysides in screenshot mode: answers from tools-data.json."""
+import json, os, sys
+from pathlib import Path
+
+name = Path(sys.argv[0]).name
+args = sys.argv[1:]
+data = json.loads((Path(__file__).resolve().parent.parent / "tools-data.json").read_text())
+
+def out(text=""):
+    print(text)
+    sys.exit(0)
+
+if name == "brew":
+    if args[:1] == ["info"]:
+        if "--installed" in args:
+            out(json.dumps({"formulae": data["formulae"], "casks": data["casks"]}))
+        token = args[-1]
+        out(json.dumps({"formulae": [], "casks": [c for c in data["casks"] if c["token"] == token]}))
+    if args[:1] == ["outdated"]:
+        out(json.dumps({"formulae": data["outdated_f"], "casks": data["outdated_c"]}))
+    if args[:1] == ["list"]:
+        if "--cask" in args:
+            out("\n".join(c["token"] for c in data["casks"]))
+        out("\n".join(f["name"] for f in data["formulae"]))
+    if args[:1] == ["tap"]:
+        out("\n".join(data["taps"]))
+    out()
+if name == "mas":
+    if args[:1] == ["list"]:
+        out("\n".join(data["mas"]))
+    if args[:1] == ["outdated"]:
+        out("\n".join(data["mas_outdated"]))
+    out()
+if name == "code":
+    if "--list-extensions" in args:
+        out("\n".join(data["extensions"]))
+    out()
+if name == "osascript":
+    out(", ".join(data["login_items"]))
+if name == "mysides":
+    out("\n".join(f"{n} -> {u}" for n, u in data["sidebar"]))

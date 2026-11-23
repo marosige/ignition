@@ -26,6 +26,7 @@ struct IgnitionApp: App {
                 .environmentObject(installedMemory)
                 .environmentObject(settingsMemory)
                 .frame(minWidth: 1100, minHeight: 620)
+                .onAppear { Demo.configure(discover: discoverMemory) }
         }
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1120, height: 720)

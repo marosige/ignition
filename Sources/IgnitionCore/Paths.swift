@@ -1,6 +1,11 @@
 import Foundation
 
 public enum AppPaths {
+    /// The home folder. `IGNITION_HOME` points it somewhere else (screenshot mode); macOS ignores $HOME here.
+    public static var home: String {
+        if let override = ProcessInfo.processInfo.environment["IGNITION_HOME"], !override.isEmpty { return override }
+        return NSHomeDirectory()
+    }
     /// `IGNITION_SUPPORT_DIR=/tmp/x` runs Ignition on a separate, empty data folder (and its own preferences and
     /// no saved token), while it still reads this Mac's real settings, Dock and apps: a first launch to try things out.
     public static let testFolder: String? = ProcessInfo.processInfo.environment["IGNITION_SUPPORT_DIR"].flatMap { $0.isEmpty ? nil : $0 }

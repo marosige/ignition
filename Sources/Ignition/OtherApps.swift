@@ -19,6 +19,7 @@ enum OtherAppScanner {
     nonisolated static func scan(managed: Set<String>) -> [OtherApp] {
         let fm = FileManager.default
         var roots = ["/Applications", expandTilde("~/Applications")]
+        if let demo = ProcessInfo.processInfo.environment["IGNITION_DEMO_APPS"] { roots = [demo] }
         // One level of sub-folders (vendor folders like "Setapp" or "JetBrains"), but not .app bundles.
         for root in roots {
             for entry in (try? fm.contentsOfDirectory(atPath: root)) ?? [] where !entry.hasSuffix(".app") {
@@ -109,7 +110,7 @@ nonisolated func trashApp(at path: String) -> ShellResult {
     let finder = Shell.run("osascript", ["-e", "tell application \"Finder\" to delete (POSIX file \"\(escaped)\" as alias)"])
     if finder.ok { return finder }
 
-    let trash = NSHomeDirectory() + "/.Trash/"
+    let trash = AppPaths.home + "/.Trash/"
     let name = url.lastPathComponent
     var target = trash + name
     if FileManager.default.fileExists(atPath: target) { target = trash + (name as NSString).deletingPathExtension + " " + String(Int(Date().timeIntervalSince1970)) + ".app" }

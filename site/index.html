@@ -3,149 +3,295 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ignition – ignite a reproducible Mac</title>
-<meta name="description" content="Ignition is a native macOS app that sets up any Mac the way you like it: settings, apps, Dock, dotfiles. Configure once, apply anywhere.">
+<meta name="color-scheme" content="light dark">
+<title>Ignition – your Mac, set up your way, on every Mac</title>
+<meta name="description" content="Ignition is a native Mac app that saves your settings, Dock, apps and dotfiles to your own private GitHub repo or a file, and puts them back on any Mac.">
 <link rel="icon" href="icon.png">
 <link rel="canonical" href="https://ignition.marosi.me/">
-<meta property="og:title" content="Ignition – ignite a reproducible Mac">
-<meta property="og:description" content="Same settings, apps, Dock and dotfiles on every Mac. Configure once, apply anywhere.">
+<meta property="og:title" content="Ignition – your Mac, set up your way, on every Mac">
+<meta property="og:description" content="Save your settings, Dock, apps and dotfiles once. Put them back on any Mac with Apply.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ignition.marosi.me/">
-<meta property="og:image" content="https://ignition.marosi.me/icon.png">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://ignition.marosi.me/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root {
-    --bg: #f6f5f3; --card: #ffffff; --text: #1c1b1a; --muted: #6b6762; --line: #e6e3de;
-    --accent: #e8590c; --accent-text: #ffffff; --code: #efece7;
+    --bg: #faf8f5; --surface: #ffffff; --text: #1a1816; --muted: #67625b; --line: #e6e1d9;
+    --accent: #d9480f; --accent-ink: #ffffff; --code: #f1ede7;
+    --shadow: 0 1px 2px rgba(40,25,10,.06), 0 12px 40px rgba(40,25,10,.10);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #151413; --card: #1f1d1c; --text: #f2efeb; --muted: #a39e97; --line: #2f2c2a;
-      --accent: #ff7a2f; --accent-text: #1a0e05; --code: #262321;
+      --bg: #12110f; --surface: #1a1816; --text: #f3f0ec; --muted: #a29c94; --line: #2b2825;
+      --accent: #ff8a4c; --accent-ink: #1c0f06; --code: #1f1c1a;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 40px rgba(0,0,0,.45);
     }
   }
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
-    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
-  .wrap { max-width: 880px; margin: 0 auto; padding: 0 20px; }
-  header.hero { text-align: center; padding: 72px 0 40px; }
-  .hero img { width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
-  h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); line-height: 1.1; margin: 24px 0 12px; letter-spacing: -.02em; }
-  .lead { font-size: 1.2rem; color: var(--muted); max-width: 36em; margin: 0 auto 28px; }
+  a { color: inherit; }
+  img, picture { display: block; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* Top bar */
+  .bar { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 1.05rem; text-decoration: none; letter-spacing: -.01em; }
+  .brand img { width: 30px; height: 30px; border-radius: 7px; }
+  .bar nav { display: flex; gap: 22px; align-items: center; font-size: .95rem; }
+  .bar nav a { text-decoration: none; color: var(--muted); }
+  .bar nav a:hover { color: var(--text); }
+  .bar nav a.strong { color: var(--text); font-weight: 600; }
+
+  /* Hero */
+  .hero { padding: 64px 0 0; }
+  h1 {
+    margin: 0; font-size: clamp(2.5rem, 7vw, 4.6rem); line-height: 1.03; letter-spacing: -.035em; font-weight: 720;
+    max-width: 14em; text-wrap: balance;
+  }
+  .lead { margin: 24px 0 0; max-width: 33em; font-size: clamp(1.1rem, 2.2vw, 1.3rem); line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+  .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-top: 34px; }
   .btn {
-    display: inline-block; background: var(--accent); color: var(--accent-text);
-    padding: 14px 28px; border-radius: 12px; font-weight: 600; font-size: 1.05rem; text-decoration: none;
+    display: inline-block; background: var(--accent); color: var(--accent-ink); text-decoration: none;
+    padding: 13px 24px; border-radius: 11px; font-weight: 650; font-size: 1.02rem;
+    transition: transform .15s, filter .15s;
   }
-  .btn:hover { filter: brightness(1.06); }
-  .meta { color: var(--muted); font-size: .9rem; margin-top: 12px; }
-  section { padding: 36px 0; }
-  html { scroll-behavior: smooth; }
-  #install { scroll-margin-top: 16px; }
-  h2 { font-size: 1.5rem; margin: 0 0 18px; letter-spacing: -.01em; }
-  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
-  .card h3 { margin: 0 0 4px; font-size: 1.05rem; }
-  .card p { margin: 0; color: var(--muted); font-size: .95rem; }
-  ol.steps { padding-left: 1.2em; margin: 0; }
-  ol.steps li { margin: 8px 0; }
-  code, pre { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
-  pre {
-    background: var(--code); border: 1px solid var(--line); border-radius: 10px;
-    padding: 14px 16px; overflow-x: auto; margin: 10px 0 0;
+  .btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .link { color: var(--text); text-decoration: none; font-weight: 550; border-bottom: 1.5px solid var(--line); padding-bottom: 1px; }
+  .link:hover { border-color: var(--accent); }
+  .meta { margin: 16px 0 0; color: var(--muted); font-size: .9rem; }
+
+  /* Screenshots */
+  .shot { margin: 0; border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); background: var(--code); border: 1px solid var(--line); }
+  .shot img { width: 100%; height: auto; }
+  .hero-shot { margin-top: 56px; }
+
+  section { padding: 84px 0 0; }
+  h2 { margin: 0 0 14px; font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.1; letter-spacing: -.028em; font-weight: 700; text-wrap: balance; }
+  .sub { margin: 0; color: var(--muted); max-width: 36em; text-wrap: pretty; }
+
+  /* Three steps */
+  .steps { list-style: none; margin: 44px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); counter-reset: step; }
+  .steps li { padding: 26px 28px 0 0; counter-increment: step; }
+  .steps li + li { padding-left: 28px; border-left: 1px solid var(--line); }
+  .steps li::before { content: counter(step); display: block; font-size: .85rem; font-weight: 700; color: var(--accent); margin-bottom: 10px; }
+  .steps h3 { margin: 0 0 6px; font-size: 1.15rem; letter-spacing: -.01em; }
+  .steps p { margin: 0; color: var(--muted); font-size: .98rem; }
+
+  /* What it looks after */
+  .covers { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 56px; margin: 40px 0 0; }
+  .covers div { padding: 20px 0; border-top: 1px solid var(--line); }
+  .covers dt { font-weight: 650; margin-bottom: 3px; }
+  .covers dd { margin: 0; color: var(--muted); font-size: .98rem; }
+
+  /* Screenshot tabs */
+  .tabs { display: flex; gap: 6px; margin: 32px 0 18px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex: none; appearance: none; font: inherit; font-size: .95rem; font-weight: 550; cursor: pointer;
+    padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted);
   }
-  .note { color: var(--muted); font-size: .92rem; }
-  footer { padding: 36px 0 56px; text-align: center; color: var(--muted); font-size: .92rem; }
-  a { color: var(--accent); }
+  .tab:hover { color: var(--text); }
+  .tab[aria-selected="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+  .tab:focus-visible, .btn:focus-visible, .copy:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .panel[hidden] { display: none; }
+  .panel .shot { cursor: zoom-in; }
+  .panel .cap { margin: 20px 0 0; max-width: 40em; color: var(--muted); }
+  .panel .cap strong { color: var(--text); font-weight: 650; }
+
+  /* Trust */
+  .points { list-style: none; margin: 36px 0 0; padding: 0; max-width: 760px; }
+  .points li { padding: 18px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 11em 1fr; gap: 20px; }
+  .points b { font-weight: 650; }
+  .points span { color: var(--muted); }
+
+  /* FAQ */
+  .faq { margin-top: 32px; }
+  details { border-top: 1px solid var(--line); padding: 18px 0; max-width: 760px; }
+  details:last-of-type { border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 1.3rem; line-height: 1.2; }
+  details[open] summary::after { content: "–"; }
+  details p { margin: 10px 0 0; color: var(--muted); max-width: 40em; }
+
+  /* Install */
+  #install { scroll-margin-top: 24px; }
+  .install-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 36px; }
+  .install-grid h3 { margin: 0 0 6px; font-size: 1.1rem; }
+  .note { color: var(--muted); font-size: .95rem; margin: 0; }
+  code, pre { font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre { background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; margin: 12px 0 0; }
   .snippet { position: relative; }
-  .snippet pre { padding-right: 76px; }
+  .snippet pre { padding-right: 78px; }
   .copy {
     position: absolute; top: 8px; right: 8px; font: 600 12px/1 -apple-system, system-ui, sans-serif;
-    padding: 7px 10px; border-radius: 7px; border: 1px solid var(--line);
-    background: var(--bg, transparent); color: inherit; cursor: pointer;
+    padding: 7px 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer;
   }
-  .copy:hover { filter: brightness(1.08); }
-  .carousel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-  .stage { position: relative; aspect-ratio: 1042 / 772; background: var(--code); }
-  .slide { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; display: flex; align-items: center; justify-content: center; }
-  .slide.on { opacity: 1; }
-  .slide img { width: 100%; height: 100%; object-fit: contain; }
-  .slide .ph { color: var(--muted); font-size: 1.1rem; font-weight: 600; }
-  .controls { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px 0 4px; }
-  .nav { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
-  .dots { display: flex; gap: 8px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; border: 0; padding: 0; background: var(--line); cursor: pointer; }
-  .dot.on { background: var(--accent); }
-  .caption { padding: 8px 22px 20px; text-align: center; }
-  .caption h3 { margin: 0 0 4px; font-size: 1.1rem; }
-  .caption p { margin: 0 auto; color: var(--muted); max-width: 38em; font-size: .97rem; }
-  .slide img { cursor: zoom-in; }
-  .lightbox { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
-    background: rgba(0,0,0,.78); padding: 24px; cursor: zoom-out; }
+  .beta { margin: 36px 0 0; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); font-size: .95rem; max-width: 760px; }
+  .beta b { color: var(--text); }
+
+  footer { margin-top: 96px; border-top: 1px solid var(--line); padding: 28px 0 56px; color: var(--muted); font-size: .9rem; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  footer a { text-decoration: none; }
+
+  /* Lightbox */
+  .lightbox { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(8,6,4,.82); padding: 24px; cursor: zoom-out; }
   .lightbox.open { display: flex; }
-  .lightbox figure { margin: 0; max-width: min(1400px, 100%); max-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-  .lightbox img { max-width: 100%; max-height: calc(100vh - 110px); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-  .lightbox figcaption { color: #f2efeb; font-size: .95rem; text-align: center; }
-  .lightbox .close { position: absolute; top: 14px; right: 18px; background: none; border: 0; color: #fff; font-size: 30px; line-height: 1; cursor: pointer; }
+  .lightbox picture, .lightbox img { max-width: min(1500px, 100%); max-height: calc(100vh - 48px); width: auto; height: auto; border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .lightbox .close { position: absolute; top: 14px; right: 20px; background: none; border: 0; color: #fff; font-size: 32px; line-height: 1; cursor: pointer; }
+
+  @media (max-width: 820px) {
+    section { padding-top: 64px; }
+    .steps { grid-template-columns: 1fr; border-top: 0; }
+    .steps li, .steps li + li { padding: 22px 0; border-left: 0; border-top: 1px solid var(--line); }
+    .covers { grid-template-columns: 1fr; }
+    .install-grid { grid-template-columns: 1fr; gap: 32px; }
+    .points li { grid-template-columns: 1fr; gap: 2px; }
+    .hero { padding-top: 40px; }
+    .hero-shot { margin-top: 40px; }
+    .shot { border-radius: 12px; }
+  }
+  @media (max-width: 560px) { .bar nav a:not(.strong) { display: none; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
 </style>
 </head>
 <body>
 <div class="wrap">
 
-  <header class="hero">
-    <img src="icon.png" alt="Ignition app icon">
-    <h1>Ignite a reproducible Mac.</h1>
-    <p class="lead">Ignition turns any Mac into <em>your</em> Mac: the same settings, apps, Dock and dotfiles every time, and keeps it that way.</p>
-    <a id="download" class="btn" href="#install">Download for macOS</a>
-    <p class="meta"><span id="version"></span>Requires macOS 26 or later</p>
+  <div class="bar">
+    <a class="brand" href="#top"><img src="icon.png" alt="" width="30" height="30">Ignition</a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#inside">Screenshots</a>
+      <a href="#faq">Questions</a>
+      <a class="strong" href="#install">Install</a>
+    </nav>
+  </div>
+
+  <header class="hero" id="top">
+    <h1>Your Mac, set up your way. On every Mac.</h1>
+    <p class="lead">Ignition saves your settings, Dock, apps and dotfiles, then puts them back on any Mac. A new laptop, a clean install or a second machine: connect, press Apply, and it feels like yours.</p>
+    <div class="cta">
+      <a id="download" class="btn" href="#install">Download for macOS</a>
+      <a class="link" href="#how">See how it works</a>
+    </div>
+    <p class="meta"><span id="version"></span>Requires macOS 26 or later · Beta</p>
+
+    <figure class="shot hero-shot">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="screens/overview-dark.webp">
+        <img src="screens/overview-light.webp" width="2200" height="1529" alt="The Ignition window showing what is not saved yet and 19 changes to apply on this Mac">
+      </picture>
+    </figure>
   </header>
 
+  <section id="how">
+    <h2>Set it up once. Apply it anywhere.</h2>
+    <p class="sub">No scripts to write and no files to hunt down. You work in a window that looks like System Settings.</p>
+    <ol class="steps">
+      <li><h3>Set up one Mac</h3><p>Change settings, arrange the Dock and pick your apps. Ignition reads what is on this Mac, so you start from what you already have.</p></li>
+      <li><h3>Save it</h3><p>Everything goes into your own private GitHub repo, with full history, or into a ZIP file you keep wherever you like.</p></li>
+      <li><h3>Apply it on another Mac</h3><p>Connect the repo and press Apply. Ignition lists what differs and changes only that.</p></li>
+    </ol>
+  </section>
+
   <section>
-    <h2>What is it?</h2>
-    <p>A small native Mac app. Set up your Mac with Ignition and it saves every setting to your own private GitHub repo. On any other Mac, connect the repo and press <strong>Apply</strong>.</p>
-    <div class="grid" style="margin-top:18px">
-      <div class="card"><h3>A backup in the cloud</h3><p>Your setup is saved in your own private repo, or in a ZIP file.</p></div>
-      <div class="card"><h3>A clean move to a new Mac</h3><p>Skip the transfer tool and its leftovers. Start fresh and get your setup back in minutes.</p></div>
-      <div class="card"><h3>Several Macs, one feel</h3><p>Use profiles, like Personal and Work, and switch on the ones each Mac needs.</p></div>
+    <h2>What it looks after</h2>
+    <dl class="covers">
+      <div><dt>Settings</dt><dd>Dock, Finder, keyboard, trackpad, clock, menu bar and more. Every row can be reset to the macOS default.</dd></div>
+      <div><dt>Dock and Finder</dt><dd>Arrange the Dock visually, with spacers and folders. Keep the Finder sidebar and your login apps too.</dd></div>
+      <div><dt>Apps</dt><dd>Homebrew apps and tools, Mac App Store apps and VS Code extensions in one list, with updates.</dd></div>
+      <div><dt>Dotfiles</dt><dd>Your shell and config files live in the repo and are linked back. Anything replaced is backed up first.</dd></div>
+      <div><dt>Folders</dt><dd>Recreate the folder structure you work in, like ~/workspace, on a Mac that has none of it.</dd></div>
+      <div><dt>Profiles</dt><dd>Keep a Personal and a Work setup side by side. Each Mac switches on the ones it needs.</dd></div>
+    </dl>
+  </section>
+
+  <section id="inside">
+    <h2>A look inside</h2>
+    <p class="sub">Ignition follows the look of macOS, in light and dark.</p>
+
+    <div role="tablist" class="tabs" id="tabs" aria-label="Screenshots"></div>
+    <div id="panels">
+      <div class="panel" role="tabpanel" data-title="Overview">
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/overview-dark.webp"><img src="screens/overview-light.webp" width="2200" height="1529" alt="Overview: what is not saved yet, and 19 changes to apply" loading="lazy"></picture></figure>
+        <p class="cap"><strong>See what is missing at a glance.</strong> What this Mac has that is not saved yet, and what is saved that this Mac still needs.</p>
+      </div>
+      <div class="panel" role="tabpanel" data-title="Settings" hidden>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/settings-dark.webp"><img src="screens/settings-light.webp" width="2200" height="1529" alt="Desktop and Dock settings, each with the macOS default next to it" loading="lazy"></picture></figure>
+        <p class="cap"><strong>Settings, like System Settings.</strong> Only the options Ignition really sets, each with the macOS default next to it, and one click to save it.</p>
+      </div>
+      <div class="panel" role="tabpanel" data-title="Apps" hidden>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/apps-dark.webp"><img src="screens/apps-light.webp" width="2200" height="1529" alt="One list of apps and tools on this Mac, with what is saved and which have updates" loading="lazy"></picture></figure>
+        <p class="cap"><strong>One list for all your software.</strong> What is installed here, what is saved, what is missing, and which apps have updates.</p>
+      </div>
+      <div class="panel" role="tabpanel" data-title="Dock" hidden>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/dock-dark.webp"><img src="screens/dock-light.webp" width="2200" height="1529" alt="The Dock layout editor with apps, spacers and folders" loading="lazy"></picture></figure>
+        <p class="cap"><strong>Build your Dock visually.</strong> Drag apps, spacers and folders into place, then apply it in one go.</p>
+      </div>
+      <div class="panel" role="tabpanel" data-title="Save &amp; Sync" hidden>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/backup-dark.webp"><img src="screens/backup-light.webp" width="2200" height="1529" alt="Save and Sync showing changes on this Mac and new changes on GitHub from another Mac" loading="lazy"></picture></figure>
+        <p class="cap"><strong>Save, and keep your Macs in step.</strong> Changes are shown in plain words, whichever Mac made them. Or skip GitHub and export a ZIP file.</p>
+      </div>
+      <div class="panel" role="tabpanel" data-title="Profiles" hidden>
+        <figure class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="screens/profiles-dark.webp"><img src="screens/profiles-light.webp" width="2200" height="1529" alt="Base, Personal and Work profiles, each switched on for this Mac" loading="lazy"></picture></figure>
+        <p class="cap"><strong>One profile per kind of Mac.</strong> A shared base, plus Personal or Work on top. Each Mac switches on the ones it needs.</p>
+      </div>
     </div>
   </section>
 
   <section>
-    <h2>What can it do?</h2>
-    <div class="carousel" id="carousel" aria-roledescription="carousel">
-      <div class="stage" id="stage"></div>
-      <div class="controls">
-        <button type="button" class="nav" id="prev" aria-label="Previous">‹</button>
-        <div class="dots" id="dots"></div>
-        <button type="button" class="nav" id="next" aria-label="Next">›</button>
-      </div>
-      <div class="caption" id="caption" aria-live="polite"></div>
+    <h2>Your data stays yours</h2>
+    <ul class="points">
+      <li><b>No account, no server</b><span>Your setup lives in your private repo, or in a file you keep. Nothing goes through us.</span></li>
+      <li><b>Token in the Keychain</b><span>Access to one repository is all Ignition needs, and the token never leaves your Keychain.</span></li>
+      <li><b>You see the plan first</b><span>Nothing changes until you press Apply. Apply everything, one section or a single row.</span></li>
+    </ul>
+  </section>
+
+  <section id="faq">
+    <h2>Questions</h2>
+    <div class="faq">
+      <details><summary>Is this like Migration Assistant?</summary><p>No. Migration Assistant copies a whole Mac, leftovers included. Ignition keeps a short, readable description of your setup and rebuilds just that, so a clean install stays clean.</p></details>
+      <details><summary>Do I need GitHub?</summary><p>No. You can export your setup as a ZIP file and keep it anywhere. GitHub adds history and makes it easy to keep several Macs in step.</p></details>
+      <details><summary>Will it change things without asking?</summary><p>No. Apply lists everything that differs on this Mac first. Changes that affect the whole system ask for your Mac password, once.</p></details>
+      <details><summary>Which Macs does it run on?</summary><p>Any Mac running macOS 26 or later.</p></details>
     </div>
   </section>
 
   <section id="install">
     <h2>Install <span id="install-version" style="font-weight:400;color:var(--muted)"></span></h2>
-    <p>Two ways, pick one.</p>
-    <h3 style="margin:18px 0 6px">Terminal (easiest)</h3>
-    <p class="note" style="margin:0">Paste this into Terminal on your Mac. It downloads the latest version into Applications and opens it.</p>
-    <div class="snippet"><pre><code id="install-cmd">bash -c "$(curl -fsSL https://YOUR-SITE/install.sh)"</code></pre><button class="copy" type="button" data-copy="install-cmd">Copy</button></div>
-    <h3 style="margin:24px 0 10px">Download the app</h3>
-    <a class="btn" href="/Ignition.dmg" download>Download Ignition.dmg</a>
-    <p class="note" style="margin-top:14px">Open the disk image and drag Ignition into Applications, then run this once, because the app is not notarized:</p>
-    <div class="snippet"><pre><code id="xattr-cmd">xattr -dr com.apple.quarantine /Applications/Ignition.app</code></pre><button class="copy" type="button" data-copy="xattr-cmd">Copy</button></div>
+    <p class="sub">Two ways, pick one.</p>
+    <div class="install-grid">
+      <div>
+        <h3>Terminal (easiest)</h3>
+        <p class="note">Paste this into Terminal. It downloads the latest version into Applications and opens it.</p>
+        <div class="snippet"><pre><code id="install-cmd">bash -c "$(curl -fsSL https://YOUR-SITE/install.sh)"</code></pre><button class="copy" type="button" data-copy="install-cmd">Copy</button></div>
+      </div>
+      <div>
+        <h3>Download the app</h3>
+        <p class="note">Open the disk image and drag Ignition into Applications, then run this once:</p>
+        <div class="snippet"><pre><code id="xattr-cmd">xattr -dr com.apple.quarantine /Applications/Ignition.app</code></pre><button class="copy" type="button" data-copy="xattr-cmd">Copy</button></div>
+        <p style="margin:18px 0 0"><a class="btn" href="/Ignition.dmg" download>Download Ignition.dmg</a></p>
+      </div>
+    </div>
+    <p class="beta"><b>Ignition is in beta.</b> It is not notarized yet, which is why the command above is needed: it tells macOS you trust the download. Your data stays in your own repo, with full history.</p>
   </section>
 
   <footer>
-    Ignition for macOS
+    <span>Ignition for macOS</span>
+    <a href="#top">Back to top ↑</a>
   </footer>
 
 </div>
 
 <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot">
   <button class="close" type="button" aria-label="Close">×</button>
-  <figure><img id="lightbox-img" alt=""><figcaption id="lightbox-caption"></figcaption></figure>
+  <div id="lightbox-body"></div>
 </div>
 
 <script>
@@ -170,79 +316,45 @@
       });
     });
 
-    // Screenshot carousel: put images in screens/ with the file names below.
-    var slides = [
-      { file: "overview", title: "Overview", text: "See at a glance what is missing: what this Mac has that is not saved yet, and what is saved that this Mac still needs." },
-      { file: "settings", title: "Settings", text: "Dock, Finder, keyboard, apps, dotfiles and more: set up your Mac the way you like it." },
-      { file: "apps", title: "Apps", text: "One list for the software on this Mac and in your profiles: what is installed, what is missing, and updates." },
-      { file: "dock", title: "Dock", text: "Build your Dock visually and apply it in one go." },
-      { file: "profiles", title: "Profiles", text: "One profile per kind of Mac, like Personal and Work. Each Mac switches on the ones it needs." },
-      { file: "backup", title: "Backup", text: "Sync with your own private GitHub repo, or just export everything as a ZIP." }
-    ];
-    var stage = document.getElementById("stage"), dots = document.getElementById("dots"), caption = document.getElementById("caption");
-    var current = 0, timer = null, paused = false, zoomed = false;
-    slides.forEach(function (slide, i) {
-      var el = document.createElement("div");
-      el.className = "slide";
-      var img = new Image();
-      img.alt = slide.title;
-      img.src = "screens/" + slide.file + ".png";
-      img.onerror = function () { el.innerHTML = '<span class="ph">' + slide.title + '</span>'; };
-      img.addEventListener("click", function () { openZoom(); });
-      el.appendChild(img);
-      stage.appendChild(el);
-      var dot = document.createElement("button");
-      dot.type = "button"; dot.className = "dot"; dot.setAttribute("aria-label", slide.title);
-      dot.onclick = function () { show(i, true); };
-      dots.appendChild(dot);
+    // Screenshots: one tab per panel (the panels are plain HTML, so the first one also shows without this script).
+    var tabs = document.getElementById("tabs");
+    var panels = Array.prototype.slice.call(document.querySelectorAll("#panels .panel"));
+    var buttons = panels.map(function (panel, i) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "tab"; b.setAttribute("role", "tab");
+      b.innerHTML = panel.dataset.title;
+      b.addEventListener("click", function () { select(i); });
+      tabs.appendChild(b);
+      return b;
     });
-    function show(i, user) {
-      current = (i + slides.length) % slides.length;
-      stage.querySelectorAll(".slide").forEach(function (el, n) { el.classList.toggle("on", n === current); });
-      dots.querySelectorAll(".dot").forEach(function (el, n) { el.classList.toggle("on", n === current); });
-      caption.innerHTML = "<h3></h3><p></p>";
-      caption.firstChild.textContent = slides[current].title;
-      caption.lastChild.textContent = slides[current].text;
-      if (user) restart();
+    function select(i, focus) {
+      panels.forEach(function (panel, n) {
+        panel.hidden = n !== i;
+        buttons[n].setAttribute("aria-selected", n === i ? "true" : "false");
+        buttons[n].tabIndex = n === i ? 0 : -1;
+      });
+      if (focus) buttons[i].focus();
     }
-    function restart() {
-      clearInterval(timer);
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      timer = setInterval(function () { if (!paused && !zoomed) show(current + 1); }, 5000);
-    }
-    // Keep the caption as tall as the longest one, so the page does not jump between slides.
-    function fitCaption() {
-      caption.style.minHeight = "";
-      var tallest = 0, keep = current;
-      slides.forEach(function (_, i) { show(i); tallest = Math.max(tallest, caption.offsetHeight); });
-      caption.style.minHeight = tallest + "px";
-      show(keep);
-    }
-    window.addEventListener("resize", fitCaption);
-    document.getElementById("prev").onclick = function () { show(current - 1, true); };
-    document.getElementById("next").onclick = function () { show(current + 1, true); };
-    var box = document.getElementById("carousel");
-    box.addEventListener("mouseenter", function () { paused = true; });
-    box.addEventListener("mouseleave", function () { paused = false; });
-    // Click a screenshot to see it large; the carousel stays put while it is open.
-    var lightbox = document.getElementById("lightbox"), lightboxImg = document.getElementById("lightbox-img"),
-        lightboxCaption = document.getElementById("lightbox-caption");
-    function openZoom() {
-      lightboxImg.src = "screens/" + slides[current].file + ".png";
-      lightboxImg.alt = slides[current].title;
-      lightboxCaption.textContent = slides[current].title + " – " + slides[current].text;
-      lightbox.classList.add("open");
-      zoomed = true;
-    }
-    function closeZoom() { lightbox.classList.remove("open"); zoomed = false; restart(); }
+    tabs.addEventListener("keydown", function (e) {
+      var i = buttons.indexOf(document.activeElement);
+      if (i < 0) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); select((i + 1) % buttons.length, true); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); select((i - 1 + buttons.length) % buttons.length, true); }
+    });
+    select(0);
+
+    // Click a screenshot to see it large.
+    var lightbox = document.getElementById("lightbox"), body = document.getElementById("lightbox-body");
+    document.querySelectorAll(".panel .shot").forEach(function (shot) {
+      shot.addEventListener("click", function () {
+        body.innerHTML = shot.querySelector("picture").outerHTML;
+        body.querySelector("img").removeAttribute("loading");
+        lightbox.classList.add("open");
+      });
+    });
+    function closeZoom() { lightbox.classList.remove("open"); body.innerHTML = ""; }
     lightbox.addEventListener("click", closeZoom);
-    document.addEventListener("keydown", function (e) {
-      if (!zoomed) return;
-      if (e.key === "Escape") closeZoom();
-      if (e.key === "ArrowRight") { show(current + 1); openZoom(); }
-      if (e.key === "ArrowLeft") { show(current - 1); openZoom(); }
-    });
-    show(0); fitCaption(); restart();
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeZoom(); });
   })();
 </script>
 </body>

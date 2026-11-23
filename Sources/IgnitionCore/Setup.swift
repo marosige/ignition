@@ -10,6 +10,11 @@ public enum Setup {
 
     /// Reads the current Dock layout from the user's preferences.
     public static func currentDock() -> [DockItem] {
+        // Screenshot mode: the Dock comes from a JSON file (a list of DockItem), see Demo.swift.
+        if ProcessInfo.processInfo.environment["IGNITION_DEMO"] != nil {
+            let path = ProcessInfo.processInfo.environment["IGNITION_DEMO_DOCK"] ?? ""
+            return (try? Data(contentsOf: URL(fileURLWithPath: path))).flatMap { try? JSONDecoder().decode([DockItem].self, from: $0) } ?? []
+        }
         CFPreferencesAppSynchronize("com.apple.dock" as CFString)   // what the Dock wrote since we last looked
         func items(_ key: String, folders: Bool) -> [DockItem] {
             guard let list = CFPreferencesCopyAppValue(key as CFString, "com.apple.dock" as CFString) as? [[String: Any]] else { return [] }

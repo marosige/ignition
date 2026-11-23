@@ -18,7 +18,7 @@ public enum Dotfiles {
     /// All dotfiles of the given layered profiles; later profiles win per path.
     public static func scan(profiles: [String], copyFiles: [String]) -> [DotfileEntry] {
         let map = files(of: profiles)
-        let home = URL(fileURLWithPath: NSHomeDirectory())
+        let home = URL(fileURLWithPath: AppPaths.home)
         return map.keys.sorted().map { rel in
             let (profile, source) = map[rel]!
             let dest = home.appendingPathComponent(rel)
@@ -88,7 +88,7 @@ public enum Dotfiles {
     /// Moves a file (or every file in a folder) from $HOME into the profile's dotfiles
     /// and links it back, so the repo becomes the source of truth.
     public static func adopt(_ url: URL, into profile: String, copy: Bool = false) throws -> [String] {
-        let home = NSHomeDirectory()
+        let home = AppPaths.home
         guard url.path.hasPrefix(home + "/") else {
             throw NSError(domain: "Ignition", code: 2, userInfo: [NSLocalizedDescriptionKey: "Only files inside your home folder can be tracked."])
         }
@@ -139,7 +139,7 @@ public enum Dotfiles {
     /// folder of today.
     public static func followRename(of profile: String, from formerNames: [String]) {
         for (rel, file) in files(of: [profile]).mapValues(\.1) {
-            let link = NSHomeDirectory() + "/" + rel
+            let link = AppPaths.home + "/" + rel
             guard let target = try? fm.destinationOfSymbolicLink(atPath: link), target != file.path,
                   formerNames.contains(where: { AppPaths.dotfilesDir($0).appendingPathComponent(rel).path == target }),
                   !fm.fileExists(atPath: target) else { continue }
@@ -213,7 +213,7 @@ public enum Dotfiles {
     /// Common configuration files that exist on this Mac and are not tracked yet. A link counts too (for example
     /// into a dotfiles repository), unless it already points into Ignition's own data.
     public static func suggestions(tracked: Set<String>) -> [String] {
-        let home = NSHomeDirectory()
+        let home = AppPaths.home
         let own = AppPaths.support.resolvingSymlinksInPath().path
         return commonFiles.filter { rel in
             let path = home + "/" + rel

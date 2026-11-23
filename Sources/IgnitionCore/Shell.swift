@@ -20,6 +20,8 @@ public enum Shell {
         var env = ProcessInfo.processInfo.environment
         let extra = brewPaths.joined(separator: ":")
         env["PATH"] = extra + ":/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
+        // Screenshot mode: stand-in tools (brew, mas, code, ...) come first, see Demo.swift.
+        if let tools = env["IGNITION_TOOLS"], !tools.isEmpty { env["PATH"] = tools + ":" + (env["PATH"] ?? "") }
         return env
     }
 
@@ -137,12 +139,14 @@ public enum Shell {
 }
 
 public func expandTilde(_ path: String) -> String {
-    (path as NSString).expandingTildeInPath
+    if path == "~" { return AppPaths.home }
+    if path.hasPrefix("~/") { return AppPaths.home + String(path.dropFirst(1)) }
+    return (path as NSString).expandingTildeInPath
 }
 
 /// "/Users/me/Documents" becomes "~/Documents".
 public func collapseTilde(_ path: String) -> String {
-    let home = NSHomeDirectory()
+    let home = AppPaths.home
     if path == home { return "~" }
     return path.hasPrefix(home + "/") ? "~" + String(path.dropFirst(home.count)) : path
 }

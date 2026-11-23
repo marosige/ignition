@@ -65,15 +65,15 @@ struct DotfilesView: View {
                         HStack(spacing: 10) {
                             Text("~/" + rel).font(.body.monospaced())
                             Spacer()
-                            Button { NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory() + "/" + rel)) } label: {
+                            Button { NSWorkspace.shared.open(URL(fileURLWithPath: AppPaths.home + "/" + rel)) } label: {
                                 Image(systemName: "square.and.pencil")
                             }
                             .buttonStyle(.borderless).help("Open in your editor to see what it is")
-                            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: NSHomeDirectory() + "/" + rel)]) } label: {
+                            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: AppPaths.home + "/" + rel)]) } label: {
                                 Image(systemName: "folder")
                             }
                             .buttonStyle(.borderless).help("Show in Finder")
-                            Button("Save") { track(URL(fileURLWithPath: NSHomeDirectory() + "/" + rel)) }.buttonStyle(.glass)
+                            Button("Save") { track(URL(fileURLWithPath: AppPaths.home + "/" + rel)) }.buttonStyle(.glass)
                         }
                         .cardRow()
                     }
@@ -90,7 +90,7 @@ struct DotfilesView: View {
             ToolbarItem(placement: .primaryAction) {
                 AddButton(help: "Add a file or folder from your home folder") {
                     let panel = NSOpenPanel()
-                    panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
+                    panel.directoryURL = URL(fileURLWithPath: AppPaths.home)
                     panel.canChooseFiles = true
                     panel.canChooseDirectories = true
                     panel.showsHiddenFiles = true

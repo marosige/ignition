@@ -149,7 +149,7 @@ final class AppState: ObservableObject {
         Privileged.revokeMacOSElevation()
         let device = ConfigStore.loadDevice()
         self.device = device
-        self.token = AppPaths.isTestRun ? "" : (Keychain.load(account: "github-token") ?? "")
+        self.token = AppPaths.isTestRun ? (Demo.isOn ? "demo-token" : "") : (Keychain.load(account: "github-token") ?? "")
         self.connected = FileManager.default.fileExists(atPath: AppPaths.repo.appendingPathComponent(".git").path)
         reloadProfiles()
         // First launch: an empty setup to start from. The Overview lists what to do; restoring is one click away.
