@@ -106,9 +106,9 @@
     <h2>What is it?</h2>
     <p>A small native Mac app. Set up your Mac with Ignition and it saves every setting to your own private GitHub repo. On any other Mac, connect the repo and press <strong>Apply</strong>.</p>
     <div class="grid" style="margin-top:18px">
-      <div class="card"><h3>A backup in the cloud</h3><p>Your settings, Dock, app list, app icons and dotfiles are saved in your private repo, ready whenever you need them back.</p></div>
+      <div class="card"><h3>A backup in the cloud</h3><p>Your setup is saved in your own private repo, or in a ZIP file.</p></div>
       <div class="card"><h3>A clean move to a new Mac</h3><p>Skip the transfer tool and its leftovers. Start fresh and get your setup back in minutes.</p></div>
-      <div class="card"><h3>Several Macs, one feel</h3><p>Keep a shared first profile for everything, then layer a <strong>Personal</strong> or <strong>Work</strong> profile on top. Each Mac switches on the profiles it needs.</p></div>
+      <div class="card"><h3>Several Macs, one feel</h3><p>Use profiles, like Personal and Work, and switch on the ones each Mac needs.</p></div>
     </div>
   </section>
 
@@ -172,15 +172,9 @@
 
     // Screenshot carousel: put images in screens/ with the file names below.
     var slides = [
-      { file: "overview", title: "Overview", text: "See at a glance what this Mac still needs: changes to apply, GitHub sync, app updates, and software or settings that no profile has yet." },
-      { file: "settings", title: "System settings", text: "Dock, Finder, keyboard, trackpad, clock and more, each with a reset to the macOS default. New in 1.2: the Menu Bar page sets which apps are allowed in the menu bar." },
-      { file: "dock", title: "Dock layout", text: "Pick apps, spacers and folders visually, drag to reorder, apply in one go. Copy the layout from This Mac or from another profile with one click." },
-      { file: "login", title: "Login apps", text: "The apps that start after login are real macOS Login Items, kept per profile. Ignition adds the missing ones, and you decide whether other login items on the Mac stay or go." },
-      { file: "apps", title: "All your software", text: "One list for everything on this Mac and in each profile: see what is installed, what a profile wants and what is missing, and update with one click." },
-      { file: "dotfiles", title: "Dotfiles", text: "Your shell and config files live in the repo and are linked back, with a backup of anything replaced." },
-      { file: "profiles", title: "Profiles", text: "Got more than one Mac? Give each its own profile, personal or work or whatever fits. The profiles form a stack: drag a card to reorder, and a lower profile overrides the ones above it. Merge two profiles into one whenever you like." },
-      { file: "apply", title: "Apply", text: "See exactly what differs on this Mac, then apply everything or one section at a time." },
-      { file: "sync", title: "GitHub sync", text: "Save, pull and review changes with a clear diff. Your data stays in your own private repo." }
+      { file: "overview", title: "Overview", text: "See at a glance what is missing: what this Mac has that is not saved yet, and what is saved that this Mac still needs." },
+      { file: "settings", title: "Settings", text: "Dock, Finder, keyboard, apps, dotfiles and more: set up your Mac the way you like it." },
+      { file: "backup", title: "Backup", text: "Sync with your own private GitHub repo, or just export everything as a ZIP." }
     ];
     var stage = document.getElementById("stage"), dots = document.getElementById("dots"), caption = document.getElementById("caption");
     var current = 0, timer = null, paused = false, zoomed = false;
