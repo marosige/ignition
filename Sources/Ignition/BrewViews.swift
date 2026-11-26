@@ -1056,7 +1056,24 @@ struct SoftwareItem: Identifiable {
     var package: BrewPackage?
     /// On this Mac now. False for what a profile lists but this Mac lacks.
     var installed = true
+    /// Listed under "Ignored": a profile knows it and does not want it.
+    var ignored = false
     var id: PackageRef { ref }
+}
+
+extension PackageRef {
+    /// The reference an ignore entry (`cask:slack`, `mas:497799835`…) stands for; nil for what is not software.
+    init?(ignoredKey key: String, title: String) {
+        guard let colon = key.firstIndex(of: ":") else { return nil }
+        let kind = key[..<colon], rest = String(key[key.index(after: colon)...])
+        switch kind {
+        case "cask": self = .cask(rest)
+        case "formula": self = .formula(rest)
+        case "mas": guard let id = Int(rest) else { return nil }; self = .mas(id, title)
+        case "manual": self = .manual(rest)
+        default: return nil
+        }
+    }
 }
 
 /// All the software of this Mac and of the profiles in one list: what is installed here, and what profiles list
@@ -1138,6 +1155,49 @@ struct InstalledView: View {
         return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    /// What the profiles in view ignore, as list rows (a profile, or all of them once each).
+    private var ignoredItems: [SoftwareItem] {
+        guard memory.scope == "~saved" else { return [] }
+        let names = memory.profile.flatMap { state.profileNames.contains($0) ? [$0] : nil } ?? state.profileNames
+        var seen = Set<String>()
+        var out: [SoftwareItem] = []
+        for name in names {
+            for entry in state.profiles[name]?.packages.ignored ?? [] where seen.insert(entry.key).inserted {
+                guard let ref = PackageRef(ignoredKey: entry.key, title: entry.title) else { continue }
+                // A profile that lists it as well (two Macs edited it) shows it in the list, not here.
+                if let packages = state.profiles[name]?.packages, ref.contains(in: packages) { continue }
+                let package: BrewPackage? = {
+                    switch ref {
+                    case .cask(let t): return store.catalog.first { $0.kind == .cask && $0.token == t } ?? BrewPackage(kind: .cask, token: t)
+                    case .formula(let t): return store.catalog.first { $0.kind == .formula && $0.token == t } ?? BrewPackage(kind: .formula, token: t)
+                    default: return nil
+                    }
+                }()
+                let source: SoftwareSource = { switch ref { case .cask: return .cask; case .formula: return .formula; case .mas: return .appStore; default: return .other } }()
+                var desc = package?.desc ?? ""
+                if desc.isEmpty { desc = source == .appStore ? "Mac App Store" : (source == .other ? "Installed from other sources" : "") }
+                out.append(SoftwareItem(ref: ref, name: package?.name ?? entry.title, desc: desc, source: source, package: package,
+                                        installed: store.isInstalled(ref), ignored: true))
+            }
+        }
+        return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// The ignored ones the search and the source filter let through (under the "Ignored" header, below the list).
+    private var ignoredShown: [SoftwareItem] {
+        guard !memory.updatesOnly, !memory.adoptableOnly else { return [] }
+        return ignoredItems.filter { item in
+            guard memory.query.isEmpty || item.name.localizedCaseInsensitiveContains(memory.query) || item.desc.localizedCaseInsensitiveContains(memory.query) else { return false }
+            switch memory.sourceFilter {
+            case .all: return true
+            case .apps: return item.source == .cask
+            case .tools: return item.source == .formula
+            case .appStore: return item.source == .appStore
+            case .other: return item.source == .other
+            }
+        }
+    }
+
     private func itemCount(_ profile: String) -> Int {
         guard let pk = state.profiles[profile]?.packages else { return 0 }
         return pk.casks.count + pk.brews.count + pk.mas.count + pk.manual.count
@@ -1205,17 +1265,26 @@ struct InstalledView: View {
             Section {
                 ForEach(filtered) { row($0) }
             }
+            if !ignoredShown.isEmpty {
+                Section {
+                    ForEach(ignoredShown) { row($0) }
+                } header: {
+                    Label("Ignored (\(ignoredShown.count))", systemImage: "eye.slash")
+                } footer: {
+                    Text("Known to the profile but not wanted: Apply never installs them, and they are not reported as missing from a profile.")
+                }
+            }
         }
         .formStyle(.grouped)
         .overlay {
-            if items.isEmpty {
+            if items.isEmpty && ignoredShown.isEmpty {
                 if memory.scope == "~saved" {
                     ContentUnavailableView("No apps saved yet", systemImage: "shippingbox",
                                            description: Text("Save apps from This Mac, or install new ones."))
                 } else {
                     ContentUnavailableView("Nothing installed yet", systemImage: "mug")
                 }
-            } else if filtered.isEmpty {
+            } else if filtered.isEmpty && ignoredShown.isEmpty {
                 if memory.updatesOnly {
                     ContentUnavailableView("All done", systemImage: "checkmark.circle",
                                            description: Text("Everything is up to date."))
@@ -1557,7 +1626,7 @@ struct InstalledView: View {
                     HStack(spacing: 8) {
                         Text(item.name).font(.headline)
                         // What is happening to it sits next to the name in a pill; the description stays below.
-                        if !item.installed {
+                        if !item.installed && !item.ignored {
                             if store.working.contains(key) || store.working.contains(item.package?.id ?? "") {
                                 statusPill("Installing…", color: .orange)
                             } else {
@@ -1593,8 +1662,9 @@ struct InstalledView: View {
             }
             if item.installed, case .manual(let appName) = item.ref { otherActions(appName) }
             PackagePills(ref: item.ref, comment: item.desc)
-            if item.installed { UninstallButton(ref: item.ref, assumeInstalled: true) } else { missingActions(item) }
+            if item.installed { UninstallButton(ref: item.ref, assumeInstalled: true) } else if !item.ignored { missingActions(item) }
         }
+        .opacity(item.ignored ? 0.7 : 1)
     }
 }
 

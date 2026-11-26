@@ -17,7 +17,7 @@ final class InstalledMemory: ObservableObject {
     /// nil: what is installed on this Mac; a profile name: what that profile lists.
     @Published var scope: String? = ListMemory.testTab == "profile" ? "~saved" : nil
     /// With several profiles, the one the saved list shows (nil: all of them).
-    @Published var profile: String?
+    @Published var profile: String? = ListMemory.testProfile
     /// On "This Mac": only software that none of this Mac's profiles has.
     @Published var needsProfileOnly = false
     /// On "This Mac": only software whose profiles are all switched off on this Mac.
@@ -38,6 +38,8 @@ final class InstalledMemory: ObservableObject {
 /// The "All / In a profile / Not in a profile" choice of each settings page.
 enum ListMemory {
     /// Test runs only: IGNITION_TAB=profile opens the lists on their "In a profile" tab.
+    /// Test runs only: IGNITION_PROFILE=work starts the "In a profile" lists on that profile.
+    static let testProfile: String? = AppPaths.isTestRun ? ProcessInfo.processInfo.environment["IGNITION_PROFILE"] : nil
     static let testTab: String? = AppPaths.isTestRun ? ProcessInfo.processInfo.environment["IGNITION_TAB"] : nil
 }
 
