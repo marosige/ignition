@@ -71,6 +71,7 @@ struct OverviewView: View {
                  : "“\(pendingSave?.what ?? "")” goes into your setup as it is now.")
         }
         .task { await updater.check() }
+        .task { await state.recheckDependencies() }
     }
 
     /// Everything this Mac has that the setup does not: one card, one row per part, one button for all of it.
@@ -157,9 +158,7 @@ struct OverviewView: View {
     @ViewBuilder
     private var dependenciesCard: some View {
         switch state.dependencies {
-        case .ready:
-            EmptyView()
-        case .checking:
+        case .ready, .checking:
             EmptyView()
         case .installing(let what):
             HStack(spacing: 14) {

@@ -31,20 +31,25 @@ public enum Brew {
     public static func ensureInstalled(log: @escaping (String) -> Void = { _ in }) -> ShellResult? {
         if isInstalled { return nil }
         guard DeveloperTools.install(log: log) else {
-            return ShellResult(status: 1, out: "", err: "Apple's developer tools are not installed yet. Click Install in the macOS window, then try again.")
+            return ShellResult(status: 1, out: "", err: "Apple's developer tools must be installed first. Open the Overview and click Install, then try again.")
         }
-        log("Installing Homebrew first… one moment, this takes a few minutes.")
         if installHomebrew(log: log) { return nil }
         if Privileged.cancelledByUser { return ShellResult(status: 130, out: "", err: "Cancelled") }
-        return ShellResult(status: 1, out: "", err: "Homebrew could not be installed. Run Apply, or install it from brew.sh, then try again.")
+        return ShellResult(status: 1, out: "", err: "Homebrew must be installed first, and it could not be installed by itself. Open the Overview and click Install, or install it from brew.sh, then try again.")
     }
+
+    /// One Homebrew installer at a time: the one started at launch, by Apply, or by a button.
+    private static let installLock = NSLock()
 
     /// Runs the official Homebrew installer without Terminal. The installer asks for administrator rights through
     /// the same password Ignition already knows how to ask for (`SUDO_ASKPASS`), so nothing is typed anywhere else.
-    /// Returns false when it failed or no password was given.
+    /// Returns false when it failed or no password was given. Callers that arrive while it runs wait for it.
     public static func installHomebrew(log: @escaping (String) -> Void) -> Bool {
+        installLock.lock()
+        defer { installLock.unlock() }
         if isInstalled { return true }
-        let script = "curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh | /bin/bash"
+        log("Installing Homebrew… one moment, this takes a few minutes.")
+        let script = "/bin/bash -c \"$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\""
         let r = Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { sudo in
             var env = sudo
             env["NONINTERACTIVE"] = "1"

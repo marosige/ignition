@@ -136,25 +136,18 @@ final class AppState: ObservableObject {
     /// Errors caused by a missing dependency (git, Homebrew) are replaced by one that says so in plain words.
     @Published var errorMessage: String? {
         didSet {
-            guard let message = errorMessage, let friendly = dependencyExplanation(for: message), friendly != message else { return }
-            errorMessage = friendly
+            // The replacement never matches again, so this settles after one round.
+            guard let message = errorMessage, let missing = Dependency.missing(in: message) else { return }
+            errorMessage = dependencyExplanation(missing)
         }
     }
 
-    /// Whether a raw error comes from a missing dependency, and what to tell the user about it.
-    private func dependencyExplanation(for message: String) -> String? {
-        let text = message.lowercased()
-        let tools = text.contains("xcode-select") || text.contains("no developer tools") || text.contains("command line tools")
-            || text.contains("git: no such file") || text.contains("git: command not found")
-        let brew = text.contains("brew: no such file") || text.contains("brew: command not found") || text.contains("command not found: brew")
-        guard tools || brew else { return nil }
-        let name = tools ? "Apple's developer tools" : "Homebrew"
-        switch dependencies {
-        case .installing:
-            return "\(name) must be installed first, and Ignition is installing them now. Wait a moment (the Overview shows the progress), then try again."
-        default:
-            return "\(name) must be installed first. Open the Overview and click Install, wait until it finishes, then try again."
+    /// What to tell the user when something failed because a dependency is not installed yet.
+    private func dependencyExplanation(_ missing: Dependency) -> String {
+        if case .installing = dependencies {
+            return "\(missing.title) must be installed first, and Ignition is installing it now. Wait a moment (the Overview shows how far it is), then try again."
         }
+        return "\(missing.title) must be installed first. Open the Overview and click Install, wait until it finishes, then try again."
     }
     @Published var connected = false
     /// When the profiles were last saved to a ZIP file, and what that or the last load said.
@@ -193,17 +186,19 @@ final class AppState: ObservableObject {
         if !AppPaths.isTestRun { Task { await installDependencies() } }
     }
 
-    /// What Ignition itself needs on a Mac: Apple's developer tools (git), then Homebrew.
+    /// Apple's developer tools (git) and Homebrew, which Ignition itself needs.
     enum DependencyState: Equatable {
         case checking
         case ready
+        /// What is being installed, and what the user may have to do.
         case installing(String)
+        /// What is missing, and why it did not install.
         case missing(String)
     }
     @Published var dependencies: DependencyState = AppPaths.isTestRun ? .ready : .checking
     private var dependenciesTask: Task<Void, Never>?
 
-    /// Installs what is missing, one after the other. Safe to call again (the button after a cancelled password).
+    /// Installs what is missing, one after the other: started at launch, and by the Install button on the Overview.
     func installDependencies() async {
         if let running = dependenciesTask { await running.value; return }
         let task = Task { await self.runDependencyInstall() }
@@ -212,25 +207,34 @@ final class AppState: ObservableObject {
         dependenciesTask = nil
     }
 
+    /// Looks again without installing anything (the Overview, when it appears): a dependency that was reported
+    /// missing may have been installed since, by Apply or by hand.
+    func recheckDependencies() async {
+        guard dependenciesTask == nil, case .missing = dependencies else { return }
+        let ready = await Task.detached { DeveloperTools.isInstalled && Brew.isInstalled }.value
+        if ready, dependenciesTask == nil { dependencies = .ready }
+    }
+
     private func runDependencyInstall() async {
         let tools = await Task.detached { DeveloperTools.isInstalled }.value
         let brew = await Task.detached { Brew.isInstalled }.value
         if tools && brew { dependencies = .ready; return }
         if !tools {
-            dependencies = .installing("Apple's developer tools: click Install if macOS asks, then wait a few minutes.")
+            dependencies = .installing("Apple's developer tools: click Install when macOS asks, then wait a few minutes.")
             guard await ensureDeveloperTools() else {
-                dependencies = .missing("Apple's developer tools are not installed. Click Install in the macOS window.")
+                dependencies = .missing("Apple's developer tools are not installed (the macOS window was closed). GitHub sync and Homebrew need them.")
                 return
             }
         }
         if !brew {
-            dependencies = .installing("Homebrew: Ignition asks for your Mac password once, then it takes a few minutes.")
-            status = "Installing Homebrew, one moment…"
+            dependencies = .installing("Homebrew: enter your Mac password when Ignition asks, then wait a few minutes.")
+            let message = "Installing Homebrew, one moment…"
+            if status == nil { status = message }
             let ok = await Task.detached(priority: .userInitiated) { Brew.installHomebrew(log: { _ in }) }.value
-            if status == "Installing Homebrew, one moment…" { status = nil }
-            if !ok {
+            if status == message { status = nil }
+            guard ok else {
                 dependencies = .missing(Privileged.cancelledByUser
-                    ? "Homebrew needs your Mac password to install."
+                    ? "Homebrew is not installed: it needs your Mac password. Apps & Tools and Apply need Homebrew."
                     : "Homebrew could not be installed. Try again, or install it from brew.sh.")
                 return
             }
@@ -246,15 +250,17 @@ final class AppState: ObservableObject {
         if AppPaths.isTestRun { return true }
         if await Task.detached(operation: { DeveloperTools.isInstalled }).value { return true }
         let task: Task<Bool, Never>
+        var owner = false
         if let running = developerToolsTask {
             task = running
         } else {
             task = Task.detached(priority: .userInitiated) { DeveloperTools.install() }
             developerToolsTask = task
+            owner = true
             if status == nil { status = DeveloperTools.waitMessage }
         }
         let ok = await task.value
-        if developerToolsTask != nil {
+        if owner {
             developerToolsTask = nil
             if status == DeveloperTools.waitMessage { status = nil }
         }
@@ -1028,8 +1034,11 @@ final class AppState: ObservableObject {
         saveCredentials()
         guard let sync else { errorMessage = "Enter the repository and the access token first."; return }
         // git comes with Apple's developer tools: wait for them (already installing since launch) instead of failing.
-        guard await ensureDeveloperTools() else {
-            errorMessage = "Apple's developer tools are not installed yet, and GitHub needs them. Click Install in the macOS window (open Terminal and run xcode-select --install if it is gone), then connect again."
+        busy = true
+        let haveTools = await ensureDeveloperTools()
+        busy = false
+        guard haveTools else {
+            errorMessage = "Apple's developer tools must be installed first: GitHub sync uses them. Open the Overview and click Install, wait until it finishes, then connect again."
             return
         }
         await work("Connecting…") {
