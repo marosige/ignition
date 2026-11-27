@@ -452,6 +452,16 @@ struct ApplyView: View {
     @State private var showOptions = false
     @State private var permissionStatus: [String: AppPermission.Status] = [:]
     // What "Before You Start" checks besides permissions; read again every few seconds, so a note goes away once it is done.
+    // What is happening while Apply runs: the part, the app being installed, which are done.
+    @State private var runningStep: ApplyStep?
+    @State private var stepNumber = 0
+    @State private var stepTotal = 0
+    @State private var currentItem: String?
+    @State private var doneItems: Set<String> = []
+    @State private var itemTotal = 0
+    @State private var lastLine = Date()
+    @State private var runStarted = Date()
+    @State private var now = Date()
     @State private var storeSignedIn = true
     @State private var onBattery = false
     @State private var online = true
@@ -514,6 +524,13 @@ struct ApplyView: View {
                 refreshPermissions()
             }
         }
+        // The running time and the "no news" note tick while Apply works.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                if running { now = Date() }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshPermissions() }
         .task(id: "\(state.applyConfigured)|\(state.planFingerprint)|\(state.enabledSteps.count)") { await refreshPlan() }
     }
@@ -569,14 +586,14 @@ struct ApplyView: View {
         let symbol = plan == nil ? "arrow.triangle.2.circlepath" : (done ? "checkmark.circle.fill" : "play.circle.fill")
         return Section {
             HStack(alignment: .center, spacing: 14) {
-                Image(systemName: symbol)
+                Image(systemName: running ? "gearshape.2.fill" : symbol)
                     .font(.system(size: 26))
-                    .foregroundStyle(color)
+                    .foregroundStyle(running ? Color.accentColor : color)
                     .frame(width: 52, height: 52)
-                    .glassEffect(.regular.tint(color.opacity(0.25)), in: .circle)
+                    .glassEffect(.regular.tint((running ? Color.accentColor : color).opacity(0.25)), in: .circle)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.title3.bold())
-                    Text(subtitle).foregroundStyle(.secondary)
+                    Text(running ? runningTitle : title).font(.title3.bold())
+                    Text(running ? runningDetail : subtitle).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if running || plan?.isEmpty == false {
@@ -589,7 +606,54 @@ struct ApplyView: View {
                 }
             }
             .padding(.vertical, 6)
+            if running, stepTotal > 0 {
+                ProgressView(value: runProgress)
+            }
         }
+    }
+
+    /// "Installing software (2 of 7)": which part Apply is on.
+    private var runningTitle: String {
+        guard let step = runningStep else { return "Applying…" }
+        return stepTotal > 1 ? "\(step.title) (part \(stepNumber) of \(stepTotal))" : step.title
+    }
+
+    /// What it is doing right now, and how long it has been going.
+    private var runningDetail: String {
+        var parts: [String] = []
+        if runningStep == .packages, itemTotal > 0 {
+            parts.append("\(min(doneItems.count + (currentItem == nil ? 0 : 1), itemTotal)) of \(itemTotal)")
+        }
+        if let currentItem { parts.append("now: \(currentItem)") }
+        let quiet = Int(now.timeIntervalSince(lastLine))
+        if quiet >= 15 { parts.append("still working, no news for \(quiet / 60 > 0 ? "\(quiet / 60) min " : "")\(quiet % 60) s (big downloads are slow)") }
+        parts.append("running for \(elapsed(now.timeIntervalSince(runStarted)))")
+        return parts.joined(separator: " · ")
+    }
+
+    private func elapsed(_ seconds: TimeInterval) -> String {
+        let total = Int(seconds)
+        return total >= 60 ? "\(total / 60) min \(total % 60) s" : "\(total) s"
+    }
+
+    /// Finished parts, plus the share of the software list that is done.
+    private var runProgress: Double {
+        guard stepTotal > 0 else { return 0 }
+        var inStep = 0.0
+        if runningStep == .packages, itemTotal > 0 { inStep = min(1, Double(doneItems.count) / Double(itemTotal)) }
+        return min(1, (Double(max(stepNumber - 1, 0)) + inStep) / Double(stepTotal))
+    }
+
+    /// One line of an installer's output: which app it is on now, and which are done.
+    private func noteProgress(_ line: String) {
+        lastLine = Date()
+        guard runningStep == .packages else { return }
+        let words = line.split(separator: " ", maxSplits: 2).map(String.init)
+        guard words.count >= 2, words[0] == "Installing" || words[0] == "Using" else { return }
+        let token = words[1]
+        if let previous = currentItem, previous != token { doneItems.insert(previous) }
+        if words[0] == "Using" { doneItems.insert(token); return }
+        currentItem = token
     }
 
     /// What is still needed before Apply can do its job, and only that: permissions not granted yet, an App Store
@@ -664,7 +728,7 @@ struct ApplyView: View {
                 Section {
                     ForEach(actions) { action in
                         HStack(spacing: 10) {
-                            Image(systemName: "plus.circle.fill").foregroundStyle(.green)
+                            rowStatus(action, step: step)
                             if let symbol = action.symbol { Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 20) }
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(action.title)
@@ -696,6 +760,25 @@ struct ApplyView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// A row's mark: to do, being done now, done, or failed.
+    @ViewBuilder
+    private func rowStatus(_ action: ApplyAction, step: ApplyStep) -> some View {
+        if let ok = results[step] {
+            if ok || doneItems.contains(action.title) { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+            else { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange) }
+        } else if running, runningStep == step, step == .packages {
+            if doneItems.contains(action.title) { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+            else if currentItem == action.title { ProgressView().controlSize(.small).frame(width: 16, height: 16) }
+            else { Image(systemName: "circle.dotted").foregroundStyle(.secondary) }
+        } else if running, runningStep == step {
+            ProgressView().controlSize(.small).frame(width: 16, height: 16)
+        } else if running, results[step] == nil {
+            Image(systemName: "circle.dotted").foregroundStyle(.secondary)
+        } else {
+            Image(systemName: "plus.circle.fill").foregroundStyle(.green)
         }
     }
 
@@ -838,9 +921,22 @@ struct ApplyView: View {
         let setsValues = planned.contains { $0.prefID != nil }
         let setsMenuBar = planned.contains { $0.menuBar != nil }
         let wallpaper = planned.first { $0.wallpaper != nil || $0.wallpaperStop }
-        let live = LineSink { line in Task { @MainActor in output.append(line) } }
+        let live = LineSink { line in Task { @MainActor in output.append(line); noteProgress(line) } }
+        let steps = ApplyStep.allCases.filter { step in planned.contains { $0.step == step } }
+        stepTotal = steps.count
+        stepNumber = 0
+        doneItems = []
+        currentItem = nil
+        itemTotal = planned.filter { $0.step == .packages && $0.storeID == nil }.count
+        runStarted = Date()
+        lastLine = Date()
+        now = Date()
 
-        for step in ApplyStep.allCases where planned.contains(where: { $0.step == step }) {
+        for step in steps {
+            stepNumber += 1
+            runningStep = step
+            currentItem = nil
+            lastLine = Date()
             output.append("▶ \(step.title)")
             let ok = await Task.detached(priority: .userInitiated) { () -> Bool in
                 let log: Setup.Log = { live.send($0) }
@@ -863,8 +959,11 @@ struct ApplyView: View {
                 }
             }.value
             results[step] = ok
+            if step == .packages, let last = currentItem { doneItems.insert(last) }
             output.append(ok ? "✓ \(step.title) done\n" : "✗ \(step.title) had problems\n")
         }
+        runningStep = nil
+        currentItem = nil
         await state.reloadLive()
         if only == nil, results.values.contains(true) { state.markApplied() }
         running = false
