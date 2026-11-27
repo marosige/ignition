@@ -107,7 +107,7 @@ final class MenuCommandsState: ObservableObject {
 enum Destination: Hashable {
     case overview, profiles, sync, apply
     case pref(PrefCategory)
-    case dock, loginApps, finderSidebar, directories, dotfiles
+    case dock, loginApps, finderSidebar, directories, dotfiles, wallpaper
     case brewDiscover, brewInstalled, extensions, settings
     /// Every settings category in one list (opened from the Overview, not in the sidebar).
     case allSettings
@@ -246,6 +246,7 @@ struct DetailRouter: View {
         case .pref(let category): PreferencesView(category: category)
         case .dock: DockEditorView()
         case .loginApps: LoginAppsView()
+        case .wallpaper: WallpaperView()
         case .finderSidebar: FinderSidebarView()
         case .directories: DirectoriesView()
         case .dotfiles: DotfilesView()
@@ -326,6 +327,7 @@ struct SidebarView: View {
                 Label("Dock Layout", systemImage: "dock.rectangle").tag(Destination.dock)
                 Label("Finder Favorites", systemImage: "sidebar.left").tag(Destination.finderSidebar)
                 Label("Login Apps", systemImage: "power").tag(Destination.loginApps)
+                Label("Wallpaper", systemImage: "photo").tag(Destination.wallpaper)
             }
             Section("Files") {
                 Label("Folder Structure", systemImage: "folder.badge.plus").tag(Destination.directories)

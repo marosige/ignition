@@ -54,6 +54,10 @@ struct ApplyAction: Identifiable {
     var storeID: Int? = nil
     /// An app to show or hide in the menu bar (part of the Settings step).
     var menuBar: MenuBarChange? = nil
+    /// The wallpaper to put on every display (part of the Settings step).
+    var wallpaper: URL? = nil
+    /// No profile has a wallpaper any more: stop keeping the old one on new displays.
+    var wallpaperStop = false
 }
 
 extension AppState {
@@ -195,6 +199,19 @@ extension AppState {
             let wanted = plan.map(\.name)
             if Setup.sidebarNames() != wanted {
                 out.append(ApplyAction(step: .sidebar, title: "Set the Finder favorites", detail: wanted.joined(separator: ", ")))
+            }
+        }
+
+        // The wallpaper of the topmost profile that has one, on every display.
+        if steps.contains(.preferences) {
+            if let wall = Wallpaper.effective(layers: layers) {
+                if !Wallpaper.isCurrent(wall) {
+                    out.append(ApplyAction(step: .preferences, title: "Wallpaper", detail: "\(wall.lastPathComponent) on every display",
+                                           symbol: "photo", wallpaper: wall))
+                }
+            } else if Wallpaper.isKept {
+                out.append(ApplyAction(step: .preferences, title: "Wallpaper", detail: "no longer kept on new displays",
+                                       symbol: "photo", wallpaperStop: true))
             }
         }
 

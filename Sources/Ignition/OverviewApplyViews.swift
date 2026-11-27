@@ -757,6 +757,7 @@ struct ApplyView: View {
         let names = state.layers
         let setsValues = planned.contains { $0.prefID != nil }
         let setsMenuBar = planned.contains { $0.menuBar != nil }
+        let wallpaper = planned.first { $0.wallpaper != nil || $0.wallpaperStop }
         let live = LineSink { line in Task { @MainActor in output.append(line) } }
 
         for step in ApplyStep.allCases where planned.contains(where: { $0.step == step }) {
@@ -771,7 +772,11 @@ struct ApplyView: View {
                     // Only the part that differs: settings restart the Dock and Finder, the menu bar restarts Control Center.
                     let settings = !setsValues || Setup.applyPreferences(profile.preferences, log: log)
                     let bar = !setsMenuBar || Setup.applyMenuBar(profile.menuBarApps, log: log)
-                    return settings && bar
+                    var wall = true
+                    if let wallpaper {
+                        if let file = wallpaper.wallpaper { wall = Wallpaper.apply(file, log: log) } else { Wallpaper.stopKeeping(log: log) }
+                    }
+                    return settings && bar && wall
                 case .dock: return profile.dock.map { Setup.applyDock($0, log: log) } ?? true
                 case .sidebar: return profile.finderSidebar.map { Setup.applySidebar($0, log: log) } ?? true
                 case .startup: return Setup.applyStartup(profile.startup, log: log)

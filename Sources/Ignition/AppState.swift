@@ -160,7 +160,7 @@ final class AppState: ObservableObject {
         if AppPaths.isTestRun, let page = ProcessInfo.processInfo.environment["IGNITION_OPEN"] {
             let pages: [String: Destination] = [
                 "overview": .overview, "settings": .settings, "sync": .sync, "apply": .apply, "software": .brewInstalled,
-                "dock": .dock, "finder": .finderSidebar, "login": .loginApps, "folders": .directories, "dotfiles": .dotfiles,
+                "dock": .dock, "finder": .finderSidebar, "login": .loginApps, "wallpaper": .wallpaper, "folders": .directories, "dotfiles": .dotfiles,
                 "extensions": .extensions, "discover": .brewDiscover, "profiles": .profiles, "allsettings": .allSettings,
                 "menubar": .pref(MenuBarSettings.category),
                 "prefs": .pref(PrefCategory.allCases.first { !PreferenceCatalog.defs(in: $0).isEmpty }!)]

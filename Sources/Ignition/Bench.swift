@@ -126,7 +126,7 @@ enum Bench {
                     window.order(.below, relativeTo: 0)
                 }
                 let page = ProcessInfo.processInfo.environment["IGNITION_BENCH_SHOT"] ?? ""
-                let pages: [String: Destination] = ["dotfiles": .dotfiles, "general": .pref(.general)]
+                let pages: [String: Destination] = ["dotfiles": .dotfiles, "general": .pref(.general), "wallpaper": .wallpaper]
                 if let destination = pages[page] {
                     state.navigate(to: destination)
                     await shot(page)
