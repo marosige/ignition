@@ -146,6 +146,13 @@ public enum DefaultsService {
                 if let name, !name.isEmpty, name != "U.S." { return .string(name) }
             }
             return nil
+        case .appearance:
+            let any = kCFPreferencesAnyApplication
+            if (CFPreferencesCopyAppValue("AppleInterfaceStyleSwitchesAutomatically" as CFString, any) as? NSNumber)?.boolValue == true {
+                return .string("auto")
+            }
+            let style = CFPreferencesCopyAppValue("AppleInterfaceStyle" as CFString, any) as? String
+            return .string(style == "Dark" ? "dark" : "light")
         case .defaultShell:
             let r = Shell.run("dscl", [".", "-read", expandTilde("~"), "UserShell"])
             guard let path = r.out.components(separatedBy: " ").last else { return nil }
@@ -183,7 +190,22 @@ public enum DefaultsService {
         case .defaultShell:
             let name = value.stringValue ?? "zsh"
             return setDefaultShell(name)
+        case .appearance:
+            return setAppearance(value.stringValue ?? "light")
         }
+    }
+
+    /// Light and Dark switch at once (through System Events, as System Settings does); Auto is the switch System
+    /// Settings keeps, and the look follows the time of day from then on.
+    private static func setAppearance(_ mode: String) -> ShellResult {
+        let auto = Shell.run("defaults", ["write", "-g", "AppleInterfaceStyleSwitchesAutomatically", "-bool", mode == "auto" ? "true" : "false"])
+        guard auto.ok else { return auto }
+        if mode == "auto" {
+            DistributedNotificationCenter.default().postNotificationName(
+                Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, userInfo: nil, deliverImmediately: true)
+            return auto
+        }
+        return Shell.run("osascript", ["-e", "tell application \"System Events\" to tell appearance preferences to set dark mode to \(mode == "dark")"])
     }
 
     /// Both places System Settings writes the trackpad click strength to.
@@ -207,6 +229,7 @@ public enum DefaultsService {
         case .showLibrary: return Shell.run("chflags", ["hidden", expandTilde("~/Library")])
         case .inputSource: return Shell.run("defaults", ["delete", "com.apple.HIToolbox", "AppleEnabledInputSources"])
         case .defaultShell: return setDefaultShell("zsh")
+        case .appearance: return setAppearance("light")
         }
     }
 

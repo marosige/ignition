@@ -74,7 +74,7 @@ public struct PrefOption: Equatable, Hashable {
 
 /// Settings that are not a plain `defaults` key.
 public enum PrefCustom: String {
-    case timezone, networkTime, showLibrary, inputSource, defaultShell, trackpadClick, lockPassword
+    case timezone, networkTime, showLibrary, inputSource, defaultShell, trackpadClick, lockPassword, appearance
 }
 
 public enum ProcessToRestart: String { case dock = "Dock", finder = "Finder", systemUI = "SystemUIServer", controlCenter = "ControlCenter" }
@@ -208,6 +208,10 @@ public enum PreferenceCatalog {
         // MARK: Finder
         toggle("finder.extensions", .finder, "Files", "Show all filename extensions", domain: global, key: "AppleShowAllExtensions", default: false, restart: [.finder])
         toggle("finder.hidden", .finder, "Files", "Show hidden files", domain: "com.apple.finder", key: "AppleShowAllFiles", default: false, restart: [.finder])
+        add("general.appearance", .general, "Appearance", "Light or Dark", "Auto follows the time of day.",
+            domain: "", key: "", .picker([PrefOption(.string("light"), "Light"), PrefOption(.string("dark"), "Dark"),
+                                          PrefOption(.string("auto"), "Auto")]),
+            default: .string("light"), custom: .appearance)
         add("finder.library", .finder, "Files", "Show the ~/Library folder", domain: "", key: "", .toggle, default: .bool(false), custom: .showLibrary)
         toggle("finder.folders-first", .finder, "Files", "Keep folders on top when sorting by name", domain: "com.apple.finder", key: "_FXSortFoldersFirst", default: false, restart: [.finder])
         toggle("finder.ext-warning", .finder, "Files", "Show warning before changing an extension", domain: "com.apple.finder", key: "FXEnableExtensionChangeWarning", default: true)

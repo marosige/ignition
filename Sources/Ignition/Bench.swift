@@ -125,9 +125,11 @@ enum Bench {
                     window.level = .normal
                     window.order(.below, relativeTo: 0)
                 }
-                if ProcessInfo.processInfo.environment["IGNITION_BENCH_SHOT"] == "dotfiles" {
-                    state.navigate(to: .dotfiles)
-                    await shot("dotfiles")
+                let page = ProcessInfo.processInfo.environment["IGNITION_BENCH_SHOT"] ?? ""
+                let pages: [String: Destination] = ["dotfiles": .dotfiles, "general": .pref(.general)]
+                if let destination = pages[page] {
+                    state.navigate(to: destination)
+                    await shot(page)
                     NSApp.terminate(nil)
                     return
                 }
