@@ -623,7 +623,7 @@ struct PackagePills: View {
         let ignoreTargets = state.profileNames.filter { !have.contains($0) && !ignoring.contains($0) }
         HStack(spacing: 5) {
             ForEach(ignoring, id: \.self) { name in
-                if editable { IgnoredPill(ref: ref, profile: name) }
+                if editable { IgnoredPill(ref: ref, profile: name, comment: comment) }
                 else { IgnoredChip(profile: name) }
             }
             if !have.isEmpty {
@@ -651,7 +651,7 @@ struct PackagePills: View {
     private func pills(_ have: [String], names: Bool) -> some View {
         ForEach(have, id: \.self) { name in
             if editable {
-                PackagePill(ref: ref, profile: name, showName: names)
+                PackagePill(ref: ref, profile: name, showName: names, comment: comment)
             } else {
                 ProfileChip(name: name, dimmed: !state.layers.contains(name), showName: names)
             }
@@ -680,65 +680,37 @@ struct IgnoredChip: View {
     }
 }
 
-/// Click to stop ignoring the software in that profile.
+/// Click to change which profiles include or ignore the software.
 struct IgnoredPill: View {
     @EnvironmentObject var state: AppState
-    @EnvironmentObject var store: BrewStore
     let ref: PackageRef
     let profile: String
-    @State private var asking = false
+    var comment: String?
+    @State private var open = false
 
     var body: some View {
-        Button { asking = true } label: { IgnoredChip(profile: profile) }
+        Button { open = true } label: { IgnoredChip(profile: profile) }
             .buttonStyle(.plain)
-            .popover(isPresented: $asking, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Stop ignoring “\(ref.title)” in \(state.title(of: profile))?").font(.headline)
-                    Text("It is ignored there: never installed by Apply, and not listed as missing from a profile. Without the ignore it shows up as not in a profile again.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    HStack {
-                        Spacer()
-                        Button("Cancel") { asking = false }
-                        Button("Stop Ignoring") { store.setIgnored(ref, false, in: profile, state: state); asking = false }
-                            .buttonStyle(.glassProminent)
-                    }
-                }
-                .padding(16).frame(width: 320)
-            }
+            .popover(isPresented: $open, arrowEdge: .bottom) { ProfileSwitchesPopover(ref: ref, comment: comment) }
     }
 }
 
+/// A profile that includes the software: click to move it, ignore it or take it out, profile by profile.
 struct PackagePill: View {
     @EnvironmentObject var state: AppState
-    @EnvironmentObject var store: BrewStore
     let ref: PackageRef
     let profile: String
     var showName = false
-    @State private var asking = false
+    var comment: String?
+    @State private var open = false
 
     var body: some View {
-        Button { asking = true } label: {
+        Button { open = true } label: {
             ProfileChip(name: profile, dimmed: !state.layers.contains(profile), showName: showName)
         }
         .buttonStyle(.plain)
-        .help(state.simpleMode ? "Saved in your setup – click to remove" : "In the \(state.title(of: profile)) profile – click to remove")
-        .popover(isPresented: $asking, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Remove “\(ref.title)” from \(state.title(of: profile))?").font(.headline)
-                Text(state.layers.contains(profile)
-                     ? (state.simpleMode ? "It stays installed on this Mac, but Apply will no longer install it."
-                        : "It stays installed on this Mac. Macs using \(state.title(of: profile)) will no longer get it from Apply.")
-                     : "\(state.title(of: profile)) is not on this Mac, so nothing changes here.")
-                    .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { asking = false }
-                    Button("Remove") { store.remove(ref, from: profile, state: state); asking = false }
-                        .buttonStyle(.glassProminent)
-                }
-            }
-            .padding(16).frame(width: 320)
-        }
+        .help(state.simpleMode ? "Saved in your setup – click to change" : "In the \(state.title(of: profile)) profile – click to move, ignore or remove")
+        .popover(isPresented: $open, arrowEdge: .bottom) { ProfileSwitchesPopover(ref: ref, comment: comment) }
     }
 }
 

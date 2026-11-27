@@ -106,55 +106,155 @@ struct ProfilesCard: View {
         Text(text).font(.callout).foregroundStyle(.secondary).padding(.vertical, 12)
     }
 
-    private func profileLabel(_ name: String, detail: String?) -> some View {
-        HStack(spacing: 12) {
-            ProfileChip(name: name, dimmed: !state.layers.contains(name), showName: true)
-                .scaleEffect(1.15, anchor: .leading)
-                .frame(minWidth: 110, alignment: .leading)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(state.layers.contains(name) ? "On this Mac" : "Not on this Mac")
-                    .font(.callout).foregroundStyle(.secondary)
-                if let detail { Text(detail).font(.caption).foregroundStyle(.tertiary) }
-            }
-        }
-    }
-
-    @ViewBuilder
     private func includedRow(_ name: String, have: [String]) -> some View {
-        let direct = have.contains(name)
-        let via = state.resolve([name]).first { $0 != name && have.contains($0) }
-        HStack(spacing: 12) {
-            profileLabel(name, detail: via.map { "Included through \(state.title(of: $0))" })
-            Spacer()
-            // A profile that builds on one that has it gets it from there: shown off and locked.
-            Toggle("", isOn: Binding(
-                get: { direct && via == nil },
-                set: { on in
-                    if on {
-                        store.add(ref, comment: comment, to: name, state: state)
-                        // Profiles built on this one now get it from here, so their own entry is redundant.
-                        for child in state.profileNames where child != name
-                            && state.resolve([child]).contains(name) && have.contains(child) {
-                            store.remove(ref, from: child, state: state)
-                        }
-                    } else { store.remove(ref, from: name, state: state) }
-                }))
-                .labelsHidden().toggleStyle(.switch)
-                .disabled(via != nil)
-        }
-        .padding(.vertical, 12)
+        ProfileSwitchRow(ref: ref, comment: comment, profile: name, kind: .included).padding(.vertical, 12)
     }
 
     private func ignoredRow(_ name: String, ignoring: [String]) -> some View {
+        ProfileSwitchRow(ref: ref, comment: comment, profile: name, kind: .ignored).padding(.vertical, 12)
+    }
+}
+
+/// One profile with a switch: include the software in it, or ignore it there. Used on the detail pages and in
+/// the popover of a row's profile pills.
+struct ProfileSwitchRow: View {
+    enum Kind { case included, ignored }
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var store: BrewStore
+    let ref: PackageRef
+    var comment: String?
+    let profile: String
+    let kind: Kind
+    var compact = false
+
+    var body: some View {
+        let have = store.profiles(containing: ref, state: state)
+        let via = state.resolve([profile]).first { $0 != profile && have.contains($0) }
         HStack(spacing: 12) {
-            profileLabel(name, detail: nil)
+            ProfileChip(name: profile, dimmed: !state.layers.contains(profile), showName: true)
+                .scaleEffect(compact ? 1 : 1.15, anchor: .leading)
+                .frame(minWidth: compact ? 90 : 110, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(state.layers.contains(profile) ? "On this Mac" : "Not on this Mac")
+                    .font(compact ? .caption : .callout).foregroundStyle(.secondary)
+                if kind == .included, let via {
+                    Text("Included through \(state.title(of: via))").font(.caption).foregroundStyle(.tertiary)
+                }
+            }
             Spacer()
-            Toggle("", isOn: Binding(
-                get: { ignoring.contains(name) },
-                set: { store.setIgnored(ref, $0, in: name, state: state) }))
-                .labelsHidden().toggleStyle(.switch)
+            switch kind {
+            case .included:
+                // A profile that builds on one that has it gets it from there: shown off and locked.
+                Toggle("", isOn: Binding(
+                    get: { have.contains(profile) && via == nil },
+                    set: { on in
+                        if on {
+                            store.add(ref, comment: comment, to: profile, state: state)
+                            // Profiles built on this one now get it from here, so their own entry is redundant.
+                            for child in state.profileNames where child != profile
+                                && state.resolve([child]).contains(profile) && have.contains(child) {
+                                store.remove(ref, from: child, state: state)
+                            }
+                        } else { store.remove(ref, from: profile, state: state) }
+                    }))
+                    .labelsHidden().toggleStyle(.switch).controlSize(compact ? .small : .regular)
+                    .disabled(via != nil)
+            case .ignored:
+                Toggle("", isOn: Binding(
+                    get: { store.ignoringProfiles(ref, state: state).contains(profile) },
+                    set: { store.setIgnored(ref, $0, in: profile, state: state) }))
+                    .labelsHidden().toggleStyle(.switch).controlSize(compact ? .small : .regular)
+            }
         }
-        .padding(.vertical, 12)
+    }
+}
+
+/// What a row's profile pill opens: every profile with its Included and Ignored switch, so software can be moved
+/// to another profile or ignored in one place. The switches are a draft applied when the popover closes, so the
+/// row (and the pill it hangs on) stays put while you change several profiles.
+struct ProfileSwitchesPopover: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var store: BrewStore
+    let ref: PackageRef
+    var comment: String?
+    @State private var included: Set<String> = []
+    @State private var ignored: Set<String> = []
+    @State private var loaded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(ref.title).font(.headline)
+            section("Included", systemImage: "eye") { name in
+                let via = state.resolve([name]).first { $0 != name && included.contains($0) }
+                return (via.map { "Included through \(state.title(of: $0))" },
+                        Binding(get: { included.contains(name) && via == nil },
+                                set: { on in
+                                    if on { included.insert(name); ignored.remove(name) } else { included.remove(name) }
+                                }),
+                        via != nil)
+            }
+            section("Ignored", systemImage: "eye.slash") { name in
+                (nil, Binding(get: { ignored.contains(name) },
+                              set: { on in
+                                  if on { ignored.insert(name); included.remove(name) } else { ignored.remove(name) }
+                              }), false)
+            }
+            Text("Apply installs it from the profiles that include it; a profile that ignores it never installs it. Nothing is uninstalled here.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16).frame(width: 340)
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            included = Set(store.profiles(containing: ref, state: state))
+            ignored = Set(store.ignoringProfiles(ref, state: state))
+        }
+        .onDisappear(perform: apply)
+    }
+
+    private func section(_ title: String, systemImage: String,
+                         row: @escaping (String) -> (String?, Binding<Bool>, Bool)) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title, systemImage: systemImage).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                ForEach(Array(state.profileNames.enumerated()), id: \.element) { index, name in
+                    if index > 0 { Divider() }
+                    let (detail, isOn, locked) = row(name)
+                    HStack(spacing: 10) {
+                        ProfileChip(name: name, dimmed: !state.layers.contains(name), showName: true)
+                            .frame(minWidth: 90, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(state.layers.contains(name) ? "On this Mac" : "Not on this Mac")
+                                .font(.caption).foregroundStyle(.secondary)
+                            if let detail { Text(detail).font(.caption2).foregroundStyle(.tertiary) }
+                        }
+                        Spacer()
+                        Toggle("", isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).disabled(locked)
+                    }
+                    .padding(.vertical, 6)
+                }
+            }
+            .padding(.horizontal, 10)
+            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
+        }
+    }
+
+    /// Writes what changed: taken out first, then added, then the ignores.
+    private func apply() {
+        guard loaded else { return }
+        let had = Set(store.profiles(containing: ref, state: state))
+        let wasIgnored = Set(store.ignoringProfiles(ref, state: state))
+        // A profile that builds on an included one gets it from there: its own entry is not needed.
+        let wanted = included.filter { name in !state.resolve([name]).contains { $0 != name && included.contains($0) } }
+        for name in state.profileNames {
+            if had.contains(name), !wanted.contains(name) { store.remove(ref, from: name, state: state) }
+        }
+        for name in state.profileNames where wanted.contains(name) && !had.contains(name) {
+            store.add(ref, comment: comment, to: name, state: state)
+        }
+        for name in state.profileNames where ignored.contains(name) != wasIgnored.contains(name) {
+            store.setIgnored(ref, ignored.contains(name), in: name, state: state)
+        }
     }
 }
 
