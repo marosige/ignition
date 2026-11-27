@@ -38,6 +38,18 @@ public enum DeveloperTools {
     /// The message shown while the tools install, in plain words.
     public static let waitMessage = "Setting up Apple's developer tools. One moment, this takes a few minutes. If macOS asks, click Install."
 
+    /// Xcode (when it is installed) refuses to work until its license is accepted, and Homebrew stops with
+    /// "You have not agreed to the Xcode license". Accepts it for the user (asks for the Mac password once).
+    /// Nothing to do, and true, without full Xcode or when it is accepted already.
+    public static func acceptXcodeLicense(log: ((String) -> Void)? = nil) -> Bool {
+        let check = Shell.run("/usr/bin/xcodebuild", ["-license", "check"])
+        guard !check.ok, check.combined.lowercased().contains("license") else { return true }
+        log?("Accepting the Xcode license…")
+        let result = Shell.runPrivileged("/usr/bin/xcodebuild -license accept")
+        if !result.ok { log?("✗ The Xcode license was not accepted: \(result.combined)") }
+        return result.ok
+    }
+
     /// macOS's own installer window, started by `xcode-select --install`.
     private static var installerIsRunning: Bool {
         Shell.run("/usr/bin/pgrep", ["-f", "Install Command Line Developer Tools"]).ok

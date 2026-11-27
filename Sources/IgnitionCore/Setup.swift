@@ -399,6 +399,8 @@ public enum Setup {
             log("Cannot write Brewfile: \(error.localizedDescription)")
             return false
         }
+        // With Xcode installed, Homebrew stops until its license is accepted.
+        guard DeveloperTools.acceptXcodeLicense(log: log) else { return false }
         log("brew bundle…")
         let r = Privileged.withAskpass(!merged.casks.isEmpty) { sudo in
             Shell.run("brew", ["bundle", "--file=\(AppPaths.generatedBrewfile.path)"], env: sudo, pty: true, onLine: log)
