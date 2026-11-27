@@ -146,6 +146,13 @@ public enum DefaultsService {
                 if let name, !name.isEmpty, name != "U.S." { return .string(name) }
             }
             return nil
+        case .accentColor:
+            guard let n = CFPreferencesCopyAppValue("AppleAccentColor" as CFString, kCFPreferencesAnyApplication) as? NSNumber else { return .string("multicolor") }
+            return .string(accentNames[n.intValue] ?? "multicolor")
+        case .highlightColor:
+            guard let text = CFPreferencesCopyAppValue("AppleHighlightColor" as CFString, kCFPreferencesAnyApplication) as? String,
+                  let name = text.components(separatedBy: " ").last?.lowercased(), highlightValues[name] != nil else { return .string("accent") }
+            return .string(name)
         case .appearance:
             let any = kCFPreferencesAnyApplication
             if (CFPreferencesCopyAppValue("AppleInterfaceStyleSwitchesAutomatically" as CFString, any) as? NSNumber)?.boolValue == true {
@@ -192,6 +199,40 @@ public enum DefaultsService {
             return setDefaultShell(name)
         case .appearance:
             return setAppearance(value.stringValue ?? "light")
+        case .accentColor:
+            let name = value.stringValue ?? "multicolor"
+            let r = accentNames.first { $0.value == name }.map { Shell.run("defaults", ["write", "-g", "AppleAccentColor", "-int", String($0.key)]) }
+                ?? deleting("AppleAccentColor")
+            colorsChanged()
+            return r
+        case .highlightColor:
+            let r = highlightValues[value.stringValue ?? ""].map { Shell.run("defaults", ["write", "-g", "AppleHighlightColor", "-string", $0]) }
+                ?? deleting("AppleHighlightColor")
+            colorsChanged()
+            return r
+        }
+    }
+
+    /// AppleAccentColor values (no key: Multicolor).
+    private static let accentNames: [Int: String] = [-1: "graphite", 0: "red", 1: "orange", 2: "yellow", 3: "green", 4: "blue", 5: "purple", 6: "pink"]
+    /// AppleHighlightColor values as System Settings writes them (no key: the accent color).
+    private static let highlightValues: [String: String] = [
+        "blue": "0.698039 0.843137 1.000000 Blue", "purple": "0.968627 0.831373 1.000000 Purple",
+        "pink": "1.000000 0.749020 0.823529 Pink", "red": "1.000000 0.733333 0.721569 Red",
+        "orange": "1.000000 0.874510 0.701961 Orange", "yellow": "1.000000 0.937255 0.690196 Yellow",
+        "green": "0.752941 0.964706 0.678431 Green", "graphite": "0.847059 0.847059 0.862745 Graphite",
+    ]
+
+    /// Removes a global key (a missing key is fine).
+    private static func deleting(_ key: String) -> ShellResult {
+        _ = Shell.run("defaults", ["delete", "-g", key])
+        return ShellResult(status: 0, out: "", err: "")
+    }
+
+    /// Tells running apps the colors changed (as System Settings does).
+    private static func colorsChanged() {
+        for name in ["AppleColorPreferencesChangedNotification", "AppleAquaColorVariantChanged"] {
+            DistributedNotificationCenter.default().postNotificationName(Notification.Name(name), object: nil, userInfo: nil, deliverImmediately: true)
         }
     }
 
@@ -230,6 +271,8 @@ public enum DefaultsService {
         case .inputSource: return Shell.run("defaults", ["delete", "com.apple.HIToolbox", "AppleEnabledInputSources"])
         case .defaultShell: return setDefaultShell("zsh")
         case .appearance: return setAppearance("light")
+        case .accentColor: let r = deleting("AppleAccentColor"); colorsChanged(); return r
+        case .highlightColor: let r = deleting("AppleHighlightColor"); colorsChanged(); return r
         }
     }
 

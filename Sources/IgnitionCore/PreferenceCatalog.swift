@@ -75,6 +75,7 @@ public struct PrefOption: Equatable, Hashable {
 /// Settings that are not a plain `defaults` key.
 public enum PrefCustom: String {
     case timezone, networkTime, showLibrary, inputSource, defaultShell, trackpadClick, lockPassword, appearance
+    case accentColor, highlightColor
 }
 
 public enum ProcessToRestart: String { case dock = "Dock", finder = "Finder", systemUI = "SystemUIServer", controlCenter = "ControlCenter" }
@@ -212,6 +213,20 @@ public enum PreferenceCatalog {
             domain: "", key: "", .picker([PrefOption(.string("light"), "Light"), PrefOption(.string("dark"), "Dark"),
                                           PrefOption(.string("auto"), "Auto")]),
             default: .string("light"), custom: .appearance)
+        let colors: [(String, String)] = [("multicolor", "Multicolor"), ("blue", "Blue"), ("purple", "Purple"), ("pink", "Pink"),
+                                          ("red", "Red"), ("orange", "Orange"), ("yellow", "Yellow"), ("green", "Green"), ("graphite", "Graphite")]
+        add("general.accent-color", .general, "Appearance", "Accent color", "Open apps show it after they restart.",
+            domain: "", key: "", .picker(colors.map { PrefOption(.string($0.0), $0.1) }), default: .string("multicolor"), custom: .accentColor)
+        add("general.highlight-color", .general, "Appearance", "Text highlight color", nil, domain: "", key: "",
+            .picker([PrefOption(.string("accent"), "Accent color")] + colors.dropFirst().map { PrefOption(.string($0.0), $0.1) }),
+            default: .string("accent"), custom: .highlightColor)
+        picker("general.scroll-bars", .general, "Appearance", "Show scroll bars", domain: global, key: "AppleShowScrollBars",
+               [.init(.string("Automatic"), "Automatically based on mouse or trackpad"), .init(.string("WhenScrolling"), "When scrolling"),
+                .init(.string("Always"), "Always")], default: .string("Automatic"))
+        picker("general.scroll-click", .general, "Appearance", "Click in the scroll bar to", domain: global, key: "AppleScrollerPagingBehavior",
+               [.init(.bool(false), "Jump to the next page"), .init(.bool(true), "Jump to the spot that's clicked")], default: .bool(false))
+        picker("general.wallpaper-tinting", .general, "Appearance", "Wallpaper tinting in windows", "Window backgrounds take on a little of the wallpaper's color.",
+               domain: global, key: "AppleReduceDesktopTinting", [.init(.bool(false), "On"), .init(.bool(true), "Off")], default: .bool(false))
         add("finder.library", .finder, "Files", "Show the ~/Library folder", domain: "", key: "", .toggle, default: .bool(false), custom: .showLibrary)
         toggle("finder.folders-first", .finder, "Files", "Keep folders on top when sorting by name", domain: "com.apple.finder", key: "_FXSortFoldersFirst", default: false, restart: [.finder])
         toggle("finder.ext-warning", .finder, "Files", "Show warning before changing an extension", domain: "com.apple.finder", key: "FXEnableExtensionChangeWarning", default: true)
