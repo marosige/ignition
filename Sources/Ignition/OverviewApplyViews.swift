@@ -44,7 +44,8 @@ struct OverviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
-                if visible.isEmpty {
+                dependenciesCard
+                if visible.isEmpty && state.dependencies == .ready {
                     NavCard(symbol: "checkmark.circle.fill", color: .green, title: "Everything is in place",
                             detail: state.usesGitHub
                                 ? "This Mac matches your saved setup, and your setup is synced with GitHub."
@@ -149,6 +150,43 @@ struct OverviewView: View {
                 Text("Ignition").font(.largeTitle.bold())
                 Text("Ignite a reproducible Mac.").font(.title3).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// Apple's developer tools and Homebrew: shown while they install, or when one is missing. Hidden when all is in place.
+    @ViewBuilder
+    private var dependenciesCard: some View {
+        switch state.dependencies {
+        case .ready:
+            EmptyView()
+        case .checking:
+            EmptyView()
+        case .installing(let what):
+            HStack(spacing: 14) {
+                ProgressView().controlSize(.regular).frame(width: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Setting up what Ignition needs…").font(.headline)
+                    Text(what).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        case .missing(let what):
+            HStack(spacing: 14) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.orange).frame(width: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Something Ignition needs is missing").font(.headline)
+                    Text(what).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Install") { Task { await state.installDependencies() } }
+                    .buttonStyle(.glassProminent)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular, in: .rect(cornerRadius: 16))
         }
     }
 

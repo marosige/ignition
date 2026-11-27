@@ -166,9 +166,54 @@ final class AppState: ObservableObject {
                 "prefs": .pref(.desktopDock), "general": .pref(.general)]
             if let d = pages[page] { destination = d; history = [d] }
         }
-        // A fresh Mac has no developer tools (no git): start installing them right away, so they are likely
-        // ready by the time someone signs in to GitHub.
-        if !AppPaths.isTestRun { Task { _ = await ensureDeveloperTools() } }
+        // A fresh Mac has neither developer tools (no git) nor Homebrew: install them right away, so they are
+        // ready by the time anything needs them. The Overview shows how far it is.
+        if !AppPaths.isTestRun { Task { await installDependencies() } }
+    }
+
+    /// What Ignition itself needs on a Mac: Apple's developer tools (git), then Homebrew.
+    enum DependencyState: Equatable {
+        case checking
+        case ready
+        case installing(String)
+        case missing(String)
+    }
+    @Published var dependencies: DependencyState = AppPaths.isTestRun ? .ready : .checking
+    private var dependenciesTask: Task<Void, Never>?
+
+    /// Installs what is missing, one after the other. Safe to call again (the button after a cancelled password).
+    func installDependencies() async {
+        if let running = dependenciesTask { await running.value; return }
+        let task = Task { await self.runDependencyInstall() }
+        dependenciesTask = task
+        await task.value
+        dependenciesTask = nil
+    }
+
+    private func runDependencyInstall() async {
+        let tools = await Task.detached { DeveloperTools.isInstalled }.value
+        let brew = await Task.detached { Brew.isInstalled }.value
+        if tools && brew { dependencies = .ready; return }
+        if !tools {
+            dependencies = .installing("Apple's developer tools: click Install if macOS asks, then wait a few minutes.")
+            guard await ensureDeveloperTools() else {
+                dependencies = .missing("Apple's developer tools are not installed. Click Install in the macOS window.")
+                return
+            }
+        }
+        if !brew {
+            dependencies = .installing("Homebrew: Ignition asks for your Mac password once, then it takes a few minutes.")
+            status = "Installing Homebrew, one moment…"
+            let ok = await Task.detached(priority: .userInitiated) { Brew.installHomebrew(log: { _ in }) }.value
+            if status == "Installing Homebrew, one moment…" { status = nil }
+            if !ok {
+                dependencies = .missing(Privileged.cancelledByUser
+                    ? "Homebrew needs your Mac password to install."
+                    : "Homebrew could not be installed. Try again, or install it from brew.sh.")
+                return
+            }
+        }
+        dependencies = .ready
     }
 
     private var developerToolsTask: Task<Bool, Never>?
