@@ -45,7 +45,8 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 dependenciesCard
-                if visible.isEmpty && state.dependencies == .ready {
+                // Only once the plan was worked out for the setup as it is now: until then nobody knows yet.
+                if visible.isEmpty && state.dependencies == .ready && planIsCurrent {
                     NavCard(symbol: "checkmark.circle.fill", color: .green, title: "Everything is in place",
                             detail: state.usesGitHub
                                 ? "This Mac matches your saved setup, and your setup is synced with GitHub."
@@ -72,6 +73,13 @@ struct OverviewView: View {
         }
         .task { await updater.check() }
         .task { await state.recheckDependencies() }
+        // Works out what Apply would change, like the Apply page does: on every visit, and again when the setup changes
+        // (profiles pulled from GitHub, a profile switched on), so this page never relies on a count for an older setup.
+        .task(id: state.planFingerprint) {
+            guard state.hasConfig else { return }
+            await state.reloadLive()
+            _ = await state.computeApplyPlan()
+        }
     }
 
     /// Everything this Mac has that the setup does not: one card, one row per part, one button for all of it.
@@ -213,15 +221,27 @@ struct OverviewView: View {
 
     // MARK: What needs doing
 
+    /// Whether what Apply would change was worked out for the setup as it is now.
+    private var planIsCurrent: Bool {
+        state.planCheck != nil && state.planCheck?.fingerprint == state.planFingerprint
+    }
+
     /// Most important first; the backup comes last because it covers everything above it.
     private var todos: [Todo] {
         var out: [Todo] = []
         // On a Mac set up from a backup: putting it in place comes first.
-        if let count = state.planCheck?.count, count > 0, state.planCheck?.fingerprint == state.planFingerprint {
+        if planIsCurrent, let count = state.planCheck?.count, count > 0 {
             out.append(Todo(id: "apply", signature: "\(count)", symbol: "play.circle.fill", color: .orange,
                             title: state.device.lastApplied == nil ? "Set up this Mac: \(count) change\(count == 1 ? "" : "s")"
                                 : "\(count) change\(count == 1 ? "" : "s") to apply",
                             detail: "Review what differs from your setup and apply it.", hideable: false) {
+                state.navigate(to: .apply)
+            })
+        } else if !planIsCurrent, state.needsApply {
+            // Still counting (just started, or the setup just changed): say what is likely, without a number.
+            out.append(Todo(id: "apply", signature: "checking", symbol: "play.circle.fill", color: .orange,
+                            title: state.device.lastApplied == nil ? "Set up this Mac" : "Changes to apply",
+                            detail: "Checking what differs from your setup…", hideable: false) {
                 state.navigate(to: .apply)
             })
         }
