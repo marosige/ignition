@@ -255,23 +255,25 @@ extension View {
 
 private struct Shimmer: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var phase: CGFloat = 0
+    /// One sweep across, in seconds.
+    private let period: Double = 1.4
 
     func body(content: Content) -> some View {
         content.overlay {
             if !reduceMotion {
-                GeometryReader { geo in
-                    let band = max(geo.size.width * 0.35, 120)
-                    LinearGradient(colors: [.clear, Color.primary.opacity(0.10), .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: band)
-                        .offset(x: -band + phase * (geo.size.width + band))
+                // Driven by the clock, frame by frame: an animation started on appear does not run inside list rows.
+                TimelineView(.animation) { timeline in
+                    let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
+                    GeometryReader { geo in
+                        let band = max(geo.size.width * 0.35, 120)
+                        LinearGradient(colors: [.clear, Color.white.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: band, height: geo.size.height)
+                            .offset(x: -band + phase * (geo.size.width + band))
+                    }
                 }
                 .mask(content)
                 .allowsHitTesting(false)
             }
-        }
-        .onAppear {
-            withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { phase = 1 }
         }
     }
 }
