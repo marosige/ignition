@@ -463,43 +463,54 @@ final class BrewStore: ObservableObject {
 
     // MARK: Profiles
 
-    /// Profiles that list the package: the ones on this Mac first, then the rest.
+    /// The same app in both its forms: an app installed from the web here and the Homebrew cask that has it are
+    /// one app for the profiles, whichever of the two a profile lists.
+    func aliases(of ref: PackageRef) -> [PackageRef] {
+        switch ref {
+        case .manual(let name):
+            if let cask = otherMatches[name] { return [ref, cask.ref] }
+        case .cask(let token):
+            return [ref] + otherMatches.filter { $0.value.token == token }.keys.sorted().map { PackageRef.manual($0) }
+        default: break
+        }
+        return [ref]
+    }
+
+    /// Installed here from the web, though a profile lists it as this Homebrew cask: the app's name, else nil.
+    func webInstall(ofCask token: String) -> String? {
+        guard !installedIDs.contains("cask:\(token)") else { return nil }
+        return otherMatches.first { $0.value.token == token }?.key
+    }
+
+    /// Profiles that list the package (in either form): the ones on this Mac first, then the rest.
     func profiles(containing ref: PackageRef, state: AppState) -> [String] {
         let order = state.viewLayers + state.profileNames.filter { !state.viewLayers.contains($0) }
+        let forms = aliases(of: ref)
         return order.filter { name in
-            state.profiles[name].map { ref.contains(in: $0.packages) } ?? false
+            state.profiles[name].map { profile in forms.contains { $0.contains(in: profile.packages) } } ?? false
         }
     }
 
-    /// Saved in a profile this Mac follows. An app from the web counts as saved when its Homebrew cask is.
+    /// Saved in a profile this Mac follows.
     func isSaved(_ ref: PackageRef, state: AppState) -> Bool {
-        if profiles(containing: ref, state: state).contains(where: state.layers.contains) { return true }
-        if case .manual(let name) = ref, let cask = otherMatches[name] {
-            return profiles(containing: cask.ref, state: state).contains(where: state.layers.contains)
-        }
-        return false
+        profiles(containing: ref, state: state).contains(where: state.layers.contains)
     }
 
     /// Listed by some profile, used on this Mac or not.
     func isInAnyProfile(_ ref: PackageRef, state: AppState) -> Bool {
-        if !profiles(containing: ref, state: state).isEmpty { return true }
-        if case .manual(let name) = ref, let cask = otherMatches[name] { return !profiles(containing: cask.ref, state: state).isEmpty }
-        return false
+        !profiles(containing: ref, state: state).isEmpty
     }
 
     /// Profiles (on this Mac or not) that ignore the package.
     func ignoringProfiles(_ ref: PackageRef, state: AppState) -> [String] {
         let order = state.viewLayers + state.profileNames.filter { !state.viewLayers.contains($0) }
-        return order.filter { name in state.profiles[name]?.packages.ignored.contains { $0.key == ref.key } ?? false }
+        let keys = Set(aliases(of: ref).map(\.key))
+        return order.filter { name in state.profiles[name]?.packages.ignored.contains { keys.contains($0.key) } ?? false }
     }
 
     /// Ignored by a profile this Mac follows: it is no "not in a profile" case here.
     func isIgnored(_ ref: PackageRef, state: AppState) -> Bool {
-        if ignoringProfiles(ref, state: state).contains(where: state.layers.contains) { return true }
-        if case .manual(let name) = ref, let cask = otherMatches[name] {
-            return ignoringProfiles(cask.ref, state: state).contains(where: state.layers.contains)
-        }
-        return false
+        ignoringProfiles(ref, state: state).contains(where: state.layers.contains)
     }
 
     /// Installed here, and neither listed by a profile nor ignored by one of the profiles on this Mac.
@@ -509,7 +520,8 @@ final class BrewStore: ObservableObject {
 
     func setIgnored(_ ref: PackageRef, _ on: Bool, in name: String, state: AppState) {
         guard var profile = state.profiles[name] else { return }
-        profile.packages.ignored.removeAll { $0.key == ref.key }
+        let keys = Set(aliases(of: ref).map(\.key))
+        profile.packages.ignored.removeAll { keys.contains($0.key) }
         if on {
             profile.packages.ignored.append(IgnoredItem(key: ref.key, title: ref.title))
             profile.packages.ignored.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
@@ -529,8 +541,9 @@ final class BrewStore: ObservableObject {
             if case .manual(let app) = ref, let cask = otherMatches[app] { target = cask.ref; comment = cask.desc }
             if case .cask(let t) = ref { comment = installed.first { $0.token == t }?.desc }
             if case .formula(let t) = ref { comment = installed.first { $0.token == t }?.desc }
-            profile.packages.ignored.removeAll { $0.key == target.key || $0.key == ref.key }
-            if !target.contains(in: profile.packages) {
+            let forms = aliases(of: ref) + aliases(of: target)
+            profile.packages.ignored.removeAll { item in forms.contains { $0.key == item.key } }
+            if !forms.contains(where: { $0.contains(in: profile.packages) }) {
                 target.add(to: &profile.packages, comment: (comment?.isEmpty ?? true) ? nil : comment)
             }
         }
@@ -540,15 +553,19 @@ final class BrewStore: ObservableObject {
 
     func add(_ ref: PackageRef, comment: String? = nil, to name: String, state: AppState) {
         guard var profile = state.profiles[name] else { return }
-        profile.packages.ignored.removeAll { $0.key == ref.key }
-        ref.add(to: &profile.packages, comment: (comment?.isEmpty ?? true) ? nil : comment)
+        let forms = aliases(of: ref)
+        profile.packages.ignored.removeAll { item in forms.contains { $0.key == item.key } }
+        // Listed already in its other form (from the web or Homebrew): one entry is enough.
+        if !forms.contains(where: { $0.contains(in: profile.packages) }) {
+            ref.add(to: &profile.packages, comment: (comment?.isEmpty ?? true) ? nil : comment)
+        }
         state.profiles[name] = profile
         state.persist(name)
     }
 
     func remove(_ ref: PackageRef, from name: String, state: AppState) {
         guard var profile = state.profiles[name] else { return }
-        ref.remove(from: &profile.packages)
+        for form in aliases(of: ref) { form.remove(from: &profile.packages) }
         state.profiles[name] = profile
         state.persist(name)
     }
@@ -1572,6 +1589,7 @@ struct InstalledView: View {
             Button {
                 if let package = item.package { state.path.append(.brew(package)) }
                 else if case .mas(let id, let name) = item.ref { state.path.append(.appStore(MasEntry(id: id, name: name))) }
+                else if case .manual(let name) = item.ref, let cask = store.otherMatches[name] { state.path.append(.brew(cask)) }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     let key = item.ref.key
@@ -1602,7 +1620,7 @@ struct InstalledView: View {
                 .task { if case .mas(let id, _) = item.ref { await store.loadMasDescription(id) } }
             }
             .buttonStyle(.plain)
-            .disabled(item.package == nil && !item.ref.isAppStore)
+            .disabled(item.package == nil && !item.ref.isAppStore && !(item.source == .other && store.otherMatches[item.name] != nil))
             Spacer()
             if !item.installed {
                 // The install button sits at the end of the row, where the uninstall button is for installed software.
@@ -1673,6 +1691,8 @@ struct PackageDetailView: View {
     @State private var appURL: URL?
 
     private var isInstalled: Bool { store.installedIDs.contains(package.id) }
+    /// Installed here from the web rather than with Homebrew: that app's name.
+    private var webApp: String? { package.kind == .cask ? store.webInstall(ofCask: package.token) : nil }
     private var isWorking: Bool { store.working.contains(package.id) }
     private var inProfiles: [String] { store.profiles(containing: package.ref, state: state) }
     private var activeHave: [String] { inProfiles.filter { state.layers.contains($0) } }
@@ -1687,9 +1707,13 @@ struct PackageDetailView: View {
 
                 DetailCard("Details") {
                     DetailRow("On this Mac") {
-                        Label(isInstalled ? "Installed" : "Not installed",
-                              systemImage: isInstalled ? "checkmark.circle.fill" : "circle.dashed")
-                            .foregroundStyle(isInstalled ? Color.green : Color.secondary)
+                        if !isInstalled, webApp != nil {
+                            Label("Installed from other sources", systemImage: "globe").foregroundStyle(.orange)
+                        } else {
+                            Label(isInstalled ? "Installed" : "Not installed",
+                                  systemImage: isInstalled ? "checkmark.circle.fill" : "circle.dashed")
+                                .foregroundStyle(isInstalled ? Color.green : Color.secondary)
+                        }
                     }
                     DetailRow("Source") { Text("Homebrew") }
                     DetailRow("Kind") { Text(package.kind == .cask ? "App (cask)" : "Command line tool (formula)") }
@@ -1811,6 +1835,14 @@ struct PackageDetailView: View {
                         Button { NSWorkspace.shared.activateFileViewerSelecting([appURL]) } label: { Label("Show in Finder", systemImage: "folder") }
                     }
                 }
+            }
+        } else if webApp != nil {
+            // Here from the web: Homebrew can take it over, there is nothing to get.
+            HStack(spacing: 10) {
+                Button("Use Homebrew") { Task { await store.adopt(package, state: state) } }
+                    .buttonStyle(.glassProminent).controlSize(.large)
+                    .help("Let Homebrew manage this app, so it can be updated here and reinstalled on restore")
+                AddToProfileButton(ref: package.ref, comment: package.desc)
             }
         } else {
             HStack(spacing: 10) {

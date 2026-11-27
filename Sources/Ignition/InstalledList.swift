@@ -53,12 +53,28 @@ struct InstalledList {
             if input.profileNames.contains(name) { allSaved.formUnion(keys) }
             for entry in pk.ignored { ignoring[entry.key, default: []].insert(name) }
         }
-        out.allSavedCount = allSaved.count
+        // Both forms of one app (from the web, and its Homebrew cask) count once.
+        out.allSavedCount = Set(allSaved.map { key in
+            key.hasPrefix("manual:") ? (input.otherMatches[String(key.dropFirst(7))]?.ref.key ?? key) : key
+        }).count
         let layers = Set(input.layers)
-        // An app from the web counts as its Homebrew cask when Homebrew has one.
+        // An app installed from the web here and the Homebrew cask that has it are one app (as in BrewStore.aliases).
+        var webAppOfCask: [String: String] = [:]
+        for (app, cask) in input.otherMatches.sorted(by: { $0.key < $1.key }) where webAppOfCask[cask.token] == nil {
+            webAppOfCask[cask.token] = app
+        }
         func keys(_ ref: PackageRef) -> [String] {
-            if case .manual(let name) = ref, let cask = input.otherMatches[name] { return [ref.key, cask.ref.key] }
+            switch ref {
+            case .manual(let name): if let cask = input.otherMatches[name] { return [ref.key, cask.ref.key] }
+            case .cask(let token): if let app = webAppOfCask[token] { return [ref.key, "manual:\(app)"] }
+            default: break
+            }
             return [ref.key]
+        }
+        /// The key both forms of an app share, so the list shows it once.
+        func canonical(_ ref: PackageRef) -> String {
+            if case .manual(let name) = ref, let cask = input.otherMatches[name] { return cask.ref.key }
+            return ref.key
         }
         func listed(_ ref: PackageRef) -> Bool { keys(ref).contains { !(listing[$0] ?? []).isEmpty } }
         func saved(_ ref: PackageRef) -> Bool { keys(ref).contains { !(listing[$0] ?? []).isDisjoint(with: layers) } }
@@ -104,6 +120,12 @@ struct InstalledList {
             guard let pk = input.profiles[name]?.packages else { return [] }
             var items: [SoftwareItem] = []
             for e in pk.casks {
+                // Listed as a Homebrew app but installed here from the web: shown as what this Mac has.
+                if !installedIDs.contains("cask:\(e.name)"), let app = webAppOfCask[e.name] {
+                    items.append(SoftwareItem(ref: .manual(app), name: app,
+                                              desc: "Installed from other sources · Homebrew has it as “\(e.name)”", source: .other, package: nil))
+                    continue
+                }
                 let p = entry(.cask, e.name)
                 items.append(SoftwareItem(ref: .cask(e.name), name: p.name, desc: p.desc.isEmpty ? (e.comment ?? "") : p.desc,
                                           source: .cask, package: p, installed: isInstalled(.cask(e.name))))
@@ -126,7 +148,7 @@ struct InstalledList {
 
         let names = input.profile.flatMap { input.profileNames.contains($0) ? [$0] : nil } ?? input.profileNames
         var seen = Set<String>()
-        out.items = sorted(names.flatMap(profileItems).filter { seen.insert($0.ref.key).inserted })
+        out.items = sorted(names.flatMap(profileItems).filter { seen.insert(canonical($0.ref)).inserted })
 
         var seenIgnored = Set<String>()
         var ignoredRows: [SoftwareItem] = []
