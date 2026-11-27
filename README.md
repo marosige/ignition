@@ -67,6 +67,9 @@ bash -c "$(curl -fsSL https://<your-landing-page>/install.sh)"
 
 Then: **GitHub Sync** → repository + token + device name → **Connect** → pick profiles → **Apply to this Mac**.
 
+On its first start Ignition installs what it needs itself: Apple's developer tools (click Install when macOS asks)
+and then Homebrew (it asks for your Mac password once). The Overview shows while they install.
+
 ### Build from source
 
 Requires macOS 26, Xcode 26 (Swift 6.2).
