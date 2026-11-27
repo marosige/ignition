@@ -389,23 +389,13 @@ public enum Setup {
         var merged = packages
         for e in own.brews where !merged.brews.contains(where: { $0.name == e.name }) { merged.brews.append(e) }
         for e in own.casks where !merged.casks.contains(where: { $0.name == e.name }) { merged.casks.append(e) }
-        // App Store apps are installed below, one by one: `brew bundle` runs `mas`, which calls a plain `sudo`
-        // that cannot ask for the password here.
-        var forBundle = merged
-        forBundle.mas = []
-        do {
-            try Brew.brewfile(for: forBundle).write(to: AppPaths.generatedBrewfile, atomically: true, encoding: .utf8)
-        } catch {
-            log("Cannot write Brewfile: \(error.localizedDescription)")
-            return false
-        }
         // With Xcode installed, Homebrew stops until its license is accepted.
         guard DeveloperTools.acceptXcodeLicense(log: log) else { return false }
-        log("brew bundle…")
-        let r = Privileged.withAskpass(!merged.casks.isEmpty) { sudo in
-            Shell.run("brew", ["bundle", "--file=\(AppPaths.generatedBrewfile.path)"], env: sudo, pty: true, onLine: log)
-        }
-        var ok = r.ok
+        // One item at a time (not `brew bundle`): an app that fails does not stop the rest, and every item shows up as it
+        // starts. App Store apps follow below, in one go, so the password is asked once.
+        let failedBrew = installBrewItems(merged, log: log)
+        var ok = failedBrew.isEmpty
+        if !ok { log("✗ Not installed: " + failedBrew.joined(separator: ", ")) }
         // App Store apps: all missing ones in one go, so the password is asked once.
         if !merged.mas.isEmpty {
             if !Mas.isInstalled {
@@ -445,6 +435,59 @@ public enum Setup {
             }
         }
         return ok
+    }
+
+    /// Installs the Homebrew formulae and casks and the VS Code extensions of `packages`, one by one, and goes on after
+    /// a failure. Returns the names that did not install.
+    private static func installBrewItems(_ packages: Packages, log: @escaping Log) -> [String] {
+        var failed: [String] = []
+        let wantsCasks = !packages.casks.isEmpty
+        Privileged.withAskpass(wantsCasks) { sudo in
+            func run(_ args: [String]) -> ShellResult { Shell.run("brew", args, env: sudo, pty: true, onLine: log) }
+            func names(_ args: [String]) -> Set<String> {
+                Set(Shell.run("brew", args).out.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+            }
+            func lastLine(_ r: ShellResult) -> String {
+                r.combined.components(separatedBy: "\n").last(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? "unknown error"
+            }
+            for tap in packages.taps where !names(["tap"]).contains(tap) {
+                log("Tapping \(tap)")
+                let r = run(["tap", tap])
+                if !r.ok { log("✗ tap \(tap) failed: \(lastLine(r))"); failed.append("tap \(tap)") }
+            }
+            let formulae = names(["list", "--formula", "-1"])
+            for e in packages.brews {
+                let short = e.name.components(separatedBy: "/").last ?? e.name
+                if formulae.contains(short) { log("Using \(e.name)"); continue }
+                log("Installing \(e.name)")
+                let r = run(["install", e.name])
+                if !r.ok { log("✗ \(e.name) did not install: \(lastLine(r))"); failed.append(e.name) }
+            }
+            let casks = names(["list", "--cask", "-1"])
+            for e in packages.casks {
+                let short = e.name.components(separatedBy: "/").last ?? e.name
+                if casks.contains(short) { log("Using \(e.name)"); continue }
+                log("Installing \(e.name)")
+                let r = run(["install", "--cask", e.name])
+                if !r.ok { log("✗ \(e.name) did not install: \(lastLine(r))"); failed.append(e.name) }
+            }
+            if !packages.vscode.isEmpty {
+                let tool = ExtensionTool.all.first { $0.id == "vscode" }
+                let have = tool?.listInstalled() ?? []
+                for e in packages.vscode {
+                    if have.contains(e.name.lowercased()) { log("Using \(e.name)"); continue }
+                    guard let tool, tool.command != nil else {
+                        log("✗ \(e.name) skipped: VS Code is not installed")
+                        failed.append(e.name)
+                        continue
+                    }
+                    log("Installing \(e.name)")
+                    let r = tool.install(e.name, log: log)
+                    if !r.ok { log("✗ \(e.name) did not install: \(lastLine(r))"); failed.append(e.name) }
+                }
+            }
+        }
+        return failed
     }
 
     /// Waits until the Homebrew installer started in Terminal has finished (up to 30 minutes).
