@@ -105,7 +105,7 @@ final class AppState: ObservableObject {
         return value
     }
     @Published var committed: [String: Profile] = [:]
-    @Published var profileNames: [String] = []
+    @Published var profileNames: [String] = [] { didSet { planVersion &+= 1 } }
     @Published var live: [String: PrefValue] = [:]
     @Published var token: String
     @Published var changedFiles: [String] = []
@@ -256,6 +256,14 @@ final class AppState: ObservableObject {
             }
             return (listing, ignoring)
         }
+    }
+    /// Every profile's look (name, color, icon, on this Mac or not), for views that draw chips from plain values.
+    var looks: [String: ProfileLook] {
+        cached("looks") { Dictionary(profileNames.map { ($0, look(of: $0)) }, uniquingKeysWith: { a, _ in a }) }
+    }
+    func look(of name: String) -> ProfileLook {
+        ProfileLook(name: name, title: title(of: name), label: label(of: name), symbol: symbol(of: name),
+                    icon: icon(of: name), palette: profileColor(of: name), onMac: layers.contains(name))
     }
     /// The order `membership` lists profiles in.
     var membershipOrder: [String] { cached("membershipOrder") { viewLayers + profileNames.filter { !viewLayers.contains($0) } } }

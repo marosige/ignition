@@ -1,18 +1,24 @@
 import SwiftUI
+import Combine
 import AppKit
 import IgnitionCore
 
 @main
 struct IgnitionApp: App {
-    @StateObject private var state = AppState.shared
-    @StateObject private var store = BrewStore()
-    @StateObject private var discoverMemory = DiscoverMemory()
-    @StateObject private var installedMemory = InstalledMemory()
-    @StateObject private var settingsMemory = SettingsMemory()
+    // Kept here but not watched: the app's scene would be worked out again (menus, the whole window's preferences) on
+    // every change of any of them. The views below watch what they show; the menus watch `commands`.
+    @State private var state = AppState.shared
+    @State private var store = BrewStore()
+    @State private var discoverMemory = DiscoverMemory()
+    @State private var installedMemory = InstalledMemory()
+    @State private var settingsMemory = SettingsMemory()
+    @StateObject private var commands = MenuCommandsState(AppState.shared)
 
     init() {
         // Run as a regular app even when started from a terminal (without an app bundle), so the window gets
         // keyboard focus and text fields accept typing.
+        // A benchmark run stays in the background (see Bench.swift).
+        guard !Bench.isOn else { return }
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
@@ -26,7 +32,14 @@ struct IgnitionApp: App {
                 .environmentObject(installedMemory)
                 .environmentObject(settingsMemory)
                 .frame(minWidth: 1100, minHeight: 620)
-                .onAppear { Demo.configure(discover: discoverMemory) }
+                .onAppear {
+                    if Bench.isOn {
+                        Bench.hideWindow()
+                        Bench.start(state: state, store: store, memory: installedMemory)
+                    } else {
+                        Demo.configure(discover: discoverMemory)
+                    }
+                }
         }
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1120, height: 720)
@@ -44,20 +57,20 @@ struct IgnitionApp: App {
             }
             // File: keep the setup safe, bring it back, put it on this Mac.
             CommandGroup(replacing: .newItem) {
-                if state.usesGitHub {
+                if commands.usesGitHub {
                     Button("Save to GitHub") { Task { await state.syncPrimary() } }
                         .keyboardShortcut("s", modifiers: .command)
-                        .disabled(state.busy)
+                        .disabled(commands.busy)
                 } else {
                     Button("Back Up…") { state.saveBackupToZip(ask: true) }
                         .keyboardShortcut("s", modifiers: .command)
-                        .disabled(!state.hasConfig)
+                        .disabled(!commands.hasConfig)
                 }
                 Button("Restore from Backup…") { state.restoreBackupInteractively() }
                     .keyboardShortcut("o", modifiers: .command)
                 Divider()
                 Button("Apply to This Mac…") { state.navigate(to: .apply) }
-                    .disabled(!state.hasConfig)
+                    .disabled(!commands.hasConfig)
             }
             CommandGroup(replacing: .help) {
                 Button("Ignition Website") {
@@ -65,6 +78,29 @@ struct IgnitionApp: App {
                 }
             }
         }
+    }
+}
+
+/// What the menu commands show, and nothing else: the app's scene watches this instead of the whole app state.
+@MainActor
+final class MenuCommandsState: ObservableObject {
+    @Published private(set) var usesGitHub = false
+    @Published private(set) var busy = false
+    @Published private(set) var hasConfig = false
+    private var watch: AnyCancellable?
+
+    init(_ state: AppState) {
+        update(from: state)
+        // After each change (objectWillChange fires before it): read the three values, publish only what differs.
+        watch = state.objectWillChange.sink { [weak self, weak state] _ in
+            DispatchQueue.main.async { if let self, let state { self.update(from: state) } }
+        }
+    }
+
+    private func update(from state: AppState) {
+        if usesGitHub != state.usesGitHub { usesGitHub = state.usesGitHub }
+        if busy != state.busy { busy = state.busy }
+        if hasConfig != state.hasConfig { hasConfig = state.hasConfig }
     }
 }
 

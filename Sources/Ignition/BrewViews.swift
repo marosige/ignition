@@ -123,11 +123,15 @@ final class BrewStore: ObservableObject {
     @Published var otherMatches: [String: BrewPackage] = [:] {
         didSet {
             dataVersion &+= 1
+            rowVersion &+= 1
             var byCask: [String: [String]] = [:]
             for (app, cask) in otherMatches { byCask[cask.token, default: []].append(app) }
             webAppsByCask = byCask.mapValues { $0.sorted() }
         }
     }
+    /// Bumped when something a software row shows besides the list itself changes (working, updates…), so the list
+    /// redraws its rows only then.
+    private(set) var rowVersion = 0
     /// The other way round: cask token to the apps from the web it has.
     private(set) var webAppsByCask: [String: [String]] = [:]
     /// Names and descriptions saved with the profiles (see `SoftwareInfoStore`).
@@ -205,13 +209,13 @@ final class BrewStore: ObservableObject {
     @Published var hasLooked = false
     @Published var loadError: String?
     @Published var logs: [String: [String]] = [:]
-    @Published var working: Set<String> = []
-    @Published var updates: [String: UpdateInfo] = [:]
+    @Published var working: Set<String> = [] { didSet { rowVersion &+= 1 } }
+    @Published var updates: [String: UpdateInfo] = [:] { didSet { rowVersion &+= 1 } }
     @Published var checkingUpdates = false
     /// The item(s) being updated right now (during "Update All": the one brew is on).
-    @Published var updatingNow: Set<String> = []
+    @Published var updatingNow: Set<String> = [] { didSet { rowVersion &+= 1 } }
     /// What was just updated: item key to the version it now has (shown until the next update run).
-    @Published var updatedTo: [String: String] = [:]
+    @Published var updatedTo: [String: String] = [:] { didSet { rowVersion &+= 1 } }
     /// App Store descriptions (id to first lines), fetched on demand for the Installed list.
     @Published var masDescriptions: [Int: String] = [:] { didSet { dataVersion &+= 1 } }
     /// When the software lists were last read from this Mac.
@@ -234,7 +238,7 @@ final class BrewStore: ObservableObject {
     /// Why the last update failed (shown in an alert on the Installed page).
     @Published var updateError: String?
     /// Items whose update failed: key to the log, shown as a red pill that opens it (to copy and pass on).
-    @Published var updateFailures: [String: String] = [:]
+    @Published var updateFailures: [String: String] = [:] { didSet { rowVersion &+= 1 } }
 
     var installedIDs: Set<String> { Set(installed.map(\.id)) }
 
@@ -672,6 +676,7 @@ struct PackagePills: View {
     @Environment(\.listHold) private var hold
 
     var body: some View {
+        let _ = Bench.count("PackagePills")
         if ref.isIgnitionTool {
             Button { toolInfo = true } label: {
                 HStack(spacing: 3) {
@@ -709,17 +714,10 @@ struct PackagePills: View {
         // A profile can ignore what it does not list; one that lists it has no reason to.
         let ignoreTargets = state.profileNames.filter { !have.contains($0) && !ignoring.contains($0) }
         HStack(spacing: 5) {
-            if !have.isEmpty || !ignoring.isEmpty {
-                // Included and ignored together, each with icon and name while they fit, else icon or first letter;
-                // a great many wrap into lines.
-                WidthCap(cap: 320) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 5) { pills(have, ignoring: ignoring, names: true) }
-                        HStack(spacing: 5) { pills(have, ignoring: ignoring, names: false) }
-                        ChipFlowLayout(spacing: 5) { pills(have, ignoring: ignoring, names: false) }
-                    }
-                }
-            }
+            // Included and ignored together, each with icon and name while they fit in about 300 points, else the
+            // icon (or first letter). Decided from the names, not by laying the pills out several times: rows are
+            // drawn often and there are many of them.
+            pills(have, ignoring: ignoring, names: namesFit(have + ignoring))
             if editable {
                 AddPill(targets: missing, ignoreTargets: ignoreTargets, highlight: have.isEmpty && ignoring.isEmpty,
                         help: have.isEmpty ? "Not in any profile – add it to one" : "Add to another profile",
@@ -729,6 +727,13 @@ struct PackagePills: View {
         }
         // The pills get their room before the description does.
         .layoutPriority(1)
+    }
+
+    /// Whether pills with icon and name fit in about 300 points (caption2 semibold: ~6.5 points a letter, plus
+    /// the icon, eye and padding).
+    private func namesFit(_ profiles: [String]) -> Bool {
+        let width = profiles.reduce(0.0) { sum, name in sum + 30 + min(120, Double(state.title(of: name).count) * 6.5) + 5 }
+        return width <= 300
     }
 
     @ViewBuilder
@@ -754,18 +759,8 @@ struct IgnoredChip: View {
     var showName = false
 
     var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "eye.slash").font(.system(size: 9, weight: .bold))
-            if state.simpleMode {
-                // With one setup there is no profile to name (its chip would say "Saved").
-                Text("Ignored").font(.caption2.weight(.semibold))
-            } else {
-                ProfileChip(name: profile, dimmed: true, showName: showName)
-            }
-        }
-        .foregroundStyle(.secondary)
-        .opacity(state.layers.contains(profile) ? 1 : 0.6)
-        .help("Ignored in \(state.title(of: profile))")
+        IgnoredFace(look: state.look(of: profile), simple: state.simpleMode, showName: showName)
+            .help("Ignored in \(state.title(of: profile))")
     }
 }
 
@@ -1065,9 +1060,30 @@ struct SourceBadge: View {
     var names: [String?] = []
     @EnvironmentObject private var state: AppState
 
+    var body: some View {
+        SoftwareIcon(source: source, size: size, names: names,
+                     iconPath: SoftwareIcon.hasAppIcon(source) ? AppIconIndex.path(for: names) : nil,
+                     revision: state.iconRevision)
+            .help(source.label)
+    }
+}
+
+/// `SourceBadge` drawn from plain values: the installed app's path (looked up by the list), else the icon saved with
+/// the profiles, else a symbol.
+struct SoftwareIcon: View {
+    let source: SoftwareSource
+    var size: CGFloat = 34
+    var names: [String?] = []
+    /// The installed app, for its real icon.
+    let iconPath: String?
+    /// Bumped when saved icons changed (redraws the ones shown from them).
+    var revision = 0
+
+    /// Sources whose icon is an app's own icon.
+    static func hasAppIcon(_ source: SoftwareSource) -> Bool { source == .cask || source == .appStore || source == .other }
+
     /// The icon saved with the profiles (from the Mac that has the app), for software not installed here.
     private var savedImage: NSImage? {
-        let _ = state.iconRevision
         for name in names.compactMap({ $0 }) { if let image = AppIconStore.image(for: name) { return image } }
         return nil
     }
@@ -1085,6 +1101,7 @@ struct SourceBadge: View {
     }
 
     var body: some View {
+        let _ = Bench.count("SoftwareIcon")
         ZStack(alignment: .bottomTrailing) {
             base
             if source != .vscode {
@@ -1093,7 +1110,6 @@ struct SourceBadge: View {
         }
         .frame(width: size, height: size)
         .padding(.trailing, size * 0.1)
-        .help(source.label)
     }
 
     @ViewBuilder
@@ -1102,16 +1118,10 @@ struct SourceBadge: View {
         case .formula:
             // Command line tools: a terminal tile, gray so it differs from the orange app fallback.
             glassSymbol(source.symbol, tint: .primary.opacity(0.7), background: Color.gray.opacity(0.28))
-        case .cask:
-            if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
-            else { savedOrFallback }
-        case .appStore:
-            if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
-            else { savedOrFallback }
         case .vscode:
             glassSymbol(source.symbol, tint: .blue, background: Color.blue.opacity(0.22))
-        case .other:
-            if let path = AppIconIndex.path(for: names) { AppIcon(path: path, size: size) }
+        case .cask, .appStore, .other:
+            if let iconPath { AppIcon(path: iconPath, size: size) }
             else { savedOrFallback }
         }
     }
@@ -1129,17 +1139,20 @@ struct SourceBadge: View {
         .overlay(Circle().strokeBorder(.quaternary, lineWidth: 0.5))
     }
 
+    /// A symbol on a tinted tile. A plain fill, not glass: lists show hundreds of these, and each glass effect costs
+    /// the window work on every redraw.
     private func glassSymbol(_ name: String, tint: Color, background: Color) -> some View {
         Image(systemName: name)
             .font(.system(size: size * 0.5))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .glassEffect(.regular.tint(background), in: .rect(cornerRadius: size * 0.27))
+            .background(background, in: .rect(cornerRadius: size * 0.27))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.27).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
     }
 }
 
 /// One installed thing, whichever store it came from.
-struct SoftwareItem: Identifiable {
+struct SoftwareItem: Identifiable, Equatable {
     let ref: PackageRef
     let name: String
     let desc: String
@@ -1202,8 +1215,13 @@ struct InstalledView: View {
     }
 
     /// Placeholders: the list for this choice is not built yet, or this Mac was not looked at yet.
+    /// Switched to another view a moment ago and its list is still being built: placeholders from now on. Until then
+    /// the last list stays (a list that is ready within a few frames then simply replaces it, without a flash).
+    @State private var placeholdersDue = false
+
     private var showsPlaceholders: Bool {
-        if built == nil || builtSelection != selection { return true }
+        if built == nil { return true }
+        if builtSelection != selection { return placeholdersDue }
         if !store.hasLooked, store.installed.isEmpty, store.masEntries.isEmpty, store.otherApps.isEmpty { return true }
         return memory.scope == "~saved" && store.catalog.isEmpty && store.loading
     }
@@ -1222,12 +1240,17 @@ struct InstalledView: View {
             // rows that stay a moment (so a leaving row never blinks out and back).
             withAnimation(.easeInOut(duration: 0.3)) {
                 built = list
+                builtVersion &+= 1
                 noteListChange()
             }
         } else {
+            // Another view: nothing of the last one stays behind.
             built = list
+            builtVersion &+= 1
             builtSelection = chosen
-            noteListChange()
+            leaving = []
+            lastShown = filtered
+            lastChoices = choices
         }
         store.saveSoftwareInfo(state: state)
     }
@@ -1305,8 +1328,33 @@ struct InstalledView: View {
     /// The tab for those: only when some profile is off here and has something installed here.
     private var offersProfileOff: Bool { state.layers.count < state.profileNames.count && !(built?.profileOff.isEmpty ?? true) }
 
+    /// `filtered`, worked out once per change of what it depends on: a redraw asks for it many times (the list, the
+    /// toolbar, the empty states), and with hundreds of rows each time counts.
+    private final class FilterMemo {
+        var key = ""
+        var rows: [SoftwareItem] = []
+        var keys = Set<String>()
+        /// Bumped when the rows (not only their data) changed.
+        var version = 0
+    }
+    @State private var filterMemo = FilterMemo()
+    /// Bumped whenever a new list is built.
+    @State private var builtVersion = 0
+
     /// Stable order: rows never jump when you add something to a profile.
     private var filtered: [SoftwareItem] {
+        let key = "\(builtVersion)|\(choices)|\(store.rowVersion)"
+        if filterMemo.key == key { return filterMemo.rows }
+        let rows = computeFiltered()
+        let keys = Set(rows.map(\.ref.key))
+        if keys != filterMemo.keys || rows.count != filterMemo.rows.count { filterMemo.version &+= 1 }
+        filterMemo.key = key
+        filterMemo.rows = rows
+        filterMemo.keys = keys
+        return rows
+    }
+
+    private func computeFiltered() -> [SoftwareItem] {
         items.filter { item in
             guard memory.query.isEmpty || item.name.localizedCaseInsensitiveContains(memory.query) || item.desc.localizedCaseInsensitiveContains(memory.query) else { return false }
             if memory.updatesOnly, store.updates[item.ref.key] == nil, store.updatedTo[item.ref.key] == nil { return false }
@@ -1331,6 +1379,7 @@ struct InstalledView: View {
     }
 
     var body: some View {
+        let _ = Bench.count("InstalledView")
         Group {
             if showsPlaceholders { SkeletonList() } else { list }
         }
@@ -1367,6 +1416,12 @@ struct InstalledView: View {
 
         } }
         .task(id: buildKey) { await buildList() }
+        .task(id: selection) {
+            placeholdersDue = false
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled else { return }
+            placeholdersDue = true
+        }
         .environment(\.listHold, hold)
         .onAppear {
             hold.touched = { [self] in
@@ -1374,7 +1429,7 @@ struct InstalledView: View {
             }
             lastShown = filtered; lastChoices = choices
         }
-        .onChange(of: filtered.map(\.ref.key)) { noteListChange() }
+        .onChange(of: filterMemo.version) { noteListChange() }
         .onChange(of: choices) { noteListChange() }
         .task(id: releaseAt) {
             let wait = releaseAt.timeIntervalSinceNow
@@ -1396,59 +1451,25 @@ struct InstalledView: View {
         }
     }
 
-    /// The list itself, once it is built.
+    /// The list itself, once it is built. Its content is a value compared with the last one (`SoftwareListContent`):
+    /// a change elsewhere in the app redraws this page but leaves the list and its rows alone.
     private var list: some View {
-        Form {
-            if memory.profileOffOnly {
-                Section {
-                    InfoBox("Installed here, but saved only in profiles this Mac doesn't use, so setting this Mac up again wouldn't bring them back.")
-                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                }
-            }
-            Section {
-                let staying = Set(filtered.map(\.ref.key))
-                ForEach(shown) { item in
-                    row(item).opacity(staying.contains(item.ref.key) ? 1 : 0.45)
-                }
-            } header: {
-                // With an Ignored part below, this part gets its own header so the two read as a pair.
-                if !ignoredShown.isEmpty, !filtered.isEmpty {
-                    Label("Included (\(filtered.count))", systemImage: "eye")
-                }
-            }
-            if !ignoredShown.isEmpty {
-                Section {
-                    ForEach(ignoredShown) { row($0) }
-                } header: {
-                    Label("Ignored (\(ignoredShown.count))", systemImage: "eye.slash")
-                } footer: {
-                    Text("Known to the profile but not wanted: Apply never installs them, and they are not reported as missing from a profile.")
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .overlay {
-            if items.isEmpty && ignoredShown.isEmpty {
-                if memory.scope == "~saved" {
-                    ContentUnavailableView("No apps saved yet", systemImage: "shippingbox",
-                                           description: Text("Save apps from This Mac, or install new ones."))
-                } else {
-                    ContentUnavailableView("Nothing installed yet", systemImage: "mug")
-                }
-            } else if shown.isEmpty && ignoredShown.isEmpty {
-                if memory.updatesOnly {
-                    ContentUnavailableView("All done", systemImage: "checkmark.circle",
-                                           description: Text("Everything is up to date."))
-                } else if memory.adoptableOnly {
-                    ContentUnavailableView("All done", systemImage: "checkmark.circle",
-                                           description: Text("Homebrew manages everything it can."))
-                } else {
-                    ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle")
-                }
-            }
-        }
+        let rows = filtered
+        let ignored = ignoredShown
+        let all = shown
+        let empty: SoftwareListContent.Empty? = {
+            if items.isEmpty && ignored.isEmpty { return memory.scope == "~saved" ? .noneSaved : .noneInstalled }
+            if all.isEmpty && ignored.isEmpty { return memory.updatesOnly ? .allUpdated : memory.adoptableOnly ? .allAdopted : .nothing }
+            return nil
+        }()
+        let context = rowContext
+        return SoftwareListContent(
+            rows: all, staying: filterMemo.keys, ignored: ignored, includedCount: rows.count,
+            profileOffInfo: memory.profileOffOnly, empty: empty, context: context,
+            rowVersion: "\(store.rowVersion)|\(state.planVersion)",
+            model: { item, leaving in rowModel(item, leaving: leaving, context: context) }, actions: rowActions)
+            .equatable()
     }
-
 
     // MARK: Scope picker ("Show: This Mac / Base / Personal / Work")
 
@@ -1644,22 +1665,88 @@ struct InstalledView: View {
         }
     }
 
-    /// What a profile lists but this Mac lacks: install it here (or look for the installer of an app from the web).
-    @ViewBuilder
-    private func missingActions(_ item: SoftwareItem) -> some View {
-        let busy = store.working.contains(item.ref.key) || store.working.contains(item.package?.id ?? "")
-        if busy {
-            ProgressView().controlSize(.small)
-        } else {
-            switch item.ref {
-            case .cask, .formula:
-                if let package = item.package {
-                    Button { Task { await store.install(package, addTo: nil, state: state) } } label: { Image(systemName: "arrow.down.to.line") }
-                        .buttonStyle(.borderless)
-                        .help("Install on this Mac")
-                }
-            case .mas(let id, let name):
-                Button {
+    /// One short line: the first sentence, cut at about 90 characters. The details page has the rest.
+    static func shortDescription(_ text: String) -> String {
+        let flat = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        var line = flat
+        if let end = flat.firstIndex(where: { ".!?".contains($0) }), flat.distance(from: flat.startIndex, to: end) > 12 {
+            line = String(flat[...end])
+        }
+        return line.count > 90 ? String(line.prefix(88)).trimmingCharacters(in: .whitespaces) + "…" : line
+    }
+
+    // MARK: Rows
+
+    /// What every row needs to know about the app (see `RowContext`).
+    private var rowContext: RowContext {
+        RowContext(simple: state.simpleMode, mainProfile: state.mainProfile, profileNames: state.profileNames,
+                   looks: state.looks, iconRevision: state.iconRevision, updatesOnly: memory.updatesOnly,
+                   updatingAll: store.working.contains("all"), masAvailable: Mas.isInstalled)
+    }
+
+    /// One row as values: worked out here, so the row itself watches nothing.
+    private func rowModel(_ item: SoftwareItem, leaving: Bool, context: RowContext) -> SoftwareRowModel {
+        let key = item.ref.key
+        let working = store.working.contains(key) || store.working.contains(item.package?.id ?? "")
+        var m = SoftwareRowModel(item: item)
+        m.leaving = leaving
+        if SoftwareIcon.hasAppIcon(item.source) { m.iconPath = AppIconIndex.path(for: [item.package?.token, item.name]) }
+        let updating = store.updatingNow.contains(key) || store.working.contains(key)
+        if !item.installed && !item.ignored {
+            m.status = working ? .installing : .notInstalled
+            m.installing = working
+        } else if updating {
+            m.status = .updating
+        } else if let info = store.updates[key] {
+            m.status = .update(from: shortVersion(info.from), to: shortVersion(info.to), waiting: context.updatingAll)
+        } else if context.updatesOnly, let log = store.updateFailures[key] {
+            m.status = .failed(log: log)
+        } else if context.updatesOnly, let to = store.updatedTo[key] {
+            m.status = .updated(to: shortVersion(to))
+        }
+        if item.installed {
+            m.busy = updating
+            m.canUpdate = !updating && store.updates[key] != nil && !context.updatingAll
+        }
+        if !item.ref.isIgnitionTool {
+            let have = store.profiles(containing: item.ref, state: state)
+            let ignoring = store.ignoringProfiles(item.ref, state: state)
+            m.have = have
+            m.ignoring = ignoring
+            m.addTargets = context.profileNames.filter { !have.contains($0) }
+            m.ignoreTargets = context.profileNames.filter { !have.contains($0) && !ignoring.contains($0) }
+            // Icon and name while they fit in about 300 points (caption2 semibold: ~6.5 points a letter, plus the
+            // icon, eye and padding), else the icon: decided from the names, not by laying the pills out.
+            let width = (have + ignoring).reduce(0.0) { sum, name in
+                sum + 35 + min(120, Double(context.looks[name]?.title.count ?? 4) * 6.5)
+            }
+            m.showNames = width <= 300
+        }
+        if item.installed, case .manual(let name) = item.ref, let cask = store.otherMatches[name] {
+            m.adoptable = cask
+            m.adoptBusy = store.working.contains(cask.id)
+        }
+        m.canOpen = item.package != nil || item.ref.isAppStore || (item.source == .other && store.otherMatches[item.name] != nil)
+        return m
+    }
+
+    /// What the rows' buttons do.
+    private var rowActions: SoftwareRowActions {
+        let store = self.store, state = self.state
+        return SoftwareRowActions(
+            open: { item in
+                if let package = item.package { state.path.append(.brew(package)) }
+                else if case .mas(let id, let name) = item.ref { state.path.append(.appStore(MasEntry(id: id, name: name))) }
+                else if case .manual(let name) = item.ref, let cask = store.otherMatches[name] { state.path.append(.brew(cask)) }
+            },
+            add: { ref, comment, name in store.add(ref, comment: comment, to: name, state: state) },
+            ignore: { ref, name in store.setIgnored(ref, true, in: name, state: state) },
+            update: { item in Task { await store.upgrade(item.ref, brew: item.package) } },
+            install: { item in
+                switch item.ref {
+                case .cask, .formula:
+                    if let package = item.package { Task { await store.install(package, addTo: nil, state: state) } }
+                case .mas(let id, let name):
                     Task {
                         let result = await store.installFromAppStore(MasEntry(id: id, name: name))
                         if !result.ok, !Privileged.cancelledByUser {
@@ -1673,110 +1760,104 @@ struct InstalledView: View {
                             }
                         }
                     }
-                } label: { Image(systemName: "arrow.down.to.line") }
-                .buttonStyle(.borderless)
-                .help("Install from the App Store")
-                .disabled(!Mas.isInstalled)
-            case .manual(let appName):
-                Button { openInstallerSearch(for: appName) } label: { Image(systemName: "magnifyingglass") }
-                    .buttonStyle(.borderless)
-                    .help("Search the web for the installer")
-            case .vscode, .plugin:
+                default: break
+                }
+            },
+            adopt: { package in Task { await store.adopt(package, state: state) } },
+            uninstall: { ref, from in Task { await store.uninstall(ref, removeFrom: from, state: state) } },
+            loadDescription: { id in await store.loadMasDescription(id) })
+    }
+}
+
+/// The rows of Apps & Tools as a value: SwiftUI compares it with the last one and touches the list only when
+/// something in it changed (see `InstalledView.list`).
+private struct SoftwareListContent: View, Equatable {
+    enum Empty { case noneSaved, noneInstalled, allUpdated, allAdopted, nothing }
+
+    let rows: [SoftwareItem]
+    /// Keys of the rows that belong in the list (the others are on their way out).
+    let staying: Set<String>
+    let ignored: [SoftwareItem]
+    let includedCount: Int
+    let profileOffInfo: Bool
+    let empty: Empty?
+    let context: RowContext
+    /// Changes when something rows show besides the items changed (profiles, installs, updates).
+    let rowVersion: String
+    let model: (SoftwareItem, Bool) -> SoftwareRowModel
+    let actions: SoftwareRowActions
+
+    private func header(_ title: String, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            .padding(.horizontal, 12).padding(.bottom, 6)
+    }
+
+    /// A row, and the thin line under it (from where the text starts, as lists draw it).
+    private func rowWithDivider(_ row: SoftwareRow) -> some View {
+        VStack(spacing: 0) {
+            row.equatable()
+                .padding(.horizontal, 12).padding(.vertical, 9)
+            Divider().padding(.leading, 62)
+        }
+    }
+
+    static func == (a: Self, b: Self) -> Bool {
+        if Bench.isOn {
+            for (name, same) in [("rowVersion", a.rowVersion == b.rowVersion), ("context", a.context == b.context),
+                                 ("staying", a.staying == b.staying), ("rows", a.rows == b.rows), ("ignored", a.ignored == b.ignored),
+                                 ("empty", a.empty == b.empty)] where !same { Bench.count("diff." + name) }
+        }
+        return a.rowVersion == b.rowVersion && a.includedCount == b.includedCount && a.profileOffInfo == b.profileOffInfo
+            && a.empty == b.empty && a.context == b.context && a.staying == b.staying && a.rows == b.rows && a.ignored == b.ignored
+    }
+
+    var body: some View {
+        let _ = Bench.count("SoftwareList")
+        // A lazy stack in a scroll view, not a List: only the rows on screen exist, and they live in the page's own
+        // view graph (a List gives each row its own AppKit view and has AppKit measure every one of them).
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if profileOffInfo {
+                    InfoBox("Installed here, but saved only in profiles this Mac doesn't use, so setting this Mac up again wouldn't bring them back.")
+                        .padding(.bottom, 14)
+                }
+                // With an Ignored part below, this part gets its own header so the two read as a pair.
+                if !ignored.isEmpty, includedCount > 0 {
+                    header("Included (\(includedCount))", symbol: "eye")
+                }
+                ForEach(rows) { item in
+                    rowWithDivider(SoftwareRow(model: model(item, !staying.contains(item.ref.key)), context: context, actions: actions))
+                }
+                if !ignored.isEmpty {
+                    header("Ignored (\(ignored.count))", symbol: "eye.slash").padding(.top, 22)
+                    ForEach(ignored) { item in
+                        rowWithDivider(SoftwareRow(model: model(item, false), context: context, actions: actions))
+                    }
+                    Text("Known to the profile but not wanted: Apply never installs them, and they are not reported as missing from a profile.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .padding(.horizontal, 12).padding(.top, 8)
+                }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 10)
+        }
+        .overlay {
+            switch empty {
+            case .noneSaved:
+                ContentUnavailableView("No apps saved yet", systemImage: "shippingbox",
+                                       description: Text("Save apps from This Mac, or install new ones."))
+            case .noneInstalled:
+                ContentUnavailableView("Nothing installed yet", systemImage: "mug")
+            case .allUpdated:
+                ContentUnavailableView("All done", systemImage: "checkmark.circle", description: Text("Everything is up to date."))
+            case .allAdopted:
+                ContentUnavailableView("All done", systemImage: "checkmark.circle", description: Text("Homebrew manages everything it can."))
+            case .nothing:
+                ContentUnavailableView("Nothing to show", systemImage: "checkmark.circle")
+            case nil:
                 EmptyView()
             }
         }
-    }
-
-    /// For an app installed from the web: let Homebrew take it over when it has a cask, or look for its installer.
-    @ViewBuilder
-    private func otherActions(_ appName: String) -> some View {
-        if let package = store.otherMatches[appName] {
-            if store.working.contains(package.id) {
-                ProgressView().controlSize(.small)
-            } else {
-                Button("Use Homebrew") { Task { await store.adopt(package, state: state) } }
-                    .buttonStyle(.glass).controlSize(.small)
-                    .help("Let Homebrew manage this app, so it can be updated here and reinstalled on restore")
-            }
-        }
-        Button { openInstallerSearch(for: appName) } label: { Image(systemName: "magnifyingglass") }
-            .buttonStyle(.borderless)
-            .help("Search the web for its installer")
-    }
-
-    private func statusPill(_ text: String, symbol: String? = nil, color: Color) -> some View {
-        HStack(spacing: 3) {
-            if let symbol { Image(systemName: symbol) }
-            Text(text)
-        }
-        .font(.caption2.weight(.semibold))
-        .padding(.horizontal, 7).padding(.vertical, 2)
-        .background(color.opacity(0.16), in: .capsule)
-        .foregroundStyle(color)
-    }
-
-    /// One short line: the first sentence, cut at about 90 characters. The details page has the rest.
-    static func shortDescription(_ text: String) -> String {
-        let flat = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
-        var line = flat
-        if let end = flat.firstIndex(where: { ".!?".contains($0) }), flat.distance(from: flat.startIndex, to: end) > 12 {
-            line = String(flat[...end])
-        }
-        return line.count > 90 ? String(line.prefix(88)).trimmingCharacters(in: .whitespaces) + "…" : line
-    }
-
-    private func row(_ item: SoftwareItem) -> some View {
-        HStack(spacing: 12) {
-            SourceBadge(source: item.source, names: [item.package?.token, item.name])
-            Button {
-                if let package = item.package { state.path.append(.brew(package)) }
-                else if case .mas(let id, let name) = item.ref { state.path.append(.appStore(MasEntry(id: id, name: name))) }
-                else if case .manual(let name) = item.ref, let cask = store.otherMatches[name] { state.path.append(.brew(cask)) }
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    let key = item.ref.key
-                    HStack(spacing: 8) {
-                        Text(item.name).font(.headline)
-                        // What is happening to it sits next to the name in a pill; the description stays below.
-                        if !item.installed && !item.ignored {
-                            if store.working.contains(key) || store.working.contains(item.package?.id ?? "") {
-                                statusPill("Installing…", color: .orange)
-                            } else {
-                                statusPill("Not installed", symbol: "arrow.down.circle.dashed", color: .orange)
-                            }
-                        } else if store.updatingNow.contains(key) || store.working.contains(key) {
-                            statusPill("Updating…", color: .orange)
-                        } else if let info = store.updates[key] {
-                            let waiting = store.working.contains("all")
-                            statusPill((waiting ? "Waiting · " : "") + "\(shortVersion(info.from)) → \(shortVersion(info.to))",
-                                       color: waiting ? .secondary : .orange)
-                        } else if memory.updatesOnly, let log = store.updateFailures[key] {
-                            UpdateFailurePill(title: item.name, log: log)
-                        } else if memory.updatesOnly, let to = store.updatedTo[key] {
-                            statusPill("Updated to \(shortVersion(to))", symbol: "checkmark.circle.fill", color: .green)
-                        }
-                    }
-                    Text(Self.shortDescription(item.desc)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                .contentShape(Rectangle())
-                .task { if case .mas(let id, _) = item.ref { await store.loadMasDescription(id) } }
-            }
-            .buttonStyle(.plain)
-            .disabled(item.package == nil && !item.ref.isAppStore && !(item.source == .other && store.otherMatches[item.name] != nil))
-            Spacer()
-            if !item.installed {
-                // The install button sits at the end of the row, where the uninstall button is for installed software.
-            } else if store.updatingNow.contains(item.ref.key) || store.working.contains(item.ref.key) {
-                ProgressView().controlSize(.small)
-            } else if store.updates[item.ref.key] != nil, !store.working.contains("all") {
-                Button("Update") { Task { await store.upgrade(item.ref, brew: item.package) } }
-                    .buttonStyle(.glass).controlSize(.small)
-            }
-            if item.installed, case .manual(let appName) = item.ref { otherActions(appName) }
-            PackagePills(ref: item.ref, comment: item.desc)
-            if item.installed { UninstallButton(ref: item.ref, assumeInstalled: true) } else if !item.ignored { missingActions(item) }
-        }
-        .opacity(item.ignored ? 0.7 : 1)
     }
 }
 

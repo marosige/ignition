@@ -29,13 +29,45 @@ struct ProfileChip: View {
     var showName = false
 
     var body: some View {
-        let color = state.simpleMode ? Color.green : state.color(of: name)
+        ChipFace(look: state.look(of: name), simple: state.simpleMode, dimmed: dimmed, showName: showName)
+    }
+}
+
+/// How a profile looks on a chip or in a menu, as plain values: views made from it do not watch the app's state.
+struct ProfileLook: Equatable {
+    let name: String
+    /// "Work" (or "your setup" in simple mode).
+    let title: String
+    /// "Work" (or "Saved" in simple mode), for chips and buttons.
+    let label: String
+    /// The symbol that stands for it in menus.
+    let symbol: String
+    /// Its own icon, if it has one.
+    let icon: String?
+    /// Its color, as the palette entry: two `Color`s made from the same entry do not compare equal (each holds its
+    /// own light/dark provider), and a look has to, or every chip drawn from it would redraw on every change.
+    let palette: ProfileColor
+    /// Switched on for this Mac.
+    let onMac: Bool
+
+    var color: Color { palette.color }
+}
+
+/// A profile chip drawn from its look (see `ProfileChip`).
+struct ChipFace: View {
+    let look: ProfileLook
+    let simple: Bool
+    var dimmed = false
+    var showName = false
+
+    var body: some View {
+        let color = simple ? Color.green : look.color
         HStack(spacing: 4) {
-            if state.simpleMode {
+            if simple {
                 Image(systemName: "checkmark")
                 Text("Saved")
             } else {
-                ProfileMark(name: name, showName: showName)
+                MarkFace(look: look, showName: showName)
             }
         }
         .font(.caption2.weight(.semibold))
@@ -53,20 +85,29 @@ struct ProfileMark: View {
     let name: String
     let showName: Bool
 
+    var body: some View { MarkFace(look: state.look(of: name), showName: showName) }
+}
+
+/// `ProfileMark` drawn from a profile's look.
+struct MarkFace: View {
+    let look: ProfileLook
+    let showName: Bool
+
     var body: some View {
-        HStack(spacing: 4) {
-            if let icon = state.icon(of: name) {
+        let mark = HStack(spacing: 4) {
+            if let icon = look.icon {
                 Image(systemName: icon).frame(height: 12)
             } else if !showName {
-                Text(String(name.prefix(1)).uppercased())
+                Text(String(look.name.prefix(1)).uppercased())
             }
             if showName {
-                Text(state.title(of: name)).lineLimit(1).truncationMode(.tail)
+                Text(look.title).lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: 120, alignment: .leading)
                     .fixedSize(horizontal: true, vertical: false)
             }
         }
-        .help(showName ? "" : state.title(of: name))
+        // The name is the tooltip only where it is not written out.
+        if showName { mark } else { mark.help(look.title) }
     }
 }
 
@@ -327,12 +368,31 @@ struct AddPill: View {
     let add: (String) -> Void
     var ignore: ((String) -> Void)?
 
+    var body: some View {
+        AddPillFace(looks: state.looks, simple: state.simpleMode, mainProfile: state.mainProfile, targets: targets,
+                    ignoreTargets: ignoreTargets, labelled: labelled, highlight: highlight, help: help, add: add, ignore: ignore)
+    }
+}
+
+/// `AddPill` drawn from plain values (the profiles' looks), for lists whose rows do not watch the app's state.
+struct AddPillFace: View {
+    let looks: [String: ProfileLook]
+    let simple: Bool
+    let mainProfile: String
+    let targets: [String]
+    var ignoreTargets: [String] = []
+    var labelled = false
+    var highlight = false
+    var help = "Add to a profile"
+    let add: (String) -> Void
+    var ignore: ((String) -> Void)?
+
     private var canIgnore: Bool { ignore != nil && !ignoreTargets.isEmpty }
 
     var body: some View {
-        if state.simpleMode {
+        if simple {
             if !targets.isEmpty {
-                Button { add(state.mainProfile) } label: { pill }
+                Button { add(mainProfile) } label: { pill }
                     .buttonStyle(.plain).fixedSize()
                     .help("Save it, so Apply sets it up on a Mac restored from your backup")
             }
@@ -363,17 +423,21 @@ struct AddPill: View {
         }
     }
 
+    @ViewBuilder
     private func profileLabel(_ name: String) -> some View {
-        Label(state.layers.contains(name) ? state.label(of: name) : "\(state.label(of: name)) (not on this Mac)",
-              systemImage: state.symbol(of: name))
+        if let look = looks[name] {
+            Label(look.onMac ? look.label : "\(look.label) (not on this Mac)", systemImage: look.symbol)
+        } else {
+            Text(name)
+        }
     }
 
     private var pill: some View {
         HStack(spacing: 3) {
             Image(systemName: "plus").font(.system(size: 9, weight: .bold))
-            if labelled || state.simpleMode { Text(state.simpleMode ? "Save" : "Add").font(.caption2.weight(.semibold)) }
+            if labelled || simple { Text(simple ? "Save" : "Add").font(.caption2.weight(.semibold)) }
         }
-        .padding(.horizontal, labelled || state.simpleMode ? 9 : 8).padding(.vertical, 3)
+        .padding(.horizontal, labelled || simple ? 9 : 8).padding(.vertical, 3)
         .background((highlight ? Color.orange : Color.secondary).opacity(0.15), in: .capsule)
         .overlay(Capsule().strokeBorder((highlight ? Color.orange : Color.secondary).opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
         .foregroundStyle(highlight ? Color.orange : Color.secondary)
