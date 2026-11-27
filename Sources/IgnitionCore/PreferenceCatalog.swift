@@ -75,7 +75,7 @@ public struct PrefOption: Equatable, Hashable {
 /// Settings that are not a plain `defaults` key.
 public enum PrefCustom: String {
     case timezone, networkTime, showLibrary, inputSource, defaultShell, trackpadClick, lockPassword, appearance
-    case accentColor, highlightColor
+    case accentColor, highlightColor, languages, firstWeekday, measurement
 }
 
 public enum ProcessToRestart: String { case dock = "Dock", finder = "Finder", systemUI = "SystemUIServer", controlCenter = "ControlCenter" }
@@ -227,6 +227,17 @@ public enum PreferenceCatalog {
                [.init(.bool(false), "Jump to the next page"), .init(.bool(true), "Jump to the spot that's clicked")], default: .bool(false))
         picker("general.wallpaper-tinting", .general, "Appearance", "Wallpaper tinting in windows", "Window backgrounds take on a little of the wallpaper's color.",
                domain: global, key: "AppleReduceDesktopTinting", [.init(.bool(false), "On"), .init(.bool(true), "Off")], default: .bool(false))
+        add("general.languages", .general, "Language & Region", "Preferred languages", "In order, comma separated, e.g. en-HU, hu-HU. Fully used after logging out.",
+            domain: "", key: "", .text(placeholder: "en-HU, hu-HU"), default: nil, custom: .languages)
+        add("general.region", .general, "Language & Region", "Region", "Formats of dates, times and numbers, e.g. en_HU (English in Hungary).",
+            domain: global, key: "AppleLocale", .text(placeholder: "en_HU"), default: nil)
+        add("general.first-weekday", .general, "Language & Region", "First day of the week", nil, domain: "", key: "",
+            .picker([PrefOption(.int(2), "Monday"), PrefOption(.int(1), "Sunday"), PrefOption(.int(7), "Saturday")]),
+            default: nil, custom: .firstWeekday)
+        add("general.measurement", .general, "Language & Region", "Measurement system", nil, domain: "", key: "",
+            .picker([PrefOption(.string("metric"), "Metric"), PrefOption(.string("us"), "US")]), default: nil, custom: .measurement)
+        picker("general.temperature", .general, "Language & Region", "Temperature", domain: global, key: "AppleTemperatureUnit",
+               [.init(.string("Celsius"), "Celsius (°C)"), .init(.string("Fahrenheit"), "Fahrenheit (°F)")], default: nil)
         add("finder.library", .finder, "Files", "Show the ~/Library folder", domain: "", key: "", .toggle, default: .bool(false), custom: .showLibrary)
         toggle("finder.folders-first", .finder, "Files", "Keep folders on top when sorting by name", domain: "com.apple.finder", key: "_FXSortFoldersFirst", default: false, restart: [.finder])
         toggle("finder.ext-warning", .finder, "Files", "Show warning before changing an extension", domain: "com.apple.finder", key: "FXEnableExtensionChangeWarning", default: true)

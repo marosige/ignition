@@ -146,6 +146,16 @@ public enum DefaultsService {
                 if let name, !name.isEmpty, name != "U.S." { return .string(name) }
             }
             return nil
+        case .languages:
+            guard let list = CFPreferencesCopyAppValue("AppleLanguages" as CFString, kCFPreferencesAnyApplication) as? [String], !list.isEmpty else { return nil }
+            return .string(list.joined(separator: ", "))
+        case .firstWeekday:
+            guard let days = CFPreferencesCopyAppValue("AppleFirstWeekday" as CFString, kCFPreferencesAnyApplication) as? [String: Any],
+                  let day = (days["gregorian"] as? NSNumber)?.intValue else { return nil }
+            return .int(day)
+        case .measurement:
+            guard let metric = (CFPreferencesCopyAppValue("AppleMetricUnits" as CFString, kCFPreferencesAnyApplication) as? NSNumber)?.boolValue else { return nil }
+            return .string(metric ? "metric" : "us")
         case .accentColor:
             guard let n = CFPreferencesCopyAppValue("AppleAccentColor" as CFString, kCFPreferencesAnyApplication) as? NSNumber else { return .string("multicolor") }
             return .string(accentNames[n.intValue] ?? "multicolor")
@@ -199,6 +209,17 @@ public enum DefaultsService {
             return setDefaultShell(name)
         case .appearance:
             return setAppearance(value.stringValue ?? "light")
+        case .languages:
+            let list = (value.stringValue ?? "").components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard !list.isEmpty else { return ShellResult(status: 1, out: "", err: "Name at least one language, e.g. en-US.") }
+            return Shell.run("defaults", ["write", "-g", "AppleLanguages", "-array"] + list)
+        case .firstWeekday:
+            return Shell.run("defaults", ["write", "-g", "AppleFirstWeekday", "-dict", "gregorian", "-int", String(value.intValue ?? 2)])
+        case .measurement:
+            let metric = value.stringValue != "us"
+            let units = Shell.run("defaults", ["write", "-g", "AppleMeasurementUnits", "-string", metric ? "Centimeters" : "Inches"])
+            guard units.ok else { return units }
+            return Shell.run("defaults", ["write", "-g", "AppleMetricUnits", "-bool", metric ? "true" : "false"])
         case .accentColor:
             let name = value.stringValue ?? "multicolor"
             let r = accentNames.first { $0.value == name }.map { Shell.run("defaults", ["write", "-g", "AppleAccentColor", "-int", String($0.key)]) }
@@ -271,6 +292,11 @@ public enum DefaultsService {
         case .inputSource: return Shell.run("defaults", ["delete", "com.apple.HIToolbox", "AppleEnabledInputSources"])
         case .defaultShell: return setDefaultShell("zsh")
         case .appearance: return setAppearance("light")
+        // The languages are never removed: a Mac without any would fall back to what it was set up with, which is
+        // rarely what was meant; "Reset" leaves them as they are.
+        case .languages: return ShellResult(status: 0, out: "", err: "")
+        case .firstWeekday: return deleting("AppleFirstWeekday")
+        case .measurement: _ = deleting("AppleMeasurementUnits"); return deleting("AppleMetricUnits")
         case .accentColor: let r = deleting("AppleAccentColor"); colorsChanged(); return r
         case .highlightColor: let r = deleting("AppleHighlightColor"); colorsChanged(); return r
         }
