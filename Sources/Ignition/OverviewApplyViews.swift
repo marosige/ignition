@@ -444,23 +444,25 @@ struct NavCard: View {
 
 struct ApplyView: View {
     @EnvironmentObject var state: AppState
-    @State private var running = false
-    @State private var output: [String] = []
+    // A run goes on when you leave this page and look at another one: its state lives in the app, not in this view.
+    private var run_: ApplyRun { state.applyRun }
+    private var running: Bool { get { run_.running } nonmutating set { run_.running = newValue } }
+    private var output: [String] { get { run_.output } nonmutating set { run_.output = newValue } }
+    private var results: [ApplyStep: Bool] { get { run_.results } nonmutating set { run_.results = newValue } }
+    private var runningStep: ApplyStep? { get { run_.runningStep } nonmutating set { run_.runningStep = newValue } }
+    private var stepNumber: Int { get { run_.stepNumber } nonmutating set { run_.stepNumber = newValue } }
+    private var stepTotal: Int { get { run_.stepTotal } nonmutating set { run_.stepTotal = newValue } }
+    private var currentItem: String? { get { run_.currentItem } nonmutating set { run_.currentItem = newValue } }
+    private var doneItems: Set<String> { get { run_.doneItems } nonmutating set { run_.doneItems = newValue } }
+    private var itemTotal: Int { get { run_.itemTotal } nonmutating set { run_.itemTotal = newValue } }
+    private var lastLine: Date { get { run_.lastLine } nonmutating set { run_.lastLine = newValue } }
+    private var runStarted: Date { get { run_.runStarted } nonmutating set { run_.runStarted = newValue } }
     @State private var plan: [ApplyAction]?
-    @State private var results: [ApplyStep: Bool] = [:]
     @State private var draft: Set<ApplyStep> = Set(ApplyStep.allCases)
     @State private var showOptions = false
     @State private var permissionStatus: [String: AppPermission.Status] = [:]
     // What "Before You Start" checks besides permissions; read again every few seconds, so a note goes away once it is done.
     // What is happening while Apply runs: the part, the app being installed, which are done.
-    @State private var runningStep: ApplyStep?
-    @State private var stepNumber = 0
-    @State private var stepTotal = 0
-    @State private var currentItem: String?
-    @State private var doneItems: Set<String> = []
-    @State private var itemTotal = 0
-    @State private var lastLine = Date()
-    @State private var runStarted = Date()
     @State private var now = Date()
     @State private var storeSignedIn = true
     @State private var onBattery = false

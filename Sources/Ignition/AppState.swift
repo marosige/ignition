@@ -181,6 +181,7 @@ final class AppState: ObservableObject {
                 "prefs": .pref(.desktopDock), "general": .pref(.general)]
             if let d = pages[page] { destination = d; history = [d] }
         }
+        applyRun.changed = { [weak self] in self?.objectWillChange.send() }
         // A fresh Mac has neither developer tools (no git) nor Homebrew: install them right away, so they are
         // ready by the time anything needs them. The Overview shows how far it is.
         if !AppPaths.isTestRun { Task { await installDependencies() } }
@@ -195,6 +196,8 @@ final class AppState: ObservableObject {
         /// What is missing, and why it did not install.
         case missing(String)
     }
+    /// The Apply that is running now, if any (see ApplyRun).
+    let applyRun = ApplyRun()
     @Published var dependencies: DependencyState = AppPaths.isTestRun ? .ready : .checking
     private var dependenciesTask: Task<Void, Never>?
 

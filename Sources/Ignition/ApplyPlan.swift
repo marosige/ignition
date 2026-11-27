@@ -228,3 +228,24 @@ extension AppState {
         return out
     }
 }
+
+
+/// What an Apply that is running (or just ran) is doing. Kept in the app, so leaving the Apply page and coming back
+/// shows the same progress instead of a fresh "Set Up This Mac" button.
+@MainActor
+final class ApplyRun {
+    /// Tells the views to look again (set by AppState).
+    var changed: () -> Void = {}
+
+    var running = false { didSet { changed() } }
+    var output: [String] = [] { didSet { changed() } }
+    var results: [ApplyStep: Bool] = [:] { didSet { changed() } }
+    var runningStep: ApplyStep? { didSet { changed() } }
+    var stepNumber = 0 { didSet { changed() } }
+    var stepTotal = 0 { didSet { changed() } }
+    var currentItem: String? { didSet { changed() } }
+    var doneItems: Set<String> = [] { didSet { changed() } }
+    var itemTotal = 0 { didSet { changed() } }
+    var lastLine = Date()
+    var runStarted = Date()
+}
