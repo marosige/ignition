@@ -3,18 +3,24 @@ import AppKit
 import IgnitionCore
 
 /// Finds the icon of an installed app by name, for lists that only know a Homebrew token or a title.
-@MainActor
+/// Safe to use from any thread.
 enum AppIconIndex {
-    private static var index: [String: String] = [:]
-    private static var builtAt = Date.distantPast
+    /// Read from list builders in the background too, so every access goes through the lock.
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var index: [String: String] = [:]
+    nonisolated(unsafe) private static var builtAt = Date.distantPast
+    /// Answers of the near-match search (a walk over every app), kept until the index is rebuilt.
+    nonisolated(unsafe) private static var fuzzy: [String: String?] = [:]
 
     private static func normalize(_ text: String) -> String {
         text.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
+    /// Call with the lock held.
     private static func refreshIndex() {
         if Date().timeIntervalSince(builtAt) > 30 {
             index = Dictionary(InstalledApp.scan().map { (normalize($0.name), $0.path) }, uniquingKeysWith: { first, _ in first })
+            fuzzy = [:]
             builtAt = Date()
         }
     }
@@ -22,21 +28,27 @@ enum AppIconIndex {
     /// The installed app with exactly this name ("visual-studio-code" is "Visual Studio Code"), no guessing: for
     /// saving icons, where a near match would store another app's icon under this name.
     static func exactPath(for name: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
         refreshIndex()
         return index[normalize(name)]
     }
 
     /// The path of the installed app that best matches one of the names, if any.
     static func path(for names: [String?]) -> String? {
+        lock.lock(); defer { lock.unlock() }
         refreshIndex()
         let wanted = names.compactMap { $0 }.map(normalize).filter { !$0.isEmpty }
         for name in wanted { if let path = index[name] { return path } }
+        let memoKey = wanted.joined(separator: "|")
+        if let known = fuzzy[memoKey] { return known }
         // "visual-studio-code" vs "Visual Studio Code" already match above; this catches
         // names with extra words, e.g. a cask "zoom" for "zoom.us".
+        var found: String?
         for name in wanted where name.count >= 4 {
-            if let hit = index.first(where: { $0.key.hasPrefix(name) || name.hasPrefix($0.key) && $0.key.count >= 4 }) { return hit.value }
+            if let hit = index.first(where: { $0.key.hasPrefix(name) || name.hasPrefix($0.key) && $0.key.count >= 4 }) { found = hit.value; break }
         }
-        return nil
+        fuzzy[memoKey] = found
+        return found
     }
 }
 

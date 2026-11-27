@@ -25,8 +25,18 @@ struct AppIcon: View {
     let path: String
     var size: CGFloat = 28
     var body: some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+        Image(nsImage: Self.icon(path))
             .resizable().frame(width: size, height: size)
+    }
+
+    /// Icons are asked for on every redraw of every row: each one is read once, and again after a few minutes
+    /// (an app update can bring a new one).
+    @MainActor private static var cache: [String: (date: Date, image: NSImage)] = [:]
+    @MainActor static func icon(_ path: String) -> NSImage {
+        if let hit = cache[path], Date().timeIntervalSince(hit.date) < 300 { return hit.image }
+        let image = NSWorkspace.shared.icon(forFile: path)
+        cache[path] = (Date(), image)
+        return image
     }
 }
 

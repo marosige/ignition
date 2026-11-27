@@ -126,6 +126,8 @@ final class BrewStore: ObservableObject {
     /// Tools (by id) that are on this Mac.
     @Published var toolsInstalled: Set<String> = []
     @Published var loading = false
+    /// This Mac was looked at once since launch: until then the software lists show placeholders, not "nothing".
+    @Published var hasLooked = false
     @Published var loadError: String?
     @Published var logs: [String: [String]] = [:]
     @Published var working: Set<String> = []
@@ -217,6 +219,9 @@ final class BrewStore: ObservableObject {
         if vscodeInstalled != code { vscodeInstalled = code }
         let codeAvailable = Shell.which("code") || FileManager.default.fileExists(atPath: "/Applications/Visual Studio Code.app")
         if vscodeAvailable != codeAvailable { vscodeAvailable = codeAvailable }
+        // Apps from other sources before the extension tools: the Apps & Tools list waits for them, not for those.
+        await refreshOtherApps()
+        if !hasLooked { hasLooked = true }
         let tools = await Task.detached { () -> ([String], [String: Set<String>]) in
             var present: [String] = []
             var lists: [String: Set<String>] = [:]
@@ -228,7 +233,6 @@ final class BrewStore: ObservableObject {
         }.value
         if toolsInstalled != Set(tools.0) { toolsInstalled = Set(tools.0) }
         if pluginsInstalled != tools.1 { pluginsInstalled = tools.1 }
-        await refreshOtherApps()
     }
 
     func isInstalled(_ ref: PackageRef) -> Bool {
@@ -776,7 +780,7 @@ struct BrewDiscoverView: View {
             if memory.query.isEmpty {
                 startScreen
             } else if store.loading && store.catalog.isEmpty {
-                ProgressView("Loading the Homebrew catalog…")
+                SkeletonList(rows: 8)
             } else if results.isEmpty && (!showsStore || memory.storeResults.isEmpty) {
                 ContentUnavailableView.search(text: memory.query)
             } else {
@@ -1096,97 +1100,44 @@ struct InstalledView: View {
 
     // MARK: Items
 
-    /// Everything installed on this Mac (Homebrew, App Store, apps from other sources).
-    private var thisMacItems: [SoftwareItem] {
-        if cache.version == store.dataVersion { return cache.items }
-        let built = buildThisMacItems()
-        cache.version = store.dataVersion; cache.items = built
-        return built
+    /// The list is built in the background (see `InstalledList`); this is the last one built, and for what.
+    @State private var built: InstalledList?
+    @State private var builtSelection: String?
+
+    /// What is chosen to be shown: switching it shows placeholders at once instead of the old list.
+    private var selection: String { memory.scope == "~saved" ? "saved:\(memory.profile ?? "")" : "mac" }
+
+    /// Changes whenever anything the list is made from changes, so it is built again.
+    private var buildKey: String {
+        "\(selection)#\(store.dataVersion)#\(store.catalog.count)#\(store.masInstalled.count)#\(state.planVersion)#\(state.profileNames.count)"
     }
 
-    /// The built list, kept until the data it is made from changes.
-    private final class ItemCache { var version = -1; var items: [SoftwareItem] = [] }
-    @State private var cache = ItemCache()
-
-    private func buildThisMacItems() -> [SoftwareItem] {
-        let brew = store.installed.map {
-            SoftwareItem(ref: $0.ref, name: $0.name, desc: $0.desc, source: $0.kind == .cask ? .cask : .formula, package: $0)
-        }
-        let mas = store.masEntries.map {
-            SoftwareItem(ref: .mas($0.id, $0.name), name: $0.name,
-                         desc: store.masDescriptions[$0.id] ?? "Mac App Store", source: .appStore, package: nil)
-        }
-        let other = store.otherApps.map { app in
-            SoftwareItem(ref: .manual(app.name), name: app.name,
-                         desc: store.otherMatches[app.name].map { "Installed from other sources · Homebrew has it as “\($0.token)”" } ?? "Installed from other sources",
-                         source: .other, package: nil)
-        }
-        return (brew + mas + other).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    /// Placeholders: the list for this choice is not built yet, or this Mac was not looked at yet.
+    private var showsPlaceholders: Bool {
+        if built == nil || builtSelection != selection { return true }
+        if !store.hasLooked, store.installed.isEmpty, store.masEntries.isEmpty, store.otherApps.isEmpty { return true }
+        return memory.scope == "~saved" && store.catalog.isEmpty && store.loading
     }
 
-    /// What one profile lists, installed here or not.
-    private func profileItems(_ name: String) -> [SoftwareItem] {
-        guard let pk = state.profiles[name]?.packages else { return [] }
-        func catalogEntry(_ kind: BrewPackage.Kind, _ token: String) -> BrewPackage {
-            store.catalog.first { $0.kind == kind && $0.token == token }
-                ?? store.installed.first { $0.kind == kind && $0.token == token }
-                ?? BrewPackage(kind: kind, token: token)
-        }
-        var out: [SoftwareItem] = []
-        for e in pk.casks {
-            let p = catalogEntry(.cask, e.name)
-            out.append(SoftwareItem(ref: .cask(e.name), name: p.name, desc: p.desc.isEmpty ? (e.comment ?? "") : p.desc,
-                                    source: .cask, package: p, installed: store.isInstalled(.cask(e.name))))
-        }
-        for e in pk.brews {
-            let p = catalogEntry(.formula, e.name)
-            out.append(SoftwareItem(ref: .formula(e.name), name: p.name, desc: p.desc.isEmpty ? (e.comment ?? "") : p.desc,
-                                    source: .formula, package: p, installed: store.isInstalled(.formula(e.name))))
-        }
-        for m in pk.mas {
-            out.append(SoftwareItem(ref: .mas(m.id, m.name), name: m.name,
-                                    desc: store.masDescriptions[m.id] ?? "Mac App Store", source: .appStore, package: nil,
-                                    installed: store.masInstalled.contains(m.id)))
-        }
-        for e in pk.manual {
-            out.append(SoftwareItem(ref: .manual(e.name), name: e.name, desc: "Installed from other sources",
-                                    source: .other, package: nil, installed: AppIconIndex.path(for: [e.name]) != nil))
-        }
-        return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    private func buildList() async {
+        let input = InstalledListInput(
+            scope: memory.scope, profile: memory.profile, installed: store.installed, masEntries: store.masEntries,
+            masDescriptions: store.masDescriptions, masInstalled: store.masInstalled, otherApps: store.otherApps,
+            otherMatches: store.otherMatches, catalog: store.catalog, profiles: state.profiles,
+            profileNames: state.profileNames, layers: state.layers)
+        let chosen = selection
+        let list = await Task.detached(priority: .userInitiated) { InstalledList.build(input) }.value
+        guard !Task.isCancelled else { return }
+        built = list
+        builtSelection = chosen
     }
 
-    /// What the profiles in view ignore, as list rows (a profile, or all of them once each).
-    private var ignoredItems: [SoftwareItem] {
-        guard memory.scope == "~saved" else { return [] }
-        let names = memory.profile.flatMap { state.profileNames.contains($0) ? [$0] : nil } ?? state.profileNames
-        var seen = Set<String>()
-        var out: [SoftwareItem] = []
-        for name in names {
-            for entry in state.profiles[name]?.packages.ignored ?? [] where seen.insert(entry.key).inserted {
-                guard let ref = PackageRef(ignoredKey: entry.key, title: entry.title) else { continue }
-                // A profile that lists it as well (two Macs edited it) shows it in the list, not here.
-                if let packages = state.profiles[name]?.packages, ref.contains(in: packages) { continue }
-                let package: BrewPackage? = {
-                    switch ref {
-                    case .cask(let t): return store.catalog.first { $0.kind == .cask && $0.token == t } ?? BrewPackage(kind: .cask, token: t)
-                    case .formula(let t): return store.catalog.first { $0.kind == .formula && $0.token == t } ?? BrewPackage(kind: .formula, token: t)
-                    default: return nil
-                    }
-                }()
-                let source: SoftwareSource = { switch ref { case .cask: return .cask; case .formula: return .formula; case .mas: return .appStore; default: return .other } }()
-                var desc = package?.desc ?? ""
-                if desc.isEmpty { desc = source == .appStore ? "Mac App Store" : (source == .other ? "Installed from other sources" : "") }
-                out.append(SoftwareItem(ref: ref, name: package?.name ?? entry.title, desc: desc, source: source, package: package,
-                                        installed: store.isInstalled(ref), ignored: true))
-            }
-        }
-        return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
+    private var items: [SoftwareItem] { built?.items ?? [] }
 
     /// The ignored ones the search and the source filter let through (under the "Ignored" header, below the list).
     private var ignoredShown: [SoftwareItem] {
-        guard !memory.updatesOnly, !memory.adoptableOnly else { return [] }
-        return ignoredItems.filter { item in
+        guard memory.scope == "~saved", !memory.updatesOnly, !memory.adoptableOnly else { return [] }
+        return (built?.ignored ?? []).filter { item in
             guard memory.query.isEmpty || item.name.localizedCaseInsensitiveContains(memory.query) || item.desc.localizedCaseInsensitiveContains(memory.query) else { return false }
             switch memory.sourceFilter {
             case .all: return true
@@ -1203,31 +1154,18 @@ struct InstalledView: View {
         return pk.casks.count + pk.brews.count + pk.mas.count + pk.manual.count
     }
 
-    private var items: [SoftwareItem] {
-        guard memory.scope == "~saved" else { return thisMacItems }
-        if let profile = memory.profile, state.profileNames.contains(profile) { return profileItems(profile) }
-        return allSavedItems
-    }
-
-    /// Everything any profile lists, once.
-    private var allSavedItems: [SoftwareItem] {
-        var seen = Set<String>()
-        return state.profileNames.flatMap(profileItems).filter { seen.insert($0.ref.key).inserted }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-
     /// Installed here, but in no profile at all.
     private func needsProfile(_ item: SoftwareItem) -> Bool {
-        store.isUnassigned(item.ref, state: state)
+        built?.unassigned.contains(item.ref.key) ?? false
     }
 
     /// Installed here and in a profile, but only in profiles that are switched off on this Mac.
     private func isProfileOff(_ item: SoftwareItem) -> Bool {
-        !item.ref.isIgnitionTool && store.isInAnyProfile(item.ref, state: state) && !store.isSaved(item.ref, state: state) && !store.isIgnored(item.ref, state: state)
+        built?.profileOff.contains(item.ref.key) ?? false
     }
 
     /// The tab for those: only when some profile is off here and has something installed here.
-    private var offersProfileOff: Bool { state.layers.count < state.profileNames.count && thisMacItems.contains(where: isProfileOff) }
+    private var offersProfileOff: Bool { state.layers.count < state.profileNames.count && !(built?.profileOff.isEmpty ?? true) }
 
     /// Stable order: rows never jump when you add something to a profile.
     private var filtered: [SoftwareItem] {
@@ -1255,6 +1193,55 @@ struct InstalledView: View {
     }
 
     var body: some View {
+        Group {
+            if showsPlaceholders { SkeletonList() } else { list }
+        }
+        .profileFilterBar(visible: memory.scope == "~saved", selection: $memory.profile, count: { name in
+            name.map(itemCount) ?? (built?.allSavedCount ?? 0)
+        })
+        .safeAreaBar(edge: .top, spacing: 0) {
+            // On "This Mac" the bar under the toolbar offers what there is to do.
+            if memory.scope == nil, !memory.needsProfileOnly, !memory.profileOffOnly,
+               !store.updates.isEmpty || adoptableCount > 0 || memory.updatesOnly || memory.adoptableOnly {
+                extrasBar.padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 8).frame(maxWidth: .infinity)
+            }
+        }
+        .navigationTitle("Apps & Tools")
+        // The green "Updated to …" only lives while you stay here; later the description is back.
+        .onDisappear { store.updatedTo = [:]; store.updateFailures = [:] }
+        .alert("Update failed", isPresented: Binding(get: { store.updateError != nil }, set: { if !$0 { store.updateError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(store.updateError ?? "")
+        }
+        .rememberScroll("installed")
+        .toolbar { PageToolbar {
+            ToolbarItem(placement: .principal) { scopePicker }
+            if memory.scope == nil, !memory.updatesOnly, !memory.adoptableOnly, !unsavedShown.isEmpty {
+                ToolbarItem(placement: .primaryAction) { saveAllButton }
+            }
+            if memory.updatesOnly, !store.updates.isEmpty {
+                ToolbarItem(placement: .primaryAction) { updateAllButton }
+            }
+            if memory.adoptableOnly, !adoptableShown.isEmpty || store.working.contains("adopt-all") {
+                ToolbarItem(placement: .primaryAction) { useHomebrewAllButton }
+            }
+
+        } }
+        .task(id: buildKey) { await buildList() }
+        .task {
+            // The catalog is what tells which apps from the web Homebrew can take over ("Use Homebrew").
+            // What is cached shows at once; the Mac is looked at again in the background only when the cache is old.
+            async let catalog: Void = store.loadCatalog()
+            await store.refreshIfStale()
+            await catalog
+            store.updateOtherMatches()
+            await store.checkUpdates(refresh: false, maxAge: 300)
+        }
+    }
+
+    /// The list itself, once it is built.
+    private var list: some View {
         Form {
             if memory.profileOffOnly {
                 Section {
@@ -1301,48 +1288,8 @@ struct InstalledView: View {
                 }
             }
         }
-        .profileFilterBar(visible: memory.scope == "~saved", selection: $memory.profile, count: { name in
-            name.map(itemCount) ?? allSavedItems.count
-        })
-        .safeAreaBar(edge: .top, spacing: 0) {
-            // On "This Mac" the bar under the toolbar offers what there is to do.
-            if memory.scope == nil, !memory.needsProfileOnly, !memory.profileOffOnly,
-               !store.updates.isEmpty || adoptableCount > 0 || memory.updatesOnly || memory.adoptableOnly {
-                extrasBar.padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 8).frame(maxWidth: .infinity)
-            }
-        }
-        .navigationTitle("Apps & Tools")
-        // The green "Updated to …" only lives while you stay here; later the description is back.
-        .onDisappear { store.updatedTo = [:]; store.updateFailures = [:] }
-        .alert("Update failed", isPresented: Binding(get: { store.updateError != nil }, set: { if !$0 { store.updateError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(store.updateError ?? "")
-        }
-        .rememberScroll("installed")
-        .toolbar { PageToolbar {
-            ToolbarItem(placement: .principal) { scopePicker }
-            if memory.scope == nil, !memory.updatesOnly, !memory.adoptableOnly, !unsavedShown.isEmpty {
-                ToolbarItem(placement: .primaryAction) { saveAllButton }
-            }
-            if memory.updatesOnly, !store.updates.isEmpty {
-                ToolbarItem(placement: .primaryAction) { updateAllButton }
-            }
-            if memory.adoptableOnly, !adoptableShown.isEmpty || store.working.contains("adopt-all") {
-                ToolbarItem(placement: .primaryAction) { useHomebrewAllButton }
-            }
-
-        } }
-        .task {
-            // The catalog is what tells which apps from the web Homebrew can take over ("Use Homebrew").
-            // What is cached shows at once; the Mac is looked at again in the background only when the cache is old.
-            async let catalog: Void = store.loadCatalog()
-            await store.refreshIfStale()
-            await catalog
-            store.updateOtherMatches()
-            await store.checkUpdates(refresh: false, maxAge: 300)
-        }
     }
+
 
     // MARK: Scope picker ("Show: This Mac / Base / Personal / Work")
 

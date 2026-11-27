@@ -96,7 +96,7 @@ final class AppState: ObservableObject {
     @Published var profiles: [String: Profile] = [:] { didSet { planVersion &+= 1 } }
     /// Bumped on every change of the profiles or the device: the derived values below are cached per version,
     /// because views ask for them many times per redraw (merging and hashing every time made typing sluggish).
-    private var planVersion = 0
+    private(set) var planVersion = 0
     private var cache: [String: (version: Int, value: Any)] = [:]
     private func cached<T>(_ key: String, _ make: () -> T) -> T {
         if let hit = cache[key], hit.version == planVersion, let value = hit.value as? T { return value }

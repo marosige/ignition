@@ -51,7 +51,8 @@ enum OtherAppScanner {
 extension BrewStore {
     func refreshOtherApps() async {
         let managed = Set((installed.flatMap { [$0.token, $0.name] } + masEntries.map(\.name)).map(OtherAppScanner.normalize))
-        otherApps = await Task.detached { OtherAppScanner.scan(managed: managed) }.value
+        let fresh = await Task.detached { OtherAppScanner.scan(managed: managed) }.value
+        if fresh != otherApps { otherApps = fresh }
         updateOtherMatches()
     }
 
@@ -68,7 +69,7 @@ extension BrewStore {
         for app in otherApps {
             if let package = byKey[OtherAppScanner.normalize(app.name)] { matches[app.name] = package }
         }
-        otherMatches = matches
+        if matches != otherMatches { otherMatches = matches }
     }
 
     /// Lets Homebrew take over several apps, one after the other; stops at the first one that fails.
