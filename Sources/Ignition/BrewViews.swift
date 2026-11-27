@@ -1264,6 +1264,11 @@ struct InstalledView: View {
             }
             Section {
                 ForEach(filtered) { row($0) }
+            } header: {
+                // With an Ignored part below, this part gets its own header so the two read as a pair.
+                if !ignoredShown.isEmpty, !filtered.isEmpty {
+                    Label("Included (\(filtered.count))", systemImage: "eye")
+                }
             }
             if !ignoredShown.isEmpty {
                 Section {
