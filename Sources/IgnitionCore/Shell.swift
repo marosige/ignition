@@ -33,11 +33,18 @@ public enum Shell {
         env: [String: String] = [:],
         cwd: URL? = nil,
         input: String? = nil,
+        pty: Bool = false,
         onLine: ((String) -> Void)? = nil
     ) -> ShellResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = [command] + args
+        if pty {
+            // Through a pseudo-terminal, so the tool believes it talks to a person and prints each line as it happens
+            // instead of keeping its output until it exits (Homebrew does the latter into a pipe).
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
+            process.arguments = ["-q", "/dev/null", "/usr/bin/env", command] + args
+        }
         var merged = environment
         for (k, v) in env { merged[k] = v }
         process.environment = merged
@@ -56,7 +63,8 @@ public enum Shell {
         var outBuffer = ""
 
         func flushLines(_ chunk: Data) {
-            guard let onLine, let text = String(data: chunk, encoding: .utf8) else { return }
+            guard let onLine, var text = String(data: chunk, encoding: .utf8) else { return }
+            if pty { text = Shell.cleanTerminalText(text) }
             lock.lock()
             outBuffer += text
             var lines = outBuffer.components(separatedBy: "\n")
@@ -100,9 +108,19 @@ public enum Shell {
 
         return ShellResult(
             status: process.terminationStatus,
-            out: String(data: outData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+            out: (String(data: outData, encoding: .utf8).map { pty ? Shell.cleanTerminalText($0) : $0 } ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
             err: String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         )
+    }
+
+    /// Terminal output as plain lines: colour codes removed, and a progress bar that redraws itself with "\r" no longer
+    /// turns into one very long line (only its last state is kept).
+    static func cleanTerminalText(_ text: String) -> String {
+        var out = text.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
+        out = out.replacingOccurrences(of: "\r\n", with: "\n")
+        // "10%\r20%\r30%\n" shows as its last part.
+        out = out.components(separatedBy: "\n").map { line in line.components(separatedBy: "\r").last(where: { !$0.isEmpty }) ?? "" }.joined(separator: "\n")
+        return out
     }
 
     /// Runs a shell script as administrator. The password is asked once and kept in memory.

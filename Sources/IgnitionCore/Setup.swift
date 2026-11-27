@@ -401,7 +401,7 @@ public enum Setup {
         }
         log("brew bundle…")
         let r = Privileged.withAskpass(!merged.casks.isEmpty) { sudo in
-            Shell.run("brew", ["bundle", "--file=\(AppPaths.generatedBrewfile.path)"], env: sudo, onLine: log)
+            Shell.run("brew", ["bundle", "--file=\(AppPaths.generatedBrewfile.path)"], env: sudo, pty: true, onLine: log)
         }
         var ok = r.ok
         // App Store apps: all missing ones in one go, so the password is asked once.
