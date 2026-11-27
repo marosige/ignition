@@ -124,6 +124,8 @@ final class AppState: ObservableObject {
     private var pendingMenuBar: [String: Bool] = [:]
     private(set) var someUnreadable = false
     /// What the Apply page found for the plan with this fingerprint (how many things it would do).
+    /// Settings an organization profile sets on this Mac: Apply cannot change them.
+    @Published var managedPrefs: Set<String> = []
     @Published var planCheck: (fingerprint: String, count: Int)?
     @Published var commits: [String] = []
     @Published var syncInfo: SyncInfo?
@@ -679,14 +681,17 @@ final class AppState: ObservableObject {
 
     /// Same, for callers that need the result before going on (the Apply plan).
     func reloadLive() async {
-        let values = await Task.detached(priority: .userInitiated) { () -> [String: PrefValue] in
+        let (values, managed) = await Task.detached(priority: .userInitiated) { () -> ([String: PrefValue], Set<String>) in
             var out: [String: PrefValue] = [:]
+            var forced = Set<String>()
             for def in PreferenceCatalog.all {
                 if let v = DefaultsService.read(def) { out[def.id] = v }
+                if DefaultsService.isManaged(def) { forced.insert(def.id) }
             }
-            return out
+            return (out, forced)
         }.value
         guard !Task.isCancelled else { return }
+        if managed != managedPrefs { managedPrefs = managed }
         var merged = values
         // The preference cache can lag behind a write we just made; trust our own write briefly.
         for (id, entry) in lastWritten where Date().timeIntervalSince(entry.1) < 5 { merged[id] = entry.0 }
@@ -720,6 +725,7 @@ final class AppState: ObservableObject {
     /// Settings where this Mac differs from what the switched-on profiles plan.
     var pending: [PendingChange] {
         effective.preferences.compactMap { id, value in
+            if managedPrefs.contains(id) { return nil }
             guard let def = PreferenceCatalog.byID[id], liveValue(def) != value else { return nil }
             return PendingChange(def: def, from: liveValue(def), to: value)
         }

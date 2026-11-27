@@ -195,7 +195,8 @@ extension AppState {
             }
         }
 
-        if steps.contains(.sidebar), let plan = profile.finderSidebar {
+        // Without mysides (Homebrew does not have it any more) Apply cannot set them, so it does not keep offering to.
+        if steps.contains(.sidebar), Shell.which("mysides"), let plan = profile.finderSidebar {
             let wanted = plan.map(\.name)
             if Setup.sidebarNames() != wanted {
                 out.append(ApplyAction(step: .sidebar, title: "Set the Finder favorites", detail: wanted.joined(separator: ", ")))

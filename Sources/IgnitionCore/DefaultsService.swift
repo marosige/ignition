@@ -15,6 +15,20 @@ public enum DefaultsService {
     }()
     static var demoOn: Bool { demoPrefs != nil }
 
+    /// The organization sets this one (a configuration profile, e.g. from Intune): a value written here is ignored,
+    /// so Apply cannot change it and must not keep offering to.
+    public static func isManaged(_ def: PreferenceDef) -> Bool {
+        if demoPrefs != nil { return false }
+        if def.custom == .lockPassword {
+            return ["askForPassword", "askForPasswordDelay"].contains {
+                CFPreferencesAppValueIsForced($0 as CFString, "com.apple.screensaver" as CFString)
+            }
+        }
+        if def.custom != nil || def.scope == .system || def.domain.hasPrefix("/") { return false }
+        let app: CFString = def.domain == "NSGlobalDomain" ? kCFPreferencesAnyApplication : (def.domain as CFString)
+        return CFPreferencesAppValueIsForced(def.key as CFString, app)
+    }
+
     public static func read(_ def: PreferenceDef) -> PrefValue? {
         if let demo = demoPrefs { return demo[def.id] }
         if let custom = def.custom { return readCustom(custom) }
