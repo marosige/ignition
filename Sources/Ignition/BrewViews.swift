@@ -1217,8 +1217,18 @@ struct InstalledView: View {
         let chosen = selection
         let list = await Task.detached(priority: .userInitiated) { InstalledList.build(input) }.value
         guard !Task.isCancelled else { return }
-        built = list
-        builtSelection = chosen
+        if builtSelection == chosen {
+            // Same view, new data: rows that leave fade out and the ones below slide up, in one step with the
+            // rows that stay a moment (so a leaving row never blinks out and back).
+            withAnimation(.easeInOut(duration: 0.3)) {
+                built = list
+                noteListChange()
+            }
+        } else {
+            built = list
+            builtSelection = chosen
+            noteListChange()
+        }
         store.saveSoftwareInfo(state: state)
     }
 
@@ -1373,7 +1383,7 @@ struct InstalledView: View {
             guard !Task.isCancelled else { return }
             // A pill's popover is still open: wait for it.
             if hold.open > 0 { releaseAt = Date().addingTimeInterval(1); return }
-            withAnimation { leaving = [] }
+            withAnimation(.easeInOut(duration: 0.3)) { leaving = [] }
         }
         .task {
             // The catalog is what tells which apps from the web Homebrew can take over ("Use Homebrew").
