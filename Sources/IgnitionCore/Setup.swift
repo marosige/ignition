@@ -364,13 +364,17 @@ public enum Setup {
                 }
                 log("✓ Developer tools are installed")
             }
-            log("Homebrew is not installed yet. The official installer opens in Terminal: follow it there (it asks for your Mac password).")
-            let cmd = "/bin/bash -c \\\"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\\\""
-            Shell.run("osascript", ["-e", "tell application \"Terminal\" to activate", "-e", "tell application \"Terminal\" to do script \"\(cmd)\""])
-            // Wait for it, so the steps after this one (Dock, Finder favorites) find their tools.
-            guard waitForHomebrew(log: log) else {
-                log("✗ Homebrew did not finish within 30 minutes. Run Apply again once the installer in Terminal is done.")
-                return false
+            log("Installing Homebrew… one moment, this takes a few minutes.")
+            if !Brew.install(log: log) {
+                // No password given, or the installer failed: the official installer in Terminal still works.
+                log("Homebrew did not install by itself. The official installer opens in Terminal: follow it there (it asks for your Mac password).")
+                let cmd = "/bin/bash -c \\\"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\\\""
+                Shell.run("osascript", ["-e", "tell application \"Terminal\" to activate", "-e", "tell application \"Terminal\" to do script \"\(cmd)\""])
+                // Wait for it, so the steps after this one (Dock, Finder favorites) find their tools.
+                guard waitForHomebrew(log: log) else {
+                    log("✗ Homebrew did not finish within 30 minutes. Run Apply again once the installer in Terminal is done.")
+                    return false
+                }
             }
             log("✓ Homebrew is installed")
         }

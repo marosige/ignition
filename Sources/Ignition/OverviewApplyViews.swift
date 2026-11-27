@@ -528,7 +528,7 @@ struct ApplyView: View {
             items.append(("bag", "Sign in to the App Store first, so App Store apps can be installed.", nil))
         }
         if !Brew.isInstalled, plan?.contains(where: { $0.title == "Install Homebrew" }) == true {
-            items.append(("terminal", "Homebrew is missing on this Mac, so Ignition installs it first. Its installer opens in Terminal and asks for your Mac password. Ignition waits for it.", nil))
+            items.append(("terminal", "Homebrew is missing on this Mac, so Ignition installs it first. It asks for your Mac password once.", nil))
         }
         if firstRun, plan?.isEmpty == false {
             items.append(("powerplug", "Keep the Mac connected to power and the internet. Installing many apps can take a while.", nil))

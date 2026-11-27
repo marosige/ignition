@@ -116,7 +116,7 @@ extension AppState {
             for e in own.brews where !wantedBrews.contains(e.name) { wantedBrews.append(e.name) }
             if !Brew.isInstalled {
                 out.append(ApplyAction(step: .packages, title: "Install Homebrew",
-                                       detail: "needed for everything below (opens the official installer in Terminal)"))
+                                       detail: "needed for everything below (Ignition installs it for you)"))
                 for n in wantedCasks { out.append(ApplyAction(step: .packages, title: n, detail: "app (Homebrew cask)", symbol: "app.fill")) }
                 for n in wantedBrews { out.append(ApplyAction(step: .packages, title: n, detail: "command line tool", symbol: "terminal.fill")) }
             } else {

@@ -26,6 +26,20 @@ public enum Brew {
     }
     public static var isInstalled: Bool { executable != nil }
 
+    /// Runs the official Homebrew installer without Terminal. The installer asks for administrator rights through
+    /// the same password Ignition already knows how to ask for (`SUDO_ASKPASS`), so nothing is typed anywhere else.
+    /// Returns false when it failed or no password was given.
+    public static func install(log: @escaping (String) -> Void) -> Bool {
+        if isInstalled { return true }
+        let script = "curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh | /bin/bash"
+        let r = Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { sudo in
+            var env = sudo
+            env["NONINTERACTIVE"] = "1"
+            return Shell.run("/bin/bash", ["-c", script], env: env, onLine: log)
+        }
+        return r.ok && isInstalled
+    }
+
     // MARK: Catalog
 
     private struct RawFormula: Decodable {
