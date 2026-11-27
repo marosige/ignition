@@ -132,8 +132,8 @@ struct ExtensionsView: View {
             // What to know about this tool comes first, under its title.
             if !present {
                 InfoBox("\(tool.title) is not installed on this Mac. Apply installs its extensions once it is.")
-            } else if !tool.canListInstalled {
-                InfoBox("\(tool.title) doesn't report its installed plugins. Add the ones you want here; remove them in \(tool.title).")
+            } else if !tool.canUninstall {
+                InfoBox("This Mac lists the plugins installed in \(tool.title). Ignition installs the ones a profile lists; remove a plugin in \(tool.title) itself.")
             }
             addRow(tool)
             ForEach(names, id: \.self) { name in row(tool, name, toolPresent: present) }
@@ -189,10 +189,19 @@ struct ExtensionsView: View {
     private func row(_ tool: ExtensionTool, _ name: String, toolPresent: Bool) -> some View {
         let r = ref(tool, name)
         let key = tool.id + ":" + name
-        let installed = tool.canListInstalled ? store.isInstalled(r) : done.contains(key)
+        let installed = store.isInstalled(r) || done.contains(key)
+        // JetBrains plugins have a name besides their id ("Mercurial" for hg4idea): the name, with the id under it.
+        let title = store.pluginTitles[tool.id]?[name.lowercased()].flatMap { $0.lowercased() == name.lowercased() ? nil : $0 }
         return HStack(spacing: 10) {
             Image(systemName: tool.symbol).frame(width: 22).foregroundStyle(.blue)
-            Text(name)
+            if let title {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                    Text(name).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+            } else {
+                Text(name)
+            }
             Spacer()
             PackagePills(ref: r)
             // One fixed column at the end: uninstall for what is installed, install for what is missing.
@@ -200,7 +209,7 @@ struct ExtensionsView: View {
                 if installing.contains(key) {
                     ProgressView().controlSize(.small)
                 } else if installed {
-                    if tool.canListInstalled { UninstallButton(ref: r, assumeInstalled: true) } else { Color.clear }
+                    if tool.canUninstall { UninstallButton(ref: r, assumeInstalled: true) } else { Color.clear }
                 } else {
                     Button {
                         installing.insert(key)

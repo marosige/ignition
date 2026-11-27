@@ -146,7 +146,7 @@ extension AppState {
         }
 
         if steps.contains(.packages) {
-            // Cursor, VSCodium: the tool can list what it has. (JetBrains IDEs cannot, so they are not planned.)
+            // Cursor, VSCodium (from their command line) and JetBrains IDEs (from their plugins folder): what is missing.
             for tool in ExtensionTool.all where tool.id != "vscode" && tool.canListInstalled {
                 let wanted = profile.packages.extensions[tool.id] ?? []
                 guard !wanted.isEmpty, let have = tool.listInstalled() else { continue }

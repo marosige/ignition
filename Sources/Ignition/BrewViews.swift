@@ -202,6 +202,8 @@ final class BrewStore: ObservableObject {
     }
     /// Installed extensions per tool id, lowercased (only tools that can say).
     @Published var pluginsInstalled: [String: Set<String>] = [:]
+    /// Their names, per tool id: id (lowercased) to name (JetBrains plugins have one besides the id).
+    @Published var pluginTitles: [String: [String: String]] = [:]
     /// Tools (by id) that are on this Mac.
     @Published var toolsInstalled: Set<String> = []
     @Published var loading = false
@@ -312,17 +314,19 @@ final class BrewStore: ObservableObject {
         await refreshOtherApps()
         if !hasLooked { hasLooked = true }
         saveSnapshot()
-        let tools = await Task.detached { () -> ([String], [String: Set<String>]) in
+        let tools = await Task.detached { () -> ([String], [String: [String: String]]) in
             var present: [String] = []
-            var lists: [String: Set<String>] = [:]
+            var lists: [String: [String: String]] = [:]
             for tool in ExtensionTool.all where tool.isInstalled {
                 present.append(tool.id)
-                if tool.id != "vscode", let list = tool.listInstalled() { lists[tool.id] = list }
+                if tool.id != "vscode", let list = tool.listInstalledWithNames() { lists[tool.id] = list }
             }
             return (present, lists)
         }.value
         if toolsInstalled != Set(tools.0) { toolsInstalled = Set(tools.0) }
-        if pluginsInstalled != tools.1 { pluginsInstalled = tools.1 }
+        let plugins = tools.1.mapValues { Set($0.keys) }
+        if pluginsInstalled != plugins { pluginsInstalled = plugins }
+        if pluginTitles != tools.1 { pluginTitles = tools.1 }
     }
 
     func isInstalled(_ ref: PackageRef) -> Bool {
