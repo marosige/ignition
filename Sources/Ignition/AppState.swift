@@ -122,7 +122,7 @@ final class AppState: ObservableObject {
     @Published var menuBar: MenuBarAccess?
     private var menuBarTask: Task<Void, Never>?
     private var pendingMenuBar: [String: Bool] = [:]
-    private var someUnreadable = false
+    private(set) var someUnreadable = false
     /// What the Apply page found for the plan with this fingerprint (how many things it would do).
     @Published var planCheck: (fingerprint: String, count: Int)?
     @Published var commits: [String] = []

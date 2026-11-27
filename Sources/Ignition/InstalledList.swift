@@ -18,6 +18,8 @@ struct InstalledListInput {
     let profiles: [String: Profile]
     let profileNames: [String]
     let layers: [String]
+    /// Names and descriptions saved with the profiles: used where the catalog does not say.
+    let savedInfo: [String: SoftwareInfo]
 }
 
 /// The built list, with what the filters ask about each row worked out in advance.
@@ -88,6 +90,7 @@ struct InstalledList {
             case .vscode, .plugin: return false
             }
         }
+        func nonEmpty(_ text: String?) -> String? { text.flatMap { $0.isEmpty ? nil : $0 } }
         func sorted(_ items: [SoftwareItem]) -> [SoftwareItem] {
             items.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         }
@@ -98,7 +101,7 @@ struct InstalledList {
         }
         let mas = input.masEntries.map {
             SoftwareItem(ref: .mas($0.id, $0.name), name: $0.name,
-                         desc: input.masDescriptions[$0.id] ?? "Mac App Store", source: .appStore, package: nil)
+                         desc: input.masDescriptions[$0.id] ?? nonEmpty(input.savedInfo["mas:\($0.id)"]?.desc) ?? "Mac App Store", source: .appStore, package: nil)
         }
         let other = input.otherApps.map { app in
             SoftwareItem(ref: .manual(app.name), name: app.name,
@@ -114,7 +117,10 @@ struct InstalledList {
         guard input.scope == "~saved" else { out.items = thisMac; return out }
 
         func entry(_ kind: BrewPackage.Kind, _ token: String) -> BrewPackage {
-            catalog["\(kind.rawValue):\(token)"] ?? BrewPackage(kind: kind, token: token)
+            let key = "\(kind.rawValue):\(token)"
+            if let known = catalog[key] { return known }
+            let info = input.savedInfo[key]
+            return BrewPackage(kind: kind, token: token, name: info?.name, desc: info?.desc ?? "")
         }
         func profileItems(_ name: String) -> [SoftwareItem] {
             guard let pk = input.profiles[name]?.packages else { return [] }
@@ -136,7 +142,7 @@ struct InstalledList {
                                           source: .formula, package: p, installed: isInstalled(.formula(e.name))))
             }
             for m in pk.mas {
-                items.append(SoftwareItem(ref: .mas(m.id, m.name), name: m.name, desc: input.masDescriptions[m.id] ?? "Mac App Store",
+                items.append(SoftwareItem(ref: .mas(m.id, m.name), name: m.name, desc: input.masDescriptions[m.id] ?? nonEmpty(input.savedInfo["mas:\(m.id)"]?.desc) ?? "Mac App Store",
                                           source: .appStore, package: nil, installed: input.masInstalled.contains(m.id)))
             }
             for e in pk.manual {

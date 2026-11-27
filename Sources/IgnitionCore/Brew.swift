@@ -44,9 +44,11 @@ public enum Brew {
     }
 
     /// Downloads (and caches for a day) the public Homebrew indexes.
-    public static func loadCatalog(forceRefresh: Bool = false) async throws -> [BrewPackage] {
-        async let formulae = fetch("formula", refresh: forceRefresh)
-        async let casks = fetch("cask", refresh: forceRefresh)
+    /// The catalog from Homebrew's site, kept on disk. `maxAge`: how old the kept copy may be (`.infinity`: any age,
+    /// downloaded only when there is none).
+    public static func loadCatalog(forceRefresh: Bool = false, maxAge: TimeInterval = 86_400) async throws -> [BrewPackage] {
+        async let formulae = fetch("formula", refresh: forceRefresh, maxAge: maxAge)
+        async let casks = fetch("cask", refresh: forceRefresh, maxAge: maxAge)
         let (f, c) = try await (formulae, casks)
         let decoder = JSONDecoder()
         let rawF = try decoder.decode([RawFormula].self, from: f)
@@ -64,12 +66,23 @@ public enum Brew {
         return out
     }
 
-    private static func fetch(_ kind: String, refresh: Bool) async throws -> Data {
+    /// How old the kept catalog is (nil: there is none).
+    public static func catalogAge() -> TimeInterval? {
+        let ages = ["formula", "cask"].map { kind -> TimeInterval? in
+            let path = AppPaths.cache.appendingPathComponent("\(kind).json").path
+            guard let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { return nil }
+            return Date().timeIntervalSince(date)
+        }
+        guard let a = ages[0], let b = ages[1] else { return nil }
+        return max(a, b)
+    }
+
+    private static func fetch(_ kind: String, refresh: Bool, maxAge: TimeInterval) async throws -> Data {
         let file = AppPaths.cache.appendingPathComponent("\(kind).json")
         if !refresh,
            let attrs = try? FileManager.default.attributesOfItem(atPath: file.path),
            let date = attrs[.modificationDate] as? Date,
-           Date().timeIntervalSince(date) < 86_400,
+           Date().timeIntervalSince(date) < maxAge,
            let data = try? Data(contentsOf: file) {
             return data
         }

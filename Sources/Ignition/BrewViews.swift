@@ -130,6 +130,72 @@ final class BrewStore: ObservableObject {
     }
     /// The other way round: cask token to the apps from the web it has.
     private(set) var webAppsByCask: [String: [String]] = [:]
+    /// Names and descriptions saved with the profiles (see `SoftwareInfoStore`).
+    @Published var savedInfo: [String: SoftwareInfo] = [:] { didSet { dataVersion &+= 1 } }
+    private var infoTask: Task<Void, Never>?
+    private var snapshotTask: Task<Void, Never>?
+
+    /// Starts with what this Mac had last time, so the lists show at once; they are read again in the background.
+    init() {
+        guard let snapshot = SoftwareSnapshot.load() else { return }
+        installed = snapshot.installed.map(\.package)
+        masEntries = snapshot.mas
+        masInstalled = Set(snapshot.mas.map(\.id))
+        masDescriptions = snapshot.masDescriptions
+        otherApps = snapshot.otherApps.map { OtherApp(name: $0.name, path: $0.path) }
+        otherMatches = snapshot.otherMatches.mapValues(\.package)
+        var byCask: [String: [String]] = [:]
+        for (app, cask) in otherMatches { byCask[cask.token, default: []].append(app) }
+        webAppsByCask = byCask.mapValues { $0.sorted() }
+    }
+
+    /// Keeps what was just read from this Mac for the next launch (written in the background, a moment later).
+    private func saveSnapshot() {
+        snapshotTask?.cancel()
+        snapshotTask = Task {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            let snapshot = SoftwareSnapshot(
+                installed: installed.map(SoftwareSnapshot.Package.init), mas: masEntries, masDescriptions: masDescriptions,
+                otherApps: otherApps.map { .init(name: $0.name, path: $0.path) },
+                otherMatches: otherMatches.mapValues(SoftwareSnapshot.Package.init))
+            await Task.detached(priority: .utility) { snapshot.save() }.value
+        }
+    }
+
+    /// Reads the names and descriptions saved with the profiles (another Mac may have added some).
+    func reloadSavedInfo() async {
+        let info = await Task.detached(priority: .utility) { SoftwareInfoStore.load() }.value
+        if info != savedInfo { savedInfo = info }
+    }
+
+    /// Saves the names and descriptions of what the profiles list, a moment after the lists settle.
+    func saveSoftwareInfo(state: AppState) {
+        infoTask?.cancel()
+        infoTask = Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled, !state.profiles.isEmpty, !state.someUnreadable else { return }
+            let catalog = self.catalog, installed = self.installed, mas = masEntries, descriptions = masDescriptions
+            let profiles = Array(state.profiles.values), saved = savedInfo
+            let info = await Task.detached(priority: .utility) { () -> [String: SoftwareInfo] in
+                var byID: [String: BrewPackage] = [:]
+                for p in catalog { byID[p.id] = p }
+                for p in installed where byID[p.id] == nil { byID[p.id] = p }
+                let masNames = Dictionary(mas.map { ("mas:\($0.id)", $0.name) }, uniquingKeysWith: { a, _ in a })
+                let merged = SoftwareInfoStore.merged(saved: saved, profiles: profiles) { key in
+                    if let p = byID[key] { return SoftwareInfo(name: p.name, desc: p.desc) }
+                    if key.hasPrefix("mas:"), let id = Int(key.dropFirst(4)), let name = masNames[key] ?? saved[key]?.name {
+                        return SoftwareInfo(name: name, desc: descriptions[id] ?? "")
+                    }
+                    return nil
+                }
+                SoftwareInfoStore.save(merged)
+                return merged
+            }.value
+            guard !Task.isCancelled else { return }
+            if info != savedInfo { savedInfo = info }
+        }
+    }
     /// Installed extensions per tool id, lowercased (only tools that can say).
     @Published var pluginsInstalled: [String: Set<String>] = [:]
     /// Tools (by id) that are on this Mac.
@@ -157,6 +223,8 @@ final class BrewStore: ObservableObject {
 
     func loadMasDescription(_ id: Int) async {
         guard masDescriptionRequested.insert(id).inserted else { return }
+        // Saved with the profiles already: no need to ask the App Store.
+        if let saved = savedInfo["mas:\(id)"]?.desc, !saved.isEmpty { return }
         guard let text = await AppStoreCatalog.lookup(id: id)?.description else { return }
         masDescriptions[id] = text.replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -174,9 +242,16 @@ final class BrewStore: ObservableObject {
         guard catalog.isEmpty || force else { return }
         loading = true
         defer { loading = false }
-        do { catalog = try await Brew.loadCatalog(forceRefresh: force); loadError = nil }
+        // The kept copy is used whatever its age; an old one is replaced in the background.
+        do { catalog = try await Brew.loadCatalog(forceRefresh: force, maxAge: .infinity); loadError = nil }
         catch { loadError = error.localizedDescription }
         updateOtherMatches()
+        if !force, (Brew.catalogAge() ?? 0) > 86_400 {
+            Task { [weak self] in
+                guard let fresh = try? await Brew.loadCatalog(forceRefresh: true), let self else { return }
+                if fresh != self.catalog { self.catalog = fresh; self.updateOtherMatches() }
+            }
+        }
     }
 
     /// Only what changed is stored: an unchanged list does not touch the screen, a changed one lets the rows that
@@ -213,6 +288,7 @@ final class BrewStore: ObservableObject {
     }
 
     private func readEverything() async {
+        await reloadSavedInfo()
         await refreshInstalled()
         let result = await Task.detached { () -> ([MasEntry], Set<String>) in
             let mas = Mas.isInstalled ? Mas.installed() : []
@@ -231,6 +307,7 @@ final class BrewStore: ObservableObject {
         // Apps from other sources before the extension tools: the Apps & Tools list waits for them, not for those.
         await refreshOtherApps()
         if !hasLooked { hasLooked = true }
+        saveSnapshot()
         let tools = await Task.detached { () -> ([String], [String: Set<String>]) in
             var present: [String] = []
             var lists: [String: Set<String>] = [:]
@@ -1131,12 +1208,13 @@ struct InstalledView: View {
             scope: memory.scope, profile: memory.profile, installed: store.installed, masEntries: store.masEntries,
             masDescriptions: store.masDescriptions, masInstalled: store.masInstalled, otherApps: store.otherApps,
             otherMatches: store.otherMatches, catalog: store.catalog, profiles: state.profiles,
-            profileNames: state.profileNames, layers: state.layers)
+            profileNames: state.profileNames, layers: state.layers, savedInfo: store.savedInfo)
         let chosen = selection
         let list = await Task.detached(priority: .userInitiated) { InstalledList.build(input) }.value
         guard !Task.isCancelled else { return }
         built = list
         builtSelection = chosen
+        store.saveSoftwareInfo(state: state)
     }
 
     private var items: [SoftwareItem] { built?.items ?? [] }
