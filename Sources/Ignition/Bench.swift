@@ -126,8 +126,9 @@ enum Bench {
                     window.order(.below, relativeTo: 0)
                 }
                 let page = ProcessInfo.processInfo.environment["IGNITION_BENCH_SHOT"] ?? ""
-                let pages: [String: Destination] = ["dotfiles": .dotfiles, "general": .pref(.general), "wallpaper": .wallpaper]
+                let pages: [String: Destination] = ["dotfiles": .dotfiles, "general": .pref(.general), "wallpaper": .wallpaper, "wallpaper-profile": .wallpaper]
                 if let destination = pages[page] {
+                    if page.hasSuffix("-profile") { state.workspaceThisMac = false }
                     state.navigate(to: destination)
                     await shot(page)
                     NSApp.terminate(nil)
