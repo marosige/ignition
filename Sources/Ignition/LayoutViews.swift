@@ -618,7 +618,9 @@ struct LoginAppsView: View {
                 Text("Open at login").listTitle()
             }
             Section {
-                optionRow("Remove other login items", "Apply removes the login items on this Mac that are not in this list.",
+                optionRow("Remove other login items", state.simpleMode
+                          ? "Apply removes the login items on this Mac that are not in this list."
+                          : "Apply removes the login items that no profile on the Mac lists (the apps of all its profiles stay). On in one profile, it counts for the whole Mac.",
                           symbol: "minus.circle", isOn: Binding(
                     get: { state.editing.startup.removeOthers },
                     set: { on in update { $0.startup.removeOthers = on } }))
