@@ -81,22 +81,48 @@ extension BrewStore {
         working.remove("adopt-all")
     }
 
-    /// A profile that listed the app as one from the web lists it as the Homebrew app now (the comment stays),
+    /// A profile that listed an app as one from the web lists it as the Homebrew app now (the comment stays),
     /// so it is not left behind as an app that is "not installed".
-    private func moveToHomebrew(_ webNames: [String], as package: BrewPackage, state: AppState) {
-        guard !webNames.isEmpty else { return }
+    private func moveToHomebrew(_ pairs: [(web: String, package: BrewPackage)], state: AppState) {
+        guard !pairs.isEmpty else { return }
         for name in state.profileNames {
             guard var profile = state.profiles[name] else { continue }
-            let listed = profile.packages.manual.filter { entry in webNames.contains(entry.name) }
-            guard !listed.isEmpty else { continue }
-            profile.packages.manual.removeAll { entry in webNames.contains(entry.name) }
-            if !profile.packages.casks.contains(where: { $0.name == package.token }) {
-                let comment = listed.compactMap(\.comment).first(where: { !$0.isEmpty })
-                profile.packages.casks.append(PackageEntry(name: package.token, comment: comment ?? (package.desc.isEmpty ? nil : package.desc)))
+            var changed = false
+            for pair in pairs {
+                let listed = profile.packages.manual.filter { $0.name == pair.web }
+                guard !listed.isEmpty else { continue }
+                profile.packages.manual.removeAll { $0.name == pair.web }
+                if !profile.packages.casks.contains(where: { $0.name == pair.package.token }) {
+                    let comment = listed.compactMap(\.comment).first(where: { !$0.isEmpty })
+                    profile.packages.casks.append(PackageEntry(name: pair.package.token,
+                                                               comment: comment ?? (pair.package.desc.isEmpty ? nil : pair.package.desc)))
+                }
+                changed = true
             }
-            state.profiles[name] = profile
-            state.persist(name)
+            if changed { state.profiles[name] = profile; state.persist(name) }
         }
+    }
+
+    /// Apps that Homebrew manages here already, though a profile still lists them as apps from the web (taken over
+    /// by an earlier version, or with `brew` in the terminal): the profile lists the Homebrew app instead.
+    func reconcileWebEntries(state: AppState) {
+        let casks = installed.filter { $0.kind == .cask }
+        guard !casks.isEmpty else { return }
+        var byKey: [String: BrewPackage] = [:]
+        for package in casks {
+            byKey[OtherAppScanner.normalize(package.token)] = package
+            let nameKey = OtherAppScanner.normalize(package.name)
+            if byKey[nameKey] == nil { byKey[nameKey] = package }
+        }
+        var pairs: [(web: String, package: BrewPackage)] = []
+        for name in state.profileNames {
+            for entry in state.profiles[name]?.packages.manual ?? [] {
+                if let package = byKey[OtherAppScanner.normalize(entry.name)], !pairs.contains(where: { $0.web == entry.name }) {
+                    pairs.append((entry.name, package))
+                }
+            }
+        }
+        moveToHomebrew(pairs, state: state)
     }
 
     /// Lets Homebrew take over an app that is already installed.
@@ -113,7 +139,7 @@ extension BrewStore {
         if missing { state.status = nil }
         working.remove(key)
         if result.ok {
-            moveToHomebrew(webNames, as: package, state: state)
+            moveToHomebrew(webNames.map { (web: $0, package: package) }, state: state)
             await refreshEverything()
             return true
         }

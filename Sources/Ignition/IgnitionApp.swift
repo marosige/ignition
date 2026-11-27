@@ -132,6 +132,7 @@ struct ContentView: View {
             if state.hasConfig { _ = await state.computeApplyPlan() }
             await state.checkSync()
             await software
+            store.reconcileWebEntries(state: state)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task {
