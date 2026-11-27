@@ -253,7 +253,7 @@ public enum Brew {
     @discardableResult
     public static func adopt(_ p: BrewPackage) -> ShellResult {
         if let failure = ensureInstalled() { return failure }
-        Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
+        return Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
             Shell.run("brew", ["install", "--cask", "--adopt", p.token], env: env)
         }
     }
@@ -261,7 +261,7 @@ public enum Brew {
     @discardableResult
     public static func install(_ p: BrewPackage, log: @escaping (String) -> Void) -> ShellResult {
         if let failure = ensureInstalled(log: log) { return failure }
-        Privileged.withRequiredAskpass(p.kind == .cask, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
+        return Privileged.withRequiredAskpass(p.kind == .cask, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
             Shell.run("brew", ["install"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], env: env, onLine: log)
         }
     }
