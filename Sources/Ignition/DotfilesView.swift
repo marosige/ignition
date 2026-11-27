@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import IgnitionCore
 
 struct DotfilesView: View {
@@ -7,6 +8,8 @@ struct DotfilesView: View {
     @State private var entries: [DotfileEntry] = []
     @State private var suggestions: [String] = []
     @State private var message: String?
+    /// Which profiles have each listed file (a file can be in several, like an app).
+    @State private var owners: [String: [String]] = [:]
 
     var body: some View {
         List {
@@ -57,6 +60,7 @@ struct DotfilesView: View {
         let own = state.profiles[name]?.copyFiles ?? []
         entries = Dotfiles.scan(profiles: [name], copyFiles: own)
             .sorted { $0.relativePath.localizedCaseInsensitiveCompare($1.relativePath) == .orderedAscending }
+        owners = Dictionary(uniqueKeysWithValues: entries.map { ($0.relativePath, Dotfiles.profiles(having: $0.relativePath, among: state.profileNames)) })
         // Not suggested when it is already tracked by a profile this Mac follows or by the one being edited.
         // A profile this Mac does not follow (say Work on a private Mac) does not count: the file here may be
         // a different one (another git email) and is worth tracking for the profiles that are used here.
@@ -89,7 +93,7 @@ struct DotfilesView: View {
     private func savedRow(_ entry: DotfileEntry) -> some View {
         let fine = entry.state == .linked || entry.state == .copied
         return HStack(spacing: 12) {
-            FileTile(copy: entry.copy, dimmed: entry.state == .missing)
+            FileTile(kind: FileKind(entry.relativePath), copy: entry.copy, dimmed: entry.state == .missing)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(fileName(entry.relativePath)).font(.headline)
@@ -104,40 +108,28 @@ struct DotfilesView: View {
                     .help(entry.state == .conflict ? "Put the saved file here; the file on this Mac is backed up first"
                           : entry.copy ? "Copy the saved file into your home folder" : "Link the saved file into your home folder")
             }
+            profilePills(entry)
             moreMenu {
-                Button { NSWorkspace.shared.open(entry.source) } label: { Label("Open in Editor", systemImage: "square.and.pencil") }
+                Button { openInEditor(entry.source) } label: { Label("Open in Editor", systemImage: "square.and.pencil") }
                 Button { NSWorkspace.shared.activateFileViewerSelecting([entry.source]) } label: { Label("Show in Finder", systemImage: "folder") }
                 Divider()
                 Picker(selection: Binding(
                     get: { entry.copy },
                     set: { copy in
-                        state.setCopy(entry.relativePath, copy: copy, in: entry.profile)
+                        state.setCopy(entry.relativePath, copy: copy, inEach: owners[entry.relativePath] ?? [entry.profile])
                         reload()
                     })) {
                     Label("Link to the Saved File", systemImage: "link").tag(false)
                     Label("Copy into the Home Folder", systemImage: "doc.on.doc").tag(true)
                 } label: { Text("In Your Home Folder") }
                 .pickerStyle(.inline)
-                let others = state.profileNames.filter { $0 != entry.profile }
-                if !others.isEmpty {
-                    Menu {
-                        ForEach(others, id: \.self) { target in
-                            Button {
-                                run {
-                                    try Dotfiles.move(entry, to: target)
-                                    state.setCopy(entry.relativePath, copy: entry.copy, in: target)
-                                }
-                            } label: { Label(state.title(of: target), systemImage: state.symbol(of: target)) }
-                        }
-                    } label: { Label("Move to Profile", systemImage: "arrow.left.arrow.right") }
-                }
                 Divider()
+                let alsoIn = (owners[entry.relativePath] ?? []).filter { $0 != entry.profile }
                 Button(role: .destructive) {
-                    run {
-                        try Dotfiles.remove(entry)
-                        state.setCopy(entry.relativePath, copy: false, in: entry.profile)
-                    }
-                } label: { Label("Stop Tracking", systemImage: "minus.circle") }
+                    run { try exclude(entry.relativePath, from: entry.profile) }
+                } label: {
+                    Label(alsoIn.isEmpty ? "Stop Tracking" : "Remove from \(state.title(of: entry.profile))", systemImage: "minus.circle")
+                }
             }
         }
     }
@@ -146,7 +138,7 @@ struct DotfilesView: View {
     private func suggestionRow(_ rel: String) -> some View {
         let url = URL(fileURLWithPath: AppPaths.home + "/" + rel)
         return HStack(spacing: 12) {
-            FileTile(copy: nil, dimmed: true)
+            FileTile(kind: FileKind(rel), copy: nil, dimmed: true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(fileName(rel)).font(.headline)
                 Text("~/" + rel).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
@@ -155,10 +147,64 @@ struct DotfilesView: View {
             Button("Save") { track(url) }.buttonStyle(.glass).controlSize(.small)
                 .help("Save it in \(state.title(of: state.device.editingProfile))")
             moreMenu {
-                Button { NSWorkspace.shared.open(url) } label: { Label("Open in Editor", systemImage: "square.and.pencil") }
+                Button { openInEditor(url) } label: { Label("Open in Editor", systemImage: "square.and.pencil") }
                 Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: { Label("Show in Finder", systemImage: "folder") }
             }
         }
+    }
+
+    /// Opens the file in the text editor, whatever kind of file it is: opening it the usual way would run a script
+    /// (a shell script opens in Terminal and runs).
+    private func openInEditor(_ url: URL) {
+        if let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText) {
+            NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+    }
+
+    // MARK: Profiles of a file
+
+    /// The profiles that have the file, and the + to put it in another one (like a row of Apps & Tools).
+    private func profilePills(_ entry: DotfileEntry) -> some View {
+        let have = owners[entry.relativePath] ?? [entry.profile]
+        return HStack(spacing: 5) {
+            ForEach(have, id: \.self) { name in
+                DotfilePill(entry: entry, profile: name, owners: have) { included in apply(entry, included: included) }
+            }
+            AddPill(targets: state.profileNames.filter { !have.contains($0) }, help: "Add to another profile") { name in
+                run {
+                    try Dotfiles.include(entry, in: name)
+                    state.setCopy(entry.relativePath, copy: entry.copy, inEach: have + [name])
+                }
+            }
+        }
+    }
+
+    /// Puts the file in exactly these profiles.
+    private func apply(_ entry: DotfileEntry, included: Set<String>) {
+        let have = owners[entry.relativePath] ?? [entry.profile]
+        guard !included.isEmpty || !have.isEmpty else { return }
+        run {
+            for name in state.profileNames where included.contains(name) && !have.contains(name) {
+                try Dotfiles.include(entry, in: name)
+            }
+            for name in have where !included.contains(name) {
+                try exclude(entry.relativePath, from: name)
+            }
+            state.setCopy(entry.relativePath, copy: entry.copy, inEach: Array(included))
+        }
+    }
+
+    /// Takes the file out of one profile. The home folder keeps a link to it when another profile still has it
+    /// (one this Mac follows first).
+    private func exclude(_ relativePath: String, from profile: String) throws {
+        guard let entry = Dotfiles.scan(profiles: [profile], copyFiles: state.profiles[profile]?.copyFiles ?? [])
+            .first(where: { $0.relativePath == relativePath }) else { return }
+        let rest = Dotfiles.profiles(having: relativePath, among: state.profileNames).filter { $0 != profile }
+        let next = rest.first(where: state.layers.contains) ?? rest.first
+        try Dotfiles.exclude(entry, fallback: next.map { AppPaths.dotfilesDir($0).appendingPathComponent(relativePath) })
+        if rest.isEmpty { state.setCopy(relativePath, copy: false, inEach: []) }
     }
 
     /// The "…" at the end of a row.
@@ -217,6 +263,7 @@ struct DotfilesView: View {
 /// A file as a tile, like an app's icon in Apps & Tools: a document, with a small mark for how it gets into the home
 /// folder (a link, or a copy).
 private struct FileTile: View {
+    let kind: FileKind
     /// nil: not saved yet (no mark).
     let copy: Bool?
     var dimmed = false
@@ -224,11 +271,11 @@ private struct FileTile: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            Image(systemName: "doc.text")
-                .font(.system(size: size * 0.48))
-                .foregroundStyle(.primary.opacity(0.7))
+            Image(systemName: kind.symbol)
+                .font(.system(size: size * 0.46))
+                .foregroundStyle(kind.tint)
                 .frame(width: size, height: size)
-                .background(Color.gray.opacity(0.22), in: .rect(cornerRadius: size * 0.27))
+                .background(kind.tint.opacity(0.18), in: .rect(cornerRadius: size * 0.27))
                 .overlay(RoundedRectangle(cornerRadius: size * 0.27).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
                 .opacity(dimmed ? 0.55 : 1)
             if let copy {
@@ -244,5 +291,87 @@ private struct FileTile: View {
         }
         .frame(width: size, height: size)
         .padding(.trailing, size * 0.1)
+    }
+}
+
+/// What kind of configuration a dotfile is, for its icon. Decided from its path; anything else is a plain document.
+struct FileKind {
+    let symbol: String
+    let tint: Color
+
+    init(_ relativePath: String) {
+        let path = relativePath.lowercased()
+        let name = (path as NSString).lastPathComponent
+        func any(_ parts: [String]) -> Bool { parts.contains { path.contains($0) } }
+        if name.hasSuffix(".keylayout") || any(["keyboard layouts/", "karabiner", "keybindings", "keymap", ".inputrc"]) {
+            (symbol, tint) = ("keyboard", .purple)
+        } else if any([".ssh/", ".gnupg/"]) {
+            (symbol, tint) = ("key", .yellow)
+        } else if any(["git"]) {
+            (symbol, tint) = ("arrow.triangle.branch", .orange)
+        } else if any(["zsh", "bash", "fish/", ".profile", ".aliases", ".exports", ".functions", ".hushlogin", "starship", ".env.sh"]) {
+            (symbol, tint) = ("terminal", .green)
+        } else if any(["vim", "nvim/", ".editorconfig", ".nanorc", "code/user/", "cursor/user/", "zed/", "sublime", "jetbrains"]) {
+            (symbol, tint) = ("chevron.left.forwardslash.chevron.right", .blue)
+        } else if any(["ghostty", "kitty", "alacritty", "wezterm", "tmux", "iterm", "warp"]) {
+            (symbol, tint) = ("macwindow", .teal)
+        } else if path.hasPrefix("bin/") || any(["/bin/", "hammerspoon"]) || [".sh", ".py", ".rb", ".js", ".swift"].contains(where: name.hasSuffix) {
+            (symbol, tint) = ("scroll", .mint)
+        } else if any([".npmrc", ".yarnrc", ".gemrc", "pip", ".tool-versions", "mise/", ".asdfrc", ".cargo/", "brewfile"]) {
+            (symbol, tint) = ("shippingbox", .brown)
+        } else {
+            (symbol, tint) = ("doc.text", .gray)
+        }
+    }
+}
+
+/// A profile that has the file: click to choose, profile by profile, where the file is kept. Applied when the popover
+/// closes, so the row stays while you switch.
+private struct DotfilePill: View {
+    @EnvironmentObject var state: AppState
+    let entry: DotfileEntry
+    let profile: String
+    /// Every profile that has the file now.
+    let owners: [String]
+    let apply: (Set<String>) -> Void
+    @State private var open = false
+    @State private var included: Set<String> = []
+
+    var body: some View {
+        Button { included = Set(owners); open = true } label: {
+            ProfileChip(name: profile, dimmed: !state.layers.contains(profile), showName: true)
+        }
+        .buttonStyle(.plain)
+        .help("In the \(state.title(of: profile)) profile – click to choose which profiles keep it")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("~/" + entry.relativePath).font(.headline.monospaced())
+                VStack(spacing: 0) {
+                    ForEach(Array(state.profileNames.enumerated()), id: \.element) { index, name in
+                        if index > 0 { Divider() }
+                        HStack(spacing: 10) {
+                            ProfileChip(name: name, dimmed: !state.layers.contains(name), showName: true)
+                                .frame(minWidth: 90, alignment: .leading)
+                            Text(state.layers.contains(name) ? "On this Mac" : "Not on this Mac")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Toggle("", isOn: Binding(
+                                get: { included.contains(name) },
+                                set: { on in if on { included.insert(name) } else { included.remove(name) } }))
+                                .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
+                Text(included.isEmpty
+                     ? "In no profile: Ignition stops tracking it. The file stays on this Mac."
+                     : "Each profile keeps its own copy of the file. A Mac that uses several gets the one of the last profile.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16).frame(width: 340)
+            .onDisappear { if included != Set(owners) { apply(included) } }
+        }
     }
 }

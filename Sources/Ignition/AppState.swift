@@ -305,6 +305,20 @@ final class AppState: ObservableObject {
 
     /// Chooses whether a tracked dotfile is copied into the home folder instead of linked
     /// (some apps ignore symlinks, e.g. keyboard layouts). Turning it off clears every profile.
+    /// Linked or copied, for every profile that has the file (they share the choice).
+    func setCopy(_ relativePath: String, copy: Bool, inEach owners: [String]) {
+        for name in profileNames {
+            guard var p = profiles[name] else { continue }
+            let had = p.copyFiles.contains(relativePath)
+            let wants = copy && owners.contains(name)
+            guard had != wants else { continue }
+            p.copyFiles.removeAll { $0 == relativePath }
+            if wants { p.copyFiles.append(relativePath) }
+            profiles[name] = p
+            persist(name)
+        }
+    }
+
     func setCopy(_ relativePath: String, copy: Bool, in owner: String) {
         for name in profileNames {
             guard var p = profiles[name] else { continue }

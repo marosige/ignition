@@ -121,6 +121,31 @@ public enum Dotfiles {
         return adopted
     }
 
+    /// The profiles (of these) that have a file for this path.
+    public static func profiles(having relativePath: String, among names: [String]) -> [String] {
+        names.filter { fm.fileExists(atPath: AppPaths.dotfilesDir($0).appendingPathComponent(relativePath).path) }
+    }
+
+    /// Puts the same file into another profile too (the home folder is left as it is).
+    public static func include(_ e: DotfileEntry, in profile: String) throws {
+        let target = AppPaths.dotfilesDir(profile).appendingPathComponent(e.relativePath)
+        guard !fm.fileExists(atPath: target.path) else { return }
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.copyItem(at: e.source.resolvingSymlinksInPath(), to: target)
+    }
+
+    /// Takes the file out of its profile. When the home folder links to it, the link moves to `fallback` (another
+    /// profile's file for the same path); without one, the file itself is put back in its place, so nothing on this
+    /// Mac goes missing.
+    public static func exclude(_ e: DotfileEntry, fallback: URL?) throws {
+        if e.state == .linked {
+            try fm.removeItem(at: e.destination)
+            if let fallback { try fm.createSymbolicLink(at: e.destination, withDestinationURL: fallback) }
+            else { try fm.copyItem(at: e.source.resolvingSymlinksInPath(), to: e.destination) }
+        }
+        try fm.removeItem(at: e.source)
+    }
+
     /// Moves a tracked file to another profile's folder, keeping the link in the home folder pointing at it.
     public static func move(_ e: DotfileEntry, to profile: String) throws {
         let target = AppPaths.dotfilesDir(profile).appendingPathComponent(e.relativePath)

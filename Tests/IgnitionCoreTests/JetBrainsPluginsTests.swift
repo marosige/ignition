@@ -66,3 +66,30 @@ final class JetBrainsToolTests: XCTestCase {
         if case .jetbrains(let launcher) = tool.kind { XCTAssertEqual(launcher, "idea") } else { XCTFail("not a JetBrains IDE") }
     }
 }
+
+final class DotfileExcludeTests: XCTestCase {
+    func testExcludeKeepsTheFileOrMovesTheLink() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("dots-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let a = root.appendingPathComponent("a/.zshrc"), b = root.appendingPathComponent("b/.zshrc")
+        let home = root.appendingPathComponent("home/.zshrc")
+        for url in [a, b, home] { try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true) }
+        try "from a".write(to: a, atomically: true, encoding: .utf8)
+        try "from b".write(to: b, atomically: true, encoding: .utf8)
+        try fm.createSymbolicLink(at: home, withDestinationURL: a)
+
+        // Another profile has it: the link moves there.
+        let entryA = DotfileEntry(relativePath: ".zshrc", profile: "a", source: a, destination: home, copy: false, state: .linked)
+        try Dotfiles.exclude(entryA, fallback: b)
+        XCTAssertEqual(try fm.destinationOfSymbolicLink(atPath: home.path), b.path)
+        XCTAssertFalse(fm.fileExists(atPath: a.path))
+
+        // The last one: the file stays, as a real file.
+        let entryB = DotfileEntry(relativePath: ".zshrc", profile: "b", source: b, destination: home, copy: false, state: .linked)
+        try Dotfiles.exclude(entryB, fallback: nil)
+        XCTAssertNil(try? fm.destinationOfSymbolicLink(atPath: home.path))
+        XCTAssertEqual(try String(contentsOf: home, encoding: .utf8), "from b")
+        XCTAssertFalse(fm.fileExists(atPath: b.path))
+    }
+}
