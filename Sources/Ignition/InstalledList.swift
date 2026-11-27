@@ -160,10 +160,12 @@ struct InstalledList {
         var ignoredRows: [SoftwareItem] = []
         for name in names {
             guard let packages = input.profiles[name]?.packages else { continue }
-            for e in packages.ignored where seenIgnored.insert(e.key).inserted {
+            for e in packages.ignored where !seenIgnored.contains(e.key) {
                 guard let ref = PackageRef(ignoredKey: e.key, title: e.title) else { continue }
-                // A profile that lists it as well (two Macs edited it) shows it in the list, not here.
-                if ref.contains(in: packages) { continue }
+                // A profile that lists it as well (two Macs edited it) shows it in the list, not here. Another
+                // profile including it does not matter: then it is in both parts.
+                if keys(ref).contains(where: { (listing[$0] ?? []).contains(name) }) { continue }
+                seenIgnored.insert(e.key)
                 let package: BrewPackage? = {
                     switch ref {
                     case .cask(let t): return entry(.cask, t)

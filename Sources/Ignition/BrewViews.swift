@@ -1149,7 +1149,9 @@ struct SoftwareItem: Identifiable {
     var installed = true
     /// Listed under "Ignored": a profile knows it and does not want it.
     var ignored = false
-    var id: PackageRef { ref }
+    /// The same software can be in the list and under "Ignored" (included in one profile, ignored in another):
+    /// the two rows need their own identity, or the list shows only one of them.
+    var id: String { ignored ? "ignored|" + ref.key : ref.key }
 }
 
 extension PackageRef {
