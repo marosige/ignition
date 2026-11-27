@@ -709,17 +709,14 @@ struct PackagePills: View {
         // A profile can ignore what it does not list; one that lists it has no reason to.
         let ignoreTargets = state.profileNames.filter { !have.contains($0) && !ignoring.contains($0) }
         HStack(spacing: 5) {
-            ForEach(ignoring, id: \.self) { name in
-                if editable { IgnoredPill(ref: ref, profile: name, comment: comment) }
-                else { IgnoredChip(profile: name) }
-            }
-            if !have.isEmpty {
-                // Icon and name while they fit, else icon or first letter; a great many wrap into lines.
+            if !have.isEmpty || !ignoring.isEmpty {
+                // Included and ignored together, each with icon and name while they fit, else icon or first letter;
+                // a great many wrap into lines.
                 WidthCap(cap: 320) {
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 5) { pills(have, names: true) }
-                        HStack(spacing: 5) { pills(have, names: false) }
-                        ChipFlowLayout(spacing: 5) { pills(have, names: false) }
+                        HStack(spacing: 5) { pills(have, ignoring: ignoring, names: true) }
+                        HStack(spacing: 5) { pills(have, ignoring: ignoring, names: false) }
+                        ChipFlowLayout(spacing: 5) { pills(have, ignoring: ignoring, names: false) }
                     }
                 }
             }
@@ -735,13 +732,17 @@ struct PackagePills: View {
     }
 
     @ViewBuilder
-    private func pills(_ have: [String], names: Bool) -> some View {
+    private func pills(_ have: [String], ignoring: [String], names: Bool) -> some View {
         ForEach(have, id: \.self) { name in
             if editable {
                 PackagePill(ref: ref, profile: name, showName: names, comment: comment)
             } else {
                 ProfileChip(name: name, dimmed: !state.layers.contains(name), showName: names)
             }
+        }
+        ForEach(ignoring, id: \.self) { name in
+            if editable { IgnoredPill(ref: ref, profile: name, showName: names, comment: comment) }
+            else { IgnoredChip(profile: name, showName: names) }
         }
     }
 }
@@ -750,6 +751,7 @@ struct PackagePills: View {
 struct IgnoredChip: View {
     @EnvironmentObject var state: AppState
     let profile: String
+    var showName = false
 
     var body: some View {
         HStack(spacing: 3) {
@@ -758,7 +760,7 @@ struct IgnoredChip: View {
                 // With one setup there is no profile to name (its chip would say "Saved").
                 Text("Ignored").font(.caption2.weight(.semibold))
             } else {
-                ProfileChip(name: profile, dimmed: true, showName: false)
+                ProfileChip(name: profile, dimmed: true, showName: showName)
             }
         }
         .foregroundStyle(.secondary)
@@ -772,12 +774,13 @@ struct IgnoredPill: View {
     @EnvironmentObject var state: AppState
     let ref: PackageRef
     let profile: String
+    var showName = false
     var comment: String?
     @State private var open = false
     @Environment(\.listHold) private var hold
 
     var body: some View {
-        Button { hold?.touched(); open = true } label: { IgnoredChip(profile: profile) }
+        Button { hold?.touched(); open = true } label: { IgnoredChip(profile: profile, showName: showName) }
             .buttonStyle(.plain)
             .popover(isPresented: $open, arrowEdge: .bottom) { ProfileSwitchesPopover(ref: ref, comment: comment, onApply: { hold?.touched() }) }
             .onChange(of: open) { _, isOpen in hold.map { $0.open = max(0, $0.open + (isOpen ? 1 : -1)) } }
