@@ -166,6 +166,32 @@ final class AppState: ObservableObject {
                 "prefs": .pref(.desktopDock), "general": .pref(.general)]
             if let d = pages[page] { destination = d; history = [d] }
         }
+        // A fresh Mac has no developer tools (no git): start installing them right away, so they are likely
+        // ready by the time someone signs in to GitHub.
+        if !AppPaths.isTestRun { Task { _ = await ensureDeveloperTools() } }
+    }
+
+    private var developerToolsTask: Task<Bool, Never>?
+
+    /// Makes sure Apple's Command Line Tools are installed, with a readable note while it runs. Callers that arrive
+    /// while the install is already running wait for the same one.
+    func ensureDeveloperTools() async -> Bool {
+        if AppPaths.isTestRun { return true }
+        if await Task.detached(operation: { DeveloperTools.isInstalled }).value { return true }
+        let task: Task<Bool, Never>
+        if let running = developerToolsTask {
+            task = running
+        } else {
+            task = Task.detached(priority: .userInitiated) { DeveloperTools.install() }
+            developerToolsTask = task
+            if status == nil { status = DeveloperTools.waitMessage }
+        }
+        let ok = await task.value
+        if developerToolsTask != nil {
+            developerToolsTask = nil
+            if status == DeveloperTools.waitMessage { status = nil }
+        }
+        return ok
     }
 
     // MARK: Navigation
@@ -934,6 +960,11 @@ final class AppState: ObservableObject {
     func connect() async {
         saveCredentials()
         guard let sync else { errorMessage = "Enter the repository and the access token first."; return }
+        // git comes with Apple's developer tools: wait for them (already installing since launch) instead of failing.
+        guard await ensureDeveloperTools() else {
+            errorMessage = "Apple's developer tools are not installed yet, and GitHub needs them. Click Install in the macOS window (open Terminal and run xcode-select --install if it is gone), then connect again."
+            return
+        }
         await work("Connecting…") {
             let r = sync.connect()
             return r.ok ? nil : r.combined

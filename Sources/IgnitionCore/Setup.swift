@@ -355,6 +355,15 @@ public enum Setup {
     /// `tools`: the helpers the rest of the plan needs (see `Packages.ignitionTools(for:)`).
     public static func installPackages(_ packages: Packages, tools: Packages = Packages.ignitionTools, log: @escaping Log) -> Bool {
         if !Brew.isInstalled {
+            // Homebrew needs Apple's developer tools first (usually already installed since Ignition started).
+            if !DeveloperTools.isInstalled {
+                log("Setting up Apple's developer tools first, one moment…")
+                guard DeveloperTools.install(log: log) else {
+                    log("✗ The developer tools are not installed. Click Install in the macOS window, then run Apply again.")
+                    return false
+                }
+                log("✓ Developer tools are installed")
+            }
             log("Homebrew is not installed yet. The official installer opens in Terminal: follow it there (it asks for your Mac password).")
             let cmd = "/bin/bash -c \\\"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\\\""
             Shell.run("osascript", ["-e", "tell application \"Terminal\" to activate", "-e", "tell application \"Terminal\" to do script \"\(cmd)\""])
