@@ -177,6 +177,22 @@ public enum PreferenceCatalog {
         toggle("dock.scroll-to-open", .desktopDock, "Dock", "Scroll up on an icon to show its windows", domain: dock, key: "scroll-to-open", default: false, restart: [.dock])
         toggle("desktop.click-to-show", .desktopDock, "Desktop & Stage Manager", "Click wallpaper to reveal desktop",
                "On: always. Off: only in Stage Manager.", domain: "com.apple.WindowManager", key: "EnableStandardClickToShowDesktop", default: true)
+        toggle("desktop.stage-manager", .desktopDock, "Desktop & Stage Manager", "Stage Manager", domain: "com.apple.WindowManager", key: "GlobalEnabled", default: false)
+        picker("windows.double-click", .desktopDock, "Windows", "Double-click a window's title bar to", domain: global, key: "AppleActionOnDoubleClick",
+               [.init(.string("Fill"), "Fill"), .init(.string("Maximize"), "Zoom"), .init(.string("Minimize"), "Minimize"), .init(.string("None"), "Do Nothing")],
+               default: .string("Fill"))
+        picker("windows.tabs", .desktopDock, "Windows", "Prefer tabs when opening documents", domain: global, key: "AppleWindowTabbingMode",
+               [.init(.string("always"), "Always"), .init(.string("fullscreen"), "In Full Screen"), .init(.string("manual"), "Never")],
+               default: .string("fullscreen"))
+        toggle("windows.ask-keep-changes", .desktopDock, "Windows", "Ask to keep changes when closing documents",
+               domain: global, key: "NSCloseAlwaysConfirmsChanges", default: false)
+        picker("windows.quit-keeps", .desktopDock, "Windows", "When quitting an app", "Whether its windows open again the next time.",
+               domain: global, key: "NSQuitAlwaysKeepsWindows",
+               [.init(.bool(false), "Close its windows"), .init(.bool(true), "Keep its windows")], default: .bool(false))
+        toggle("windows.tile-edge", .desktopDock, "Windows", "Drag windows to screen edges to tile", domain: "com.apple.WindowManager", key: "EnableTilingByEdgeDrag", default: true)
+        toggle("windows.tile-top", .desktopDock, "Windows", "Drag windows to menu bar to fill screen", domain: "com.apple.WindowManager", key: "EnableTopTilingByEdgeDrag", default: true)
+        toggle("windows.tile-option", .desktopDock, "Windows", "Hold ⌥ Option key while dragging windows to tile", domain: "com.apple.WindowManager", key: "EnableTilingOptionAccelerator", default: true)
+        toggle("windows.tile-margins", .desktopDock, "Windows", "Tiled windows have margins", domain: "com.apple.WindowManager", key: "EnableTiledWindowMargins", default: true)
         toggle("desktop.icons", .desktopDock, "Desktop Items", "Show items on desktop", domain: "com.apple.finder", key: "CreateDesktop", default: true, restart: [.finder])
         toggle("desktop.harddisks", .desktopDock, "Desktop Items", "Hard disks", domain: "com.apple.finder", key: "ShowHardDrivesOnDesktop", default: false, restart: [.finder])
         toggle("desktop.external", .desktopDock, "Desktop Items", "External disks", domain: "com.apple.finder", key: "ShowExternalHardDrivesOnDesktop", default: false, restart: [.finder])
