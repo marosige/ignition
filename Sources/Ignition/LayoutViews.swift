@@ -539,6 +539,15 @@ struct LoginAppsView: View {
             Task { await load(asking: false) }
         }
         .toolbar { PageToolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+                        NSWorkspace.shared.open(url)
+                    }
+                } label: { Label("Login Items Settings", systemImage: "gearshape") }
+                .help("Open Login Items in System Settings")
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
             if thisMac {
                 ToolbarItem(placement: .primaryAction) {
                     SaveThisMacButton(what: "login apps", empty: (live ?? []).isEmpty,
