@@ -365,7 +365,7 @@ public enum Setup {
                 log("✓ Developer tools are installed")
             }
             log("Installing Homebrew… one moment, this takes a few minutes.")
-            if !Brew.install(log: log) {
+            if !Brew.installHomebrew(log: log) {
                 // No password given, or the installer failed: the official installer in Terminal still works.
                 log("Homebrew did not install by itself. The official installer opens in Terminal: follow it there (it asks for your Mac password).")
                 let cmd = "/bin/bash -c \\\"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\\\""

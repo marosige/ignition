@@ -87,7 +87,10 @@ extension BrewStore {
         let key = package.id
         working.insert(key)
         logs[key] = []
+        let missing = !Brew.isInstalled
+        if missing { state.status = "Setting up Homebrew first, one moment. This takes a few minutes." }
         let result = await Task.detached { Brew.adopt(package) }.value
+        if missing { state.status = nil }
         working.remove(key)
         if result.ok {
             await refreshEverything()

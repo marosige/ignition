@@ -26,10 +26,23 @@ public enum Brew {
     }
     public static var isInstalled: Bool { executable != nil }
 
+    /// Installs Homebrew (and Apple's developer tools it needs) when it is missing, so that no action fails with
+    /// "brew: No such file or directory". Nil when Homebrew is there; otherwise the failure to hand back.
+    public static func ensureInstalled(log: @escaping (String) -> Void = { _ in }) -> ShellResult? {
+        if isInstalled { return nil }
+        guard DeveloperTools.install(log: log) else {
+            return ShellResult(status: 1, out: "", err: "Apple's developer tools are not installed yet. Click Install in the macOS window, then try again.")
+        }
+        log("Installing Homebrew first… one moment, this takes a few minutes.")
+        if installHomebrew(log: log) { return nil }
+        if Privileged.cancelledByUser { return ShellResult(status: 130, out: "", err: "Cancelled") }
+        return ShellResult(status: 1, out: "", err: "Homebrew could not be installed. Run Apply, or install it from brew.sh, then try again.")
+    }
+
     /// Runs the official Homebrew installer without Terminal. The installer asks for administrator rights through
     /// the same password Ignition already knows how to ask for (`SUDO_ASKPASS`), so nothing is typed anywhere else.
     /// Returns false when it failed or no password was given.
-    public static func install(log: @escaping (String) -> Void) -> Bool {
+    public static func installHomebrew(log: @escaping (String) -> Void) -> Bool {
         if isInstalled { return true }
         let script = "curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh | /bin/bash"
         let r = Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { sudo in
@@ -209,6 +222,7 @@ public enum Brew {
     /// Upgrades one package, or everything when `package` is nil.
     @discardableResult
     public static func upgrade(_ package: BrewPackage?, log: @escaping (String) -> Void) -> ShellResult {
+        if let failure = ensureInstalled(log: log) { return failure }
         guard let package else {
             return Privileged.withAskpass { Shell.run("brew", ["upgrade"], env: $0, onLine: log) }
         }
@@ -233,6 +247,7 @@ public enum Brew {
     /// Lets Homebrew take over an app that is already in /Applications (`--adopt`), instead of failing.
     @discardableResult
     public static func adopt(_ p: BrewPackage) -> ShellResult {
+        if let failure = ensureInstalled() { return failure }
         Privileged.withRequiredAskpass(true, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
             Shell.run("brew", ["install", "--cask", "--adopt", p.token], env: env)
         }
@@ -240,6 +255,7 @@ public enum Brew {
 
     @discardableResult
     public static func install(_ p: BrewPackage, log: @escaping (String) -> Void) -> ShellResult {
+        if let failure = ensureInstalled(log: log) { return failure }
         Privileged.withRequiredAskpass(p.kind == .cask, cancelled: ShellResult(status: 130, out: "", err: "Cancelled")) { env in
             Shell.run("brew", ["install"] + (p.kind == .cask ? ["--cask"] : []) + [p.token], env: env, onLine: log)
         }
