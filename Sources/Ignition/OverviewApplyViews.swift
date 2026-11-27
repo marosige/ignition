@@ -451,6 +451,10 @@ struct ApplyView: View {
     @State private var draft: Set<ApplyStep> = Set(ApplyStep.allCases)
     @State private var showOptions = false
     @State private var permissionStatus: [String: AppPermission.Status] = [:]
+    // What "Before You Start" checks besides permissions; read again every few seconds, so a note goes away once it is done.
+    @State private var storeSignedIn = true
+    @State private var onBattery = false
+    @State private var online = true
 
     private var firstRun: Bool { state.device.lastApplied == nil }
 
@@ -503,6 +507,13 @@ struct ApplyView: View {
             }
         } }
         .onAppear { draft = state.enabledSteps; refreshPermissions() }
+        // A permission switched on in System Settings, the App Store signed in to, the charger plugged in: the note goes away by itself.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                refreshPermissions()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshPermissions() }
         .task(id: "\(state.applyConfigured)|\(state.planFingerprint)|\(state.enabledSteps.count)") { await refreshPlan() }
     }
@@ -512,7 +523,15 @@ struct ApplyView: View {
             var result: [String: AppPermission.Status] = [:]
             for permission in AppPermission.all { result[permission.id] = permission.check() }
             let snapshot = result
-            await MainActor.run { permissionStatus = snapshot }
+            let signedIn = Mas.signedIn
+            let battery = SystemChecks.onBattery
+            let reachable = SystemChecks.online
+            await MainActor.run {
+                permissionStatus = snapshot
+                storeSignedIn = signedIn
+                onBattery = battery
+                online = reachable
+            }
         }
     }
 
@@ -581,14 +600,18 @@ struct ApplyView: View {
             let why = permission.optional ? "so it can show and hide apps in the menu bar the way your profiles say." : permission.reason
             items.append((permission.symbol, "Allow \(permission.title) for Ignition: \(why)", permission))
         }
-        if plan?.contains(where: { $0.storeID != nil }) == true, !Mas.signedIn {
+        if plan?.contains(where: { $0.storeID != nil }) == true, !storeSignedIn {
             items.append(("bag", "Sign in to the App Store first, so App Store apps can be installed.", nil))
         }
         if !Brew.isInstalled, plan?.contains(where: { $0.title == "Install Homebrew" }) == true {
             items.append(("terminal", "Homebrew is missing on this Mac, so Ignition installs it first. It asks for your Mac password once.", nil))
         }
-        if firstRun, plan?.isEmpty == false {
-            items.append(("powerplug", "Keep the Mac connected to power and the internet. Installing many apps can take a while.", nil))
+        // Only while it is a problem: on battery, or without internet.
+        if plan?.isEmpty == false, !online {
+            items.append(("wifi.slash", "This Mac is not connected to the internet. Apps and tools are downloaded, so connect first.", nil))
+        }
+        if firstRun, plan?.isEmpty == false, onBattery {
+            items.append(("powerplug", "Connect the Mac to power. Installing many apps can take a while.", nil))
         }
         return items
     }
