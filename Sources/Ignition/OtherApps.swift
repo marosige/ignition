@@ -81,18 +81,39 @@ extension BrewStore {
         working.remove("adopt-all")
     }
 
+    /// A profile that listed the app as one from the web lists it as the Homebrew app now (the comment stays),
+    /// so it is not left behind as an app that is "not installed".
+    private func moveToHomebrew(_ webNames: [String], as package: BrewPackage, state: AppState) {
+        guard !webNames.isEmpty else { return }
+        for name in state.profileNames {
+            guard var profile = state.profiles[name] else { continue }
+            let listed = profile.packages.manual.filter { entry in webNames.contains(entry.name) }
+            guard !listed.isEmpty else { continue }
+            profile.packages.manual.removeAll { entry in webNames.contains(entry.name) }
+            if !profile.packages.casks.contains(where: { $0.name == package.token }) {
+                let comment = listed.compactMap(\.comment).first(where: { !$0.isEmpty })
+                profile.packages.casks.append(PackageEntry(name: package.token, comment: comment ?? (package.desc.isEmpty ? nil : package.desc)))
+            }
+            state.profiles[name] = profile
+            state.persist(name)
+        }
+    }
+
     /// Lets Homebrew take over an app that is already installed.
     @discardableResult
     func adopt(_ package: BrewPackage, state: AppState) async -> Bool {
         let key = package.id
         working.insert(key)
         logs[key] = []
+        // The apps from the web this cask replaces: their names, before the scan sees them as Homebrew apps.
+        let webNames = otherMatches.filter { $0.value.id == package.id }.map(\.key)
         let missing = !Brew.isInstalled
         if missing { state.status = "Setting up Homebrew first, one moment. This takes a few minutes." }
         let result = await Task.detached { Brew.adopt(package) }.value
         if missing { state.status = nil }
         working.remove(key)
         if result.ok {
+            moveToHomebrew(webNames, as: package, state: state)
             await refreshEverything()
             return true
         }
