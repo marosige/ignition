@@ -75,7 +75,7 @@ public struct PrefOption: Equatable, Hashable {
 /// Settings that are not a plain `defaults` key.
 public enum PrefCustom: String {
     case timezone, networkTime, showLibrary, inputSource, defaultShell, trackpadClick, lockPassword, appearance
-    case accentColor, highlightColor, languages, firstWeekday, measurement, handoff
+    case accentColor, highlightColor, languages, firstWeekday, measurement, handoff, temperature
 }
 
 public enum ProcessToRestart: String { case dock = "Dock", finder = "Finder", systemUI = "SystemUIServer", controlCenter = "ControlCenter" }
@@ -252,8 +252,9 @@ public enum PreferenceCatalog {
             default: nil, custom: .firstWeekday)
         add("general.measurement", .general, "Language & Region", "Measurement system", nil, domain: "", key: "",
             .picker([PrefOption(.string("metric"), "Metric"), PrefOption(.string("us"), "US")]), default: nil, custom: .measurement)
-        picker("general.temperature", .general, "Language & Region", "Temperature", domain: global, key: "AppleTemperatureUnit",
-               [.init(.string("Celsius"), "Celsius (°C)"), .init(.string("Fahrenheit"), "Fahrenheit (°F)")], default: nil)
+        add("general.temperature", .general, "Language & Region", "Temperature", nil, domain: "", key: "",
+            .picker([PrefOption(.string("Celsius"), "Celsius (°C)"), PrefOption(.string("Fahrenheit"), "Fahrenheit (°F)")]),
+            default: nil, custom: .temperature)
         toggle("update.check", .general, "Software Update", "Check for updates", domain: "/Library/Preferences/com.apple.SoftwareUpdate", key: "AutomaticCheckEnabled",
                default: true, scope: .system)
         toggle("update.download", .general, "Software Update", "Download new updates when available", domain: "/Library/Preferences/com.apple.SoftwareUpdate", key: "AutomaticDownload",

@@ -153,13 +153,19 @@ public enum DefaultsService {
         case .languages:
             guard let list = CFPreferencesCopyAppValue("AppleLanguages" as CFString, kCFPreferencesAnyApplication) as? [String], !list.isEmpty else { return nil }
             return .string(list.joined(separator: ", "))
+        // Without their own key these follow the region: what the Mac uses then is what it shows (and what counts).
         case .firstWeekday:
-            guard let days = CFPreferencesCopyAppValue("AppleFirstWeekday" as CFString, kCFPreferencesAnyApplication) as? [String: Any],
-                  let day = (days["gregorian"] as? NSNumber)?.intValue else { return nil }
-            return .int(day)
+            if let days = CFPreferencesCopyAppValue("AppleFirstWeekday" as CFString, kCFPreferencesAnyApplication) as? [String: Any],
+               let day = (days["gregorian"] as? NSNumber)?.intValue { return .int(day) }
+            return .int(regionLocale.firstWeekday)
         case .measurement:
-            guard let metric = (CFPreferencesCopyAppValue("AppleMetricUnits" as CFString, kCFPreferencesAnyApplication) as? NSNumber)?.boolValue else { return nil }
-            return .string(metric ? "metric" : "us")
+            if let metric = (CFPreferencesCopyAppValue("AppleMetricUnits" as CFString, kCFPreferencesAnyApplication) as? NSNumber)?.boolValue {
+                return .string(metric ? "metric" : "us")
+            }
+            return .string(regionLocale.locale.measurementSystem == .us ? "us" : "metric")
+        case .temperature:
+            if let unit = CFPreferencesCopyAppValue("AppleTemperatureUnit" as CFString, kCFPreferencesAnyApplication) as? String { return .string(unit) }
+            return .string(UnitTemperature(forLocale: regionLocale.locale, usage: .weather) == .fahrenheit ? "Fahrenheit" : "Celsius")
         case .accentColor:
             guard let n = CFPreferencesCopyAppValue("AppleAccentColor" as CFString, kCFPreferencesAnyApplication) as? NSNumber else { return .string("multicolor") }
             return .string(accentNames[n.intValue] ?? "multicolor")
@@ -221,6 +227,8 @@ public enum DefaultsService {
             return Shell.run("defaults", ["write", "-g", "AppleLanguages", "-array"] + list)
         case .firstWeekday:
             return Shell.run("defaults", ["write", "-g", "AppleFirstWeekday", "-dict", "gregorian", "-int", String(value.intValue ?? 2)])
+        case .temperature:
+            return Shell.run("defaults", ["write", "-g", "AppleTemperatureUnit", "-string", value.stringValue == "Fahrenheit" ? "Fahrenheit" : "Celsius"])
         case .measurement:
             let metric = value.stringValue != "us"
             let units = Shell.run("defaults", ["write", "-g", "AppleMeasurementUnits", "-string", metric ? "Centimeters" : "Inches"])
@@ -238,6 +246,15 @@ public enum DefaultsService {
             colorsChanged()
             return r
         }
+    }
+
+    /// The region the Mac is set to (AppleLocale), read fresh: Ignition's own Locale.current is fixed at launch.
+    private static var regionLocale: (locale: Locale, firstWeekday: Int) {
+        let id = CFPreferencesCopyAppValue("AppleLocale" as CFString, kCFPreferencesAnyApplication) as? String ?? Locale.current.identifier
+        let locale = Locale(identifier: id)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        return (locale, calendar.firstWeekday)
     }
 
     private static let handoffDomain = "com.apple.coreservices.useractivityd"
@@ -315,6 +332,7 @@ public enum DefaultsService {
         case .handoff: return setHandoff(true)
         case .firstWeekday: return deleting("AppleFirstWeekday")
         case .measurement: _ = deleting("AppleMeasurementUnits"); return deleting("AppleMetricUnits")
+        case .temperature: return deleting("AppleTemperatureUnit")
         case .accentColor: let r = deleting("AppleAccentColor"); colorsChanged(); return r
         case .highlightColor: let r = deleting("AppleHighlightColor"); colorsChanged(); return r
         }
