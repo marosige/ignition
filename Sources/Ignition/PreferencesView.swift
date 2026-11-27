@@ -165,7 +165,7 @@ struct PreferenceRow: View {
     let def: PreferenceDef
 
     /// The state column at the right edge: the same width on every row, so it reads as one column.
-    static let savedColumn: CGFloat = 150
+    static let savedColumn: CGFloat = 210
 
     var body: some View {
         let origins = state.origins(for: def)
@@ -190,11 +190,8 @@ struct PreferenceRow: View {
             // This Mac, right-aligned like System Settings: changes the Mac right away.
             PrefValueControl(def: def, value: live) { state.applyLive(def, $0) }
             // Whether it is saved: "Save", "Saved", or "Saved: <other value>".
-            ViewThatFits(in: .horizontal) {
-                // Names while they fit on one line, else icons (or first letters), wrapping.
-                HStack(spacing: 4) { stateCell(origins, live: live, changed: changed, names: true) }
-                ChipFlowLayout(spacing: 4) { stateCell(origins, live: live, changed: changed, names: false) }
-            }
+            // The profile's name and the value, the pills wrapping onto more lines when there are several.
+            ChipFlowLayout(spacing: 4) { stateCell(origins, live: live, changed: changed, names: true) }
             .frame(width: Self.savedColumn, alignment: .leading)
         }
         .padding(.vertical, 3)
@@ -423,9 +420,10 @@ struct OriginPill: View {
                     }
                 } else {
                     ProfileMark(name: origin.profile, showName: showName)
+                    if showName { Text("·").opacity(0.6) }
                     Text(state.formatted(def, origin.value))
                     .lineLimit(1).truncationMode(.tail)
-                        .frame(maxWidth: 110, alignment: .leading)
+                        .frame(maxWidth: showName ? 90 : 110, alignment: .leading)
                         .fixedSize(horizontal: true, vertical: false)
                 }
             }
@@ -669,10 +667,7 @@ struct MenuBarAppsSection: View {
                     .labelsHidden().toggleStyle(.switch)
                     .help("Show \(row.name) in the menu bar of this Mac")
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) { savedCell(row, names: true) }
-                ChipFlowLayout(spacing: 4) { savedCell(row, names: false) }
-            }
+            ChipFlowLayout(spacing: 4) { savedCell(row, names: true) }
             .frame(width: PreferenceRow.savedColumn, alignment: .leading)
         }
         .padding(.vertical, 3)
