@@ -204,7 +204,8 @@ struct DotfilesView: View {
         let rest = Dotfiles.profiles(having: relativePath, among: state.profileNames).filter { $0 != profile }
         let next = rest.first(where: state.layers.contains) ?? rest.first
         try Dotfiles.exclude(entry, fallback: next.map { AppPaths.dotfilesDir($0).appendingPathComponent(relativePath) })
-        if rest.isEmpty { state.setCopy(relativePath, copy: false, inEach: []) }
+        // The profiles that still have it keep the choice; the one it left forgets it.
+        state.setCopy(relativePath, copy: entry.copy && !rest.isEmpty, inEach: rest)
     }
 
     /// The "…" at the end of a row.

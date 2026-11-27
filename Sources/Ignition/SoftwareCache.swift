@@ -31,8 +31,9 @@ enum SoftwareInfoStore {
         try? data.write(to: file, options: .atomic)
     }
 
-    /// What to save: every item a profile lists, with the best name and description known here; an item this Mac
-    /// knows nothing new about keeps what was saved.
+    /// What to save: every item a profile lists. What is saved stays as it is; this Mac only fills in what is missing
+    /// (an App Store description comes in the Mac's own language, and Macs that each wrote their own would change
+    /// the file back and forth with every save).
     static func merged(saved: [String: SoftwareInfo], profiles: [Profile], known: (String) -> SoftwareInfo?) -> [String: SoftwareInfo] {
         var out: [String: SoftwareInfo] = [:]
         // When nothing better is known: the name the profile itself keeps.
@@ -47,8 +48,8 @@ enum SoftwareInfoStore {
                 + pk.mas.map { "mas:\($0.id)" } + pk.manual.map { "manual:\($0.name)" } + pk.ignored.map(\.key)
             for key in keys where out[key] == nil {
                 let found = known(key), old = saved[key]
-                guard let name = found?.name ?? old?.name ?? fallback[key] else { continue }
-                let desc = found.map(\.desc).flatMap { $0.isEmpty ? nil : $0 } ?? old?.desc ?? ""
+                guard let name = old?.name ?? found?.name ?? fallback[key] else { continue }
+                let desc = old.map(\.desc).flatMap { $0.isEmpty ? nil : $0 } ?? found?.desc ?? ""
                 out[key] = SoftwareInfo(name: name, desc: desc)
             }
         }
