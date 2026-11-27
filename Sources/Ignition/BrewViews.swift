@@ -523,6 +523,8 @@ final class BrewStore: ObservableObject {
         let keys = Set(aliases(of: ref).map(\.key))
         profile.packages.ignored.removeAll { keys.contains($0.key) }
         if on {
+            // Included or ignored, never both: ignoring takes it out of the profile.
+            for form in aliases(of: ref) { form.remove(from: &profile.packages) }
             profile.packages.ignored.append(IgnoredItem(key: ref.key, title: ref.title))
             profile.packages.ignored.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         }

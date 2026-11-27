@@ -42,8 +42,9 @@ struct DetailRow<Value: View>: View {
     }
 }
 
-/// Which profiles list this software, one roomy row per profile with a switch.
-/// Switching on adds it to that profile, off removes it; Apply installs what a Mac's profiles list.
+/// Which profiles include this software and which ignore it: two cards, one roomy row per profile with a switch.
+/// Including adds it to that profile (Apply installs it); ignoring tells the profile it is not wanted (never
+/// installed, never reported as missing). A profile does one or the other: switching one on turns the other off.
 struct ProfilesCard: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var store: BrewStore
@@ -51,41 +52,61 @@ struct ProfilesCard: View {
     var comment: String?
 
     var body: some View {
-        DetailCard(state.simpleMode ? "Your Setup" : "Profiles") {
-            if ref.isIgnitionTool {
+        if ref.isIgnitionTool {
+            DetailCard(state.simpleMode ? "Your Setup" : "Profiles") {
                 Text("Ignition installs this itself, so no profile is needed.")
                     .foregroundStyle(.secondary).padding(.vertical, 12)
-            } else if state.simpleMode {
-                let saved = !store.profiles(containing: ref, state: state).isEmpty
+            }
+        } else if state.simpleMode {
+            let name = state.mainProfile
+            let saved = !store.profiles(containing: ref, state: state).isEmpty
+            let ignored = store.ignoringProfiles(ref, state: state).contains(name)
+            DetailCard("Included") {
                 Toggle(isOn: Binding(get: { saved }, set: { on in
-                    if on { store.add(ref, comment: comment, to: state.mainProfile, state: state) }
-                    else { store.remove(ref, from: state.mainProfile, state: state) }
+                    if on { store.add(ref, comment: comment, to: name, state: state) }
+                    else { store.remove(ref, from: name, state: state) }
                 })) {
                     Text("Keep in your setup")
                 }
                 .toggleStyle(.switch).padding(.vertical, 12)
                 Divider()
-                Text("Apply installs it on every Mac that uses your setup. Turning it off doesn't uninstall it here.")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .padding(.vertical, 12)
-            } else {
-                let have = store.profiles(containing: ref, state: state)
+                note("Apply installs it on every Mac that uses your setup. Turning it off doesn't uninstall it here.")
+            }
+            DetailCard("Ignored") {
+                Toggle(isOn: Binding(get: { ignored }, set: { store.setIgnored(ref, $0, in: name, state: state) })) {
+                    Text("Ignore in your setup")
+                }
+                .toggleStyle(.switch).padding(.vertical, 12)
+                Divider()
+                note("Not wanted: Apply never installs it, and it is not listed as unsaved.")
+            }
+        } else {
+            let have = store.profiles(containing: ref, state: state)
+            let ignoring = store.ignoringProfiles(ref, state: state)
+            DetailCard("Included") {
                 ForEach(Array(state.profileNames.enumerated()), id: \.element) { index, name in
                     if index > 0 { Divider() }
-                    row(name, have: have)
+                    includedRow(name, have: have)
                 }
                 Divider()
-                Text("Apply installs it on Macs that use these profiles. Turning one off doesn't uninstall it here.")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .padding(.vertical, 12)
+                note("Apply installs it on Macs that use these profiles. Turning one off doesn't uninstall it here.")
+            }
+            DetailCard("Ignored") {
+                ForEach(Array(state.profileNames.enumerated()), id: \.element) { index, name in
+                    if index > 0 { Divider() }
+                    ignoredRow(name, ignoring: ignoring)
+                }
+                Divider()
+                note("Known to the profile but not wanted: Apply never installs it there, and it is not listed as missing from a profile. Ignoring takes it out of that profile.")
             }
         }
     }
 
-    @ViewBuilder
-    private func row(_ name: String, have: [String]) -> some View {
-        let direct = have.contains(name)
-        let via = state.resolve([name]).first { $0 != name && have.contains($0) }
+    private func note(_ text: String) -> some View {
+        Text(text).font(.callout).foregroundStyle(.secondary).padding(.vertical, 12)
+    }
+
+    private func profileLabel(_ name: String, detail: String?) -> some View {
         HStack(spacing: 12) {
             ProfileChip(name: name, dimmed: !state.layers.contains(name), showName: true)
                 .scaleEffect(1.15, anchor: .leading)
@@ -93,10 +114,17 @@ struct ProfilesCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(state.layers.contains(name) ? "On this Mac" : "Not on this Mac")
                     .font(.callout).foregroundStyle(.secondary)
-                if let via {
-                    Text("Included through \(state.title(of: via))").font(.caption).foregroundStyle(.tertiary)
-                }
+                if let detail { Text(detail).font(.caption).foregroundStyle(.tertiary) }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func includedRow(_ name: String, have: [String]) -> some View {
+        let direct = have.contains(name)
+        let via = state.resolve([name]).first { $0 != name && have.contains($0) }
+        HStack(spacing: 12) {
+            profileLabel(name, detail: via.map { "Included through \(state.title(of: $0))" })
             Spacer()
             // A profile that builds on one that has it gets it from there: shown off and locked.
             Toggle("", isOn: Binding(
@@ -113,6 +141,18 @@ struct ProfilesCard: View {
                 }))
                 .labelsHidden().toggleStyle(.switch)
                 .disabled(via != nil)
+        }
+        .padding(.vertical, 12)
+    }
+
+    private func ignoredRow(_ name: String, ignoring: [String]) -> some View {
+        HStack(spacing: 12) {
+            profileLabel(name, detail: nil)
+            Spacer()
+            Toggle("", isOn: Binding(
+                get: { ignoring.contains(name) },
+                set: { store.setIgnored(ref, $0, in: name, state: state) }))
+                .labelsHidden().toggleStyle(.switch)
         }
         .padding(.vertical, 12)
     }
