@@ -64,8 +64,12 @@ public struct ExtensionTool: Identifiable, Hashable {
         return AppPaths.home + "/Library/Application Support/\(vendor)/\(folder)/plugins"
     }
 
-    /// The app, if it is on this Mac.
-    public var appPath: String? { appPaths.first { FileManager.default.fileExists(atPath: $0) } }
+    /// The app, if it is on this Mac: in /Applications, or in ~/Applications (where JetBrains Toolbox puts the IDEs).
+    public var appPath: String? {
+        let home = AppPaths.home + "/Applications/"
+        let places = appPaths + appPaths.map { home + ($0 as NSString).lastPathComponent }
+        return places.first { FileManager.default.fileExists(atPath: $0) }
+    }
 
     /// The command that manages extensions (nil when the app or its command line is missing).
     public var command: String? {

@@ -57,3 +57,12 @@ final class JetBrainsPluginsTests: XCTestCase {
         XCTAssertEqual(JetBrainsPlugins.installed(in: folder.path + "/missing"), [:])
     }
 }
+
+final class JetBrainsToolTests: XCTestCase {
+    func testIntelliJUsesItsPluginsFolder() throws {
+        let tool = try XCTUnwrap(ExtensionTool.tool("idea"))
+        XCTAssertTrue(tool.canListInstalled)
+        XCTAssertFalse(tool.canUninstall)
+        if case .jetbrains(let launcher) = tool.kind { XCTAssertEqual(launcher, "idea") } else { XCTFail("not a JetBrains IDE") }
+    }
+}
