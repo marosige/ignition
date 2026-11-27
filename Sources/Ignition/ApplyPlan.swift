@@ -247,6 +247,11 @@ final class ApplyRun {
     var currentItem: String? { didSet { changed() } }
     var doneItems: Set<String> = [] { didSet { changed() } }
     var itemTotal = 0 { didSet { changed() } }
+    /// The software rows of this run (their titles), so other "Installing …" lines are not taken for one of them.
+    var itemNames: Set<String> = []
+    var failedItems: Set<String> = [] { didSet { changed() } }
+    /// Counts finished runs, so an Apply page opened during the run works out the plan again when it ends.
+    var generation = 0 { didSet { changed() } }
     var lastLine = Date()
     var runStarted = Date()
 }

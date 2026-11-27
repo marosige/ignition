@@ -423,7 +423,7 @@ public enum Setup {
                 }
             }
         }
-        // Extensions of the other tools (VS Code's go through the Brewfile above).
+        // Extensions of the other tools (VS Code's are installed with the Homebrew items above).
         for tool in ExtensionTool.all where tool.id != "vscode" {
             let wanted = merged.extensions[tool.id] ?? []
             guard !wanted.isEmpty else { continue }
@@ -468,7 +468,12 @@ public enum Setup {
                 let short = e.name.components(separatedBy: "/").last ?? e.name
                 if casks.contains(short) { log("Using \(e.name)"); continue }
                 log("Installing \(e.name)")
-                let r = run(["install", "--cask", e.name])
+                var r = run(["install", "--cask", e.name])
+                // The app is there already, installed from the web: let Homebrew take it over instead of failing.
+                if !r.ok, r.combined.lowercased().contains("already an app") {
+                    log("\(e.name) is installed already: letting Homebrew take it over")
+                    r = run(["install", "--cask", "--adopt", e.name])
+                }
                 if !r.ok { log("✗ \(e.name) did not install: \(lastLine(r))"); failed.append(e.name) }
             }
             if !packages.vscode.isEmpty {

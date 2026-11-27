@@ -455,6 +455,8 @@ struct ApplyView: View {
     private var currentItem: String? { get { run_.currentItem } nonmutating set { run_.currentItem = newValue } }
     private var doneItems: Set<String> { get { run_.doneItems } nonmutating set { run_.doneItems = newValue } }
     private var itemTotal: Int { get { run_.itemTotal } nonmutating set { run_.itemTotal = newValue } }
+    private var itemNames: Set<String> { get { run_.itemNames } nonmutating set { run_.itemNames = newValue } }
+    private var failedItems: Set<String> { get { run_.failedItems } nonmutating set { run_.failedItems = newValue } }
     private var lastLine: Date { get { run_.lastLine } nonmutating set { run_.lastLine = newValue } }
     private var runStarted: Date { get { run_.runStarted } nonmutating set { run_.runStarted = newValue } }
     @State private var plan: [ApplyAction]?
@@ -534,7 +536,7 @@ struct ApplyView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshPermissions() }
-        .task(id: "\(state.applyConfigured)|\(state.planFingerprint)|\(state.enabledSteps.count)") { await refreshPlan() }
+        .task(id: "\(state.applyConfigured)|\(state.planFingerprint)|\(state.enabledSteps.count)|\(run_.generation)") { await refreshPlan() }
     }
 
     private func refreshPermissions() {
@@ -651,9 +653,17 @@ struct ApplyView: View {
         lastLine = Date()
         guard runningStep == .packages else { return }
         let words = line.split(separator: " ", maxSplits: 2).map(String.init)
-        guard words.count >= 2, words[0] == "Installing" || words[0] == "Using" else { return }
+        guard words.count >= 2 else { return }
+        // "✗ name did not install: …"
+        if words[0] == "✗", itemNames.contains(words[1]) {
+            failedItems.insert(words[1])
+            doneItems.remove(words[1])
+            if currentItem == words[1] { currentItem = nil }
+            return
+        }
+        guard words[0] == "Installing" || words[0] == "Using", itemNames.contains(words[1]) else { return }
         let token = words[1]
-        if let previous = currentItem, previous != token { doneItems.insert(previous) }
+        if let previous = currentItem, previous != token, !failedItems.contains(previous) { doneItems.insert(previous) }
         if words[0] == "Using" { doneItems.insert(token); return }
         currentItem = token
     }
@@ -768,7 +778,9 @@ struct ApplyView: View {
     /// A row's mark: to do, being done now, done, or failed.
     @ViewBuilder
     private func rowStatus(_ action: ApplyAction, step: ApplyStep) -> some View {
-        if let ok = results[step] {
+        if failedItems.contains(action.title) {
+            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+        } else if let ok = results[step] {
             if ok || doneItems.contains(action.title) { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
             else { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange) }
         } else if running, runningStep == step, step == .packages {
@@ -929,7 +941,9 @@ struct ApplyView: View {
         stepNumber = 0
         doneItems = []
         currentItem = nil
-        itemTotal = planned.filter { $0.step == .packages && $0.storeID == nil }.count
+        failedItems = []
+        itemNames = Set(planned.filter { $0.step == .packages && $0.storeID == nil && $0.title != "Install Homebrew" }.map(\.title))
+        itemTotal = itemNames.count
         runStarted = Date()
         lastLine = Date()
         now = Date()
@@ -961,7 +975,7 @@ struct ApplyView: View {
                 }
             }.value
             results[step] = ok
-            if step == .packages, let last = currentItem { doneItems.insert(last) }
+            if step == .packages, let last = currentItem, !failedItems.contains(last) { doneItems.insert(last) }
             output.append(ok ? "✓ \(step.title) done\n" : "✗ \(step.title) had problems\n")
         }
         runningStep = nil
@@ -969,6 +983,7 @@ struct ApplyView: View {
         await state.reloadLive()
         if only == nil, results.values.contains(true) { state.markApplied() }
         running = false
+        run_.generation += 1
         plan = await state.computeApplyPlan()
     }
 }
