@@ -90,7 +90,7 @@ public enum Setup {
     // MARK: Finder sidebar
 
     public static func applySidebar(_ items: [SidebarItem], log: Log) -> Bool {
-        guard Shell.which("mysides") else { log("mysides is missing – install it from Brewfile first"); return false }
+        guard Shell.which("mysides") else { log("✗ Finder favorites need the mysides tool, which Homebrew does not offer any more. Skipped."); return false }
         var ok = Shell.run("mysides", ["remove", "all"]).ok
         for item in items {
             let url = URL(fileURLWithPath: expandTilde(item.path), isDirectory: true).absoluteString
@@ -506,14 +506,18 @@ extension Packages {
         let all = ignitionTools
         var p = Packages()
         p.brews = all.brews.filter { ($0.name == "mas" && !profile.packages.mas.isEmpty) || ($0.name == "dockutil" && profile.dock != nil) }
-        p.casks = all.casks.filter { $0.name == "mysides" && profile.finderSidebar != nil }
+        p.casks = all.casks.filter { $0.name == "mysides" && profile.finderSidebar != nil && mysidesIsACask }
         return p
     }
 
     public static var ignitionTools: Packages {
         var p = Packages()
         p.brews = [PackageEntry(name: "mas", comment: "Mac App Store CLI"), PackageEntry(name: "dockutil", comment: "Dock layout")]
-        p.casks = [PackageEntry(name: "mysides", comment: "Finder sidebar")]
+        if mysidesIsACask { p.casks = [PackageEntry(name: "mysides", comment: "Finder sidebar")] }
         return p
     }
+
+    /// Homebrew does not have mysides any more (neither as a cask nor as a formula): planning it made `brew bundle`
+    /// fail with "no such cask". Switch back on when it is there again.
+    static let mysidesIsACask = false
 }
