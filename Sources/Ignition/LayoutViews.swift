@@ -546,7 +546,8 @@ struct LoginAppsView: View {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
                             NSWorkspace.shared.open(url)
                         }
-                    } label: { Label("Login Items Settings", systemImage: "gearshape") }
+                    } label: { Label("Open System Settings", systemImage: "arrow.up.forward.app") }
+                    .labelStyle(.titleAndIcon)
                     .help("Open Login Items in System Settings")
                 }
                 ToolbarSpacer(.fixed, placement: .primaryAction)
