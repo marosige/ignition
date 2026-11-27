@@ -133,7 +133,29 @@ final class AppState: ObservableObject {
     @Published var showDiff = false
     @Published var busy = false
     @Published var status: String?
-    @Published var errorMessage: String?
+    /// Errors caused by a missing dependency (git, Homebrew) are replaced by one that says so in plain words.
+    @Published var errorMessage: String? {
+        didSet {
+            guard let message = errorMessage, let friendly = dependencyExplanation(for: message), friendly != message else { return }
+            errorMessage = friendly
+        }
+    }
+
+    /// Whether a raw error comes from a missing dependency, and what to tell the user about it.
+    private func dependencyExplanation(for message: String) -> String? {
+        let text = message.lowercased()
+        let tools = text.contains("xcode-select") || text.contains("no developer tools") || text.contains("command line tools")
+            || text.contains("git: no such file") || text.contains("git: command not found")
+        let brew = text.contains("brew: no such file") || text.contains("brew: command not found") || text.contains("command not found: brew")
+        guard tools || brew else { return nil }
+        let name = tools ? "Apple's developer tools" : "Homebrew"
+        switch dependencies {
+        case .installing:
+            return "\(name) must be installed first, and Ignition is installing them now. Wait a moment (the Overview shows the progress), then try again."
+        default:
+            return "\(name) must be installed first. Open the Overview and click Install, wait until it finishes, then try again."
+        }
+    }
     @Published var connected = false
     /// When the profiles were last saved to a ZIP file, and what that or the last load said.
     @Published var lastBackup: Date? = AppPaths.defaults.object(forKey: "lastBackupDate") as? Date
