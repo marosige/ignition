@@ -120,7 +120,16 @@ final class BrewStore: ObservableObject {
     /// Apps in the Applications folder that neither Homebrew nor the App Store manages.
     @Published var otherApps: [OtherApp] = [] { didSet { dataVersion &+= 1 } }
     /// Of those, the ones Homebrew has a cask for (by app name).
-    @Published var otherMatches: [String: BrewPackage] = [:] { didSet { dataVersion &+= 1 } }
+    @Published var otherMatches: [String: BrewPackage] = [:] {
+        didSet {
+            dataVersion &+= 1
+            var byCask: [String: [String]] = [:]
+            for (app, cask) in otherMatches { byCask[cask.token, default: []].append(app) }
+            webAppsByCask = byCask.mapValues { $0.sorted() }
+        }
+    }
+    /// The other way round: cask token to the apps from the web it has.
+    private(set) var webAppsByCask: [String: [String]] = [:]
     /// Installed extensions per tool id, lowercased (only tools that can say).
     @Published var pluginsInstalled: [String: Set<String>] = [:]
     /// Tools (by id) that are on this Mac.
@@ -470,7 +479,7 @@ final class BrewStore: ObservableObject {
         case .manual(let name):
             if let cask = otherMatches[name] { return [ref, cask.ref] }
         case .cask(let token):
-            return [ref] + otherMatches.filter { $0.value.token == token }.keys.sorted().map { PackageRef.manual($0) }
+            return [ref] + (webAppsByCask[token] ?? []).map { PackageRef.manual($0) }
         default: break
         }
         return [ref]
@@ -479,16 +488,15 @@ final class BrewStore: ObservableObject {
     /// Installed here from the web, though a profile lists it as this Homebrew cask: the app's name, else nil.
     func webInstall(ofCask token: String) -> String? {
         guard !installedIDs.contains("cask:\(token)") else { return nil }
-        return otherMatches.first { $0.value.token == token }?.key
+        return webAppsByCask[token]?.first
     }
 
     /// Profiles that list the package (in either form): the ones on this Mac first, then the rest.
     func profiles(containing ref: PackageRef, state: AppState) -> [String] {
-        let order = state.viewLayers + state.profileNames.filter { !state.viewLayers.contains($0) }
-        let forms = aliases(of: ref)
-        return order.filter { name in
-            state.profiles[name].map { profile in forms.contains { $0.contains(in: profile.packages) } } ?? false
-        }
+        let forms = aliases(of: ref), listing = state.membership.listing
+        if forms.count == 1 { return listing[ref.key] ?? [] }
+        let found = Set(forms.flatMap { listing[$0.key] ?? [] })
+        return state.membershipOrder.filter(found.contains)
     }
 
     /// Saved in a profile this Mac follows.
@@ -503,9 +511,10 @@ final class BrewStore: ObservableObject {
 
     /// Profiles (on this Mac or not) that ignore the package.
     func ignoringProfiles(_ ref: PackageRef, state: AppState) -> [String] {
-        let order = state.viewLayers + state.profileNames.filter { !state.viewLayers.contains($0) }
-        let keys = Set(aliases(of: ref).map(\.key))
-        return order.filter { name in state.profiles[name]?.packages.ignored.contains { keys.contains($0.key) } ?? false }
+        let forms = aliases(of: ref), ignoring = state.membership.ignoring
+        if forms.count == 1 { return ignoring[ref.key] ?? [] }
+        let found = Set(forms.flatMap { ignoring[$0.key] ?? [] })
+        return state.membershipOrder.filter(found.contains)
     }
 
     /// Ignored by a profile this Mac follows: it is no "not in a profile" case here.
@@ -583,6 +592,7 @@ struct PackagePills: View {
     var comment: String?
     var editable = true
     @State private var toolInfo = false
+    @Environment(\.listHold) private var hold
 
     var body: some View {
         if ref.isIgnitionTool {
@@ -639,8 +649,8 @@ struct PackagePills: View {
             if editable {
                 AddPill(targets: missing, ignoreTargets: ignoreTargets, highlight: have.isEmpty && ignoring.isEmpty,
                         help: have.isEmpty ? "Not in any profile – add it to one" : "Add to another profile",
-                        add: { name in store.add(ref, comment: comment, to: name, state: state) },
-                        ignore: { name in store.setIgnored(ref, true, in: name, state: state) })
+                        add: { name in hold?.touched(); store.add(ref, comment: comment, to: name, state: state) },
+                        ignore: { name in hold?.touched(); store.setIgnored(ref, true, in: name, state: state) })
             }
         }
         // The pills get their room before the description does.
@@ -687,11 +697,14 @@ struct IgnoredPill: View {
     let profile: String
     var comment: String?
     @State private var open = false
+    @Environment(\.listHold) private var hold
 
     var body: some View {
-        Button { open = true } label: { IgnoredChip(profile: profile) }
+        Button { hold?.touched(); open = true } label: { IgnoredChip(profile: profile) }
             .buttonStyle(.plain)
-            .popover(isPresented: $open, arrowEdge: .bottom) { ProfileSwitchesPopover(ref: ref, comment: comment) }
+            .popover(isPresented: $open, arrowEdge: .bottom) { ProfileSwitchesPopover(ref: ref, comment: comment, onApply: { hold?.touched() }) }
+            .onChange(of: open) { _, isOpen in hold.map { $0.open = max(0, $0.open + (isOpen ? 1 : -1)) } }
+            .onDisappear { if open, let hold { hold.open = max(0, hold.open - 1) } }
     }
 }
 
@@ -703,14 +716,17 @@ struct PackagePill: View {
     var showName = false
     var comment: String?
     @State private var open = false
+    @Environment(\.listHold) private var hold
 
     var body: some View {
-        Button { open = true } label: {
+        Button { hold?.touched(); open = true } label: {
             ProfileChip(name: profile, dimmed: !state.layers.contains(profile), showName: showName)
         }
         .buttonStyle(.plain)
         .help(state.simpleMode ? "Saved in your setup – click to change" : "In the \(state.title(of: profile)) profile – click to move, ignore or remove")
-        .popover(isPresented: $open, arrowEdge: .bottom) { ProfileSwitchesPopover(ref: ref, comment: comment) }
+        .popover(isPresented: $open, arrowEdge: .bottom) { ProfileSwitchesPopover(ref: ref, comment: comment, onApply: { hold?.touched() }) }
+            .onChange(of: open) { _, isOpen in hold.map { $0.open = max(0, $0.open + (isOpen ? 1 : -1)) } }
+            .onDisappear { if open, let hold { hold.open = max(0, hold.open - 1) } }
     }
 }
 
@@ -1125,6 +1141,44 @@ struct InstalledView: View {
 
     private var items: [SoftwareItem] { built?.items ?? [] }
 
+    // MARK: Rows on their way out
+
+    /// Rows a profile change took out of the list, still shown (dimmed) for a moment so a misclick can be undone.
+    @State private var leaving: [SoftwareItem] = []
+    /// What the list showed last time, and with which choices: a row that drops out while they stay the same left
+    /// because of a profile change.
+    @State private var lastShown: [SoftwareItem] = []
+    @State private var lastChoices = ""
+    /// When the leaving rows go; every touch of a pill or the + moves it later.
+    @State private var releaseAt = Date.distantPast
+    @State private var hold = ListHold()
+    private static let linger: TimeInterval = 4
+
+    /// Everything that decides what the list shows, apart from the data.
+    private var choices: String {
+        "\(selection)|\(memory.query)|\(memory.sourceFilter)|\(memory.stateFilter)|\(memory.updatesOnly)|\(memory.adoptableOnly)|\(memory.needsProfileOnly)|\(memory.profileOffOnly)"
+    }
+
+    /// The list with the leaving rows in their place.
+    private var shown: [SoftwareItem] {
+        let rows = filtered
+        let present = Set(rows.map(\.ref.key))
+        let extra = leaving.filter { !present.contains($0.ref.key) }
+        guard !extra.isEmpty else { return rows }
+        return (rows + extra).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private func noteListChange() {
+        let rows = filtered
+        defer { lastShown = rows; lastChoices = choices }
+        guard choices == lastChoices, !showsPlaceholders else { leaving = []; return }
+        let present = Set(rows.map(\.ref.key))
+        let gone = lastShown.filter { !present.contains($0.ref.key) }
+        let known = Set(leaving.map(\.ref.key))
+        leaving = leaving.filter { !present.contains($0.ref.key) } + gone.filter { !known.contains($0.ref.key) }
+        if !gone.isEmpty { releaseAt = max(releaseAt, Date().addingTimeInterval(Self.linger)) }
+    }
+
     /// The ignored ones the search and the source filter let through (under the "Ignored" header, below the list).
     private var ignoredShown: [SoftwareItem] {
         guard memory.scope == "~saved", !memory.updatesOnly, !memory.adoptableOnly else { return [] }
@@ -1220,6 +1274,24 @@ struct InstalledView: View {
 
         } }
         .task(id: buildKey) { await buildList() }
+        .environment(\.listHold, hold)
+        .onAppear {
+            hold.touched = { [self] in
+                if releaseAt > Date() || !leaving.isEmpty { releaseAt = Date().addingTimeInterval(Self.linger) }
+            }
+            lastShown = filtered; lastChoices = choices
+        }
+        .onChange(of: filtered.map(\.ref.key)) { noteListChange() }
+        .onChange(of: choices) { noteListChange() }
+        .task(id: releaseAt) {
+            let wait = releaseAt.timeIntervalSinceNow
+            guard wait > 0 else { return }
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            // A pill's popover is still open: wait for it.
+            if hold.open > 0 { releaseAt = Date().addingTimeInterval(1); return }
+            withAnimation { leaving = [] }
+        }
         .task {
             // The catalog is what tells which apps from the web Homebrew can take over ("Use Homebrew").
             // What is cached shows at once; the Mac is looked at again in the background only when the cache is old.
@@ -1241,7 +1313,10 @@ struct InstalledView: View {
                 }
             }
             Section {
-                ForEach(filtered) { row($0) }
+                let staying = Set(filtered.map(\.ref.key))
+                ForEach(shown) { item in
+                    row(item).opacity(staying.contains(item.ref.key) ? 1 : 0.45)
+                }
             } header: {
                 // With an Ignored part below, this part gets its own header so the two read as a pair.
                 if !ignoredShown.isEmpty, !filtered.isEmpty {
@@ -1267,7 +1342,7 @@ struct InstalledView: View {
                 } else {
                     ContentUnavailableView("Nothing installed yet", systemImage: "mug")
                 }
-            } else if filtered.isEmpty && ignoredShown.isEmpty {
+            } else if shown.isEmpty && ignoredShown.isEmpty {
                 if memory.updatesOnly {
                     ContentUnavailableView("All done", systemImage: "checkmark.circle",
                                            description: Text("Everything is up to date."))

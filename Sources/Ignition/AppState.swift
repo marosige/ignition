@@ -240,6 +240,26 @@ final class AppState: ObservableObject {
         saveDevice()
     }
 
+    /// Which profiles list each software item and which ignore it, by item key (`cask:slack`, `mas:497799835`…),
+    /// the profiles on this Mac first. Rows ask this for their pills on every redraw, so it is built once per change.
+    var membership: (listing: [String: [String]], ignoring: [String: [String]]) {
+        cached("membership") {
+            let order = viewLayers + profileNames.filter { !viewLayers.contains($0) }
+            var listing: [String: [String]] = [:], ignoring: [String: [String]] = [:]
+            for name in order {
+                guard let pk = profiles[name]?.packages else { continue }
+                var keys = pk.casks.map { "cask:\($0.name)" } + pk.brews.map { "formula:\($0.name)" }
+                keys += pk.mas.map { "mas:\($0.id)" } + pk.vscode.map { "vscode:\($0.name)" } + pk.manual.map { "manual:\($0.name)" }
+                for (tool, entries) in pk.extensions { keys += entries.map { "plugin:\(tool):\($0.name)" } }
+                for key in Set(keys) { listing[key, default: []].append(name) }
+                for key in Set(pk.ignored.map(\.key)) { ignoring[key, default: []].append(name) }
+            }
+            return (listing, ignoring)
+        }
+    }
+    /// The order `membership` lists profiles in.
+    var membershipOrder: [String] { cached("membershipOrder") { viewLayers + profileNames.filter { !viewLayers.contains($0) } } }
+
     /// What is switched on for this Mac, in layering order.
     var layers: [String] { cached("layers") { resolve(device.activeProfiles) } }
     /// Same, plus the profile being edited (which may not be on this Mac).

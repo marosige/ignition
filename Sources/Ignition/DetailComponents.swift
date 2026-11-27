@@ -177,6 +177,8 @@ struct ProfileSwitchesPopover: View {
     @EnvironmentObject var store: BrewStore
     let ref: PackageRef
     var comment: String?
+    /// Called after the changes were written.
+    var onApply: () -> Void = {}
     @State private var included: Set<String> = []
     @State private var ignored: Set<String> = []
     @State private var loaded = false
@@ -255,6 +257,7 @@ struct ProfileSwitchesPopover: View {
         for name in state.profileNames where ignored.contains(name) != wasIgnored.contains(name) {
             store.setIgnored(ref, ignored.contains(name), in: name, state: state)
         }
+        onApply()
     }
 }
 

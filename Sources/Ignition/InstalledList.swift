@@ -177,6 +177,28 @@ struct InstalledList {
     }
 }
 
+// MARK: - Rows that leave the list wait a moment
+
+/// Tells the software list that you are changing a row's profiles (a pill or the + was used), so rows that no
+/// longer belong in the list stay a little longer: a misclick can be undone before the row is gone.
+/// A plain object, the same one for the whole list, so handing it down redraws nothing.
+final class ListHold {
+    var touched: () -> Void = {}
+    /// Popovers of the list's pills that are open: rows do not leave while one is.
+    var open = 0
+}
+
+private struct ListHoldKey: EnvironmentKey {
+    static let defaultValue: ListHold? = nil
+}
+
+extension EnvironmentValues {
+    var listHold: ListHold? {
+        get { self[ListHoldKey.self] }
+        set { self[ListHoldKey.self] = newValue }
+    }
+}
+
 // MARK: - Placeholders while a list loads
 
 /// Gray shapes laid out like the rows that are coming, with a light sweeping across them.
