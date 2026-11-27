@@ -29,10 +29,11 @@ struct WallpaperView: View {
         return order.map { (URL(fileURLWithPath: $0), count[$0] ?? 1) }
     }
 
-    /// The picture This Mac would save: the one most displays show, if it is a picture file.
-    private var savable: URL? {
-        pictures.max { $0.displays < $1.displays }.map(\.url).flatMap { Wallpaper.isImage($0) && FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
-    }
+    /// The picture most displays show.
+    private var main: URL? { pictures.max { $0.displays < $1.displays }?.url }
+
+    /// The file This Mac would save for it (the picture, or macOS's copy when the picture was deleted).
+    private var savable: URL? { main.flatMap { Wallpaper.savableFile(for: $0.path) } }
 
     var body: some View {
         List {
@@ -67,8 +68,8 @@ struct WallpaperView: View {
                                           return Wallpaper.same(pic, have)
                                       },
                                       replaces: { name in saved(name) != nil }) { name in
-                        guard let pic = savable else { return }
-                        change { try Wallpaper.save(pic, to: name) }
+                        guard let pic = savable, let main else { return }
+                        change { try Wallpaper.save(pic, to: name, name: main.lastPathComponent) }
                         state.device.editingProfile = name
                         state.saveDevice()
                         pageThisMac = false
@@ -95,8 +96,13 @@ struct WallpaperView: View {
                 EmptyRow(symbol: "photo", title: "No wallpaper found", hint: "macOS did not say which picture the displays show.")
             }
             ForEach(pictures, id: \.url) { picture in
+                let file = Wallpaper.savableFile(for: picture.url.path)
+                let gone = file != nil && file != picture.url
                 pictureCard(picture.url, caption: picture.displays == 1 ? "On 1 display" : "On \(picture.displays) displays",
-                            note: Wallpaper.isImage(picture.url) ? nil : "A built-in macOS wallpaper that is not a picture file: it cannot be saved.")
+                            note: !Wallpaper.isImage(picture.url) ? "A built-in macOS wallpaper that is not a picture file: it cannot be saved."
+                                : file == nil ? "The file was deleted, and macOS has no copy of it: it cannot be saved."
+                                : gone ? "The file was deleted since; macOS still keeps a copy of it, and that is what gets saved." : nil,
+                            preview: file)
                     .cardRow()
             }
         } header: {
@@ -137,9 +143,9 @@ struct WallpaperView: View {
 
     // MARK: Parts
 
-    private func pictureCard(_ url: URL, caption: String, note: String?) -> some View {
+    private func pictureCard(_ url: URL, caption: String, note: String?, preview: URL? = nil) -> some View {
         HStack(alignment: .top, spacing: 16) {
-            WallpaperThumb(url: url)
+            WallpaperThumb(url: preview ?? url)
             VStack(alignment: .leading, spacing: 4) {
                 Text(url.lastPathComponent).font(.headline)
                 Text(caption).font(.caption).foregroundStyle(.secondary)

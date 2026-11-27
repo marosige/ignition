@@ -27,15 +27,38 @@ public enum Wallpaper {
             .first
     }
 
-    /// Makes this picture the profile's wallpaper (replacing the one it had).
-    public static func save(_ source: URL, to profile: String) throws {
+    /// Makes this picture the profile's wallpaper (replacing the one it had). `name`: the file name to keep it under
+    /// (macOS's own copy has a made-up one; the original's name is nicer).
+    public static func save(_ source: URL, to profile: String, name: String? = nil) throws {
         let dir = folder(profile)
+        let fileName = name ?? source.lastPathComponent
         // Copied aside first: the picture may be the profile's own file.
-        let staged = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + source.lastPathComponent)
+        let staged = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + fileName)
         try fm.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
         if fm.fileExists(atPath: dir.path) { try fm.removeItem(at: dir) }
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        try fm.moveItem(at: staged, to: dir.appendingPathComponent(source.lastPathComponent))
+        try fm.moveItem(at: staged, to: dir.appendingPathComponent(fileName))
+    }
+
+    /// macOS keeps its own full-size copy of a picture wallpaper (in the wallpaper image extension's cache), so the
+    /// desktop still shows it after the original file was deleted. Nothing says which copy belongs to which picture:
+    /// the newest one is taken (the one set last).
+    public static func macOSCopy() -> URL? {
+        let caches = URL(fileURLWithPath: AppPaths.home + "/Library/Containers/com.apple.wallpaper.extension.image/Data/Library/Caches")
+        let files = (try? fm.contentsOfDirectory(at: caches, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return files.filter(isImage).max { a, b in
+            let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return da < db
+        }
+    }
+
+    /// The file a display's picture can be saved from: the picture itself, or, when it was deleted since, macOS's copy.
+    public static func savableFile(for path: String) -> URL? {
+        let url = URL(fileURLWithPath: path)
+        guard isImage(url) else { return nil }
+        if fm.fileExists(atPath: path) { return url }
+        return macOSCopy()
     }
 
     public static func remove(from profile: String) throws {
