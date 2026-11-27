@@ -14,9 +14,12 @@ final class WallpaperTests: XCTestCase {
     }
 
     func testAgentWatchesTheDisplays() {
-        let plist = Wallpaper.agentText(script: "/Users/someone/.ignition/wallpaper.js")
+        let plist = Wallpaper.agentText(script: "/Users/someone/.ignition/wallpaper.js",
+                                        watching: ["/Library/Preferences/com.apple.windowserver.displays.plist",
+                                                   "/Users/someone/Library/Preferences/ByHost/com.apple.windowserver.displays.ABC.plist"])
         XCTAssertTrue(plist.contains("<key>WatchPaths</key>"))
-        XCTAssertTrue(plist.contains("com.apple.windowserver.displays.plist"))
+        XCTAssertTrue(plist.contains("<string>/Library/Preferences/com.apple.windowserver.displays.plist</string>"))
+        XCTAssertTrue(plist.contains("ByHost/com.apple.windowserver.displays.ABC.plist"))
         XCTAssertTrue(plist.contains("<key>RunAtLoad</key><true/>"))
         let data = plist.data(using: .utf8)!
         XCTAssertNoThrow(try PropertyListSerialization.propertyList(from: data, format: nil))

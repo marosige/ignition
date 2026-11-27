@@ -163,7 +163,7 @@ final class AppState: ObservableObject {
                 "dock": .dock, "finder": .finderSidebar, "login": .loginApps, "wallpaper": .wallpaper, "folders": .directories, "dotfiles": .dotfiles,
                 "extensions": .extensions, "discover": .brewDiscover, "profiles": .profiles, "allsettings": .allSettings,
                 "menubar": .pref(MenuBarSettings.category),
-                "prefs": .pref(PrefCategory.allCases.first { !PreferenceCatalog.defs(in: $0).isEmpty }!)]
+                "prefs": .pref(.desktopDock), "general": .pref(.general)]
             if let d = pages[page] { destination = d; history = [d] }
         }
     }

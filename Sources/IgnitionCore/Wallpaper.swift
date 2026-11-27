@@ -82,8 +82,14 @@ public enum Wallpaper {
     private static let scriptPath = "~/.ignition/wallpaper.js"
     private static let agentPath = "~/Library/LaunchAgents/me.marosi.ignition.wallpaper.plist"
     private static let label = "me.marosi.ignition.wallpaper"
-    /// macOS rewrites this when the displays change.
-    private static let displaysFile = "/Library/Preferences/com.apple.windowserver.displays.plist"
+    /// macOS rewrites these when the displays change: the Mac's list, and the user's own copy (named after the Mac).
+    private static var displaysFiles: [String] {
+        let byHost = AppPaths.home + "/Library/Preferences/ByHost"
+        let own = ((try? fm.contentsOfDirectory(atPath: byHost)) ?? [])
+            .filter { $0.hasPrefix("com.apple.windowserver.displays.") && $0.hasSuffix(".plist") }
+            .map { byHost + "/" + $0 }
+        return ["/Library/Preferences/com.apple.windowserver.displays.plist"] + own
+    }
 
     /// Where the picture is put on this Mac: named after its content, so a new picture never reuses a path macOS
     /// already shows (it would keep the old image).
@@ -118,6 +124,8 @@ public enum Wallpaper {
 
     /// Puts the picture on every display now, and keeps it there (also on displays connected later).
     public static func apply(_ file: URL, log: (String) -> Void) -> Bool {
+        // Screenshot mode touches nothing of the real Mac (as with settings, see DefaultsService).
+        if ProcessInfo.processInfo.environment["IGNITION_DEMO"] != nil { log("Wallpaper \(file.lastPathComponent) (demo: not set)"); return true }
         guard let target = installedPath(for: file) else { log("The wallpaper \(file.lastPathComponent) could not be read."); return false }
         do {
             try fm.createDirectory(at: installedFolder, withIntermediateDirectories: true)
@@ -133,7 +141,7 @@ public enum Wallpaper {
             let agent = URL(fileURLWithPath: expandTilde(agentPath))
             try fm.createDirectory(at: agent.deletingLastPathComponent(), withIntermediateDirectories: true)
             if fm.fileExists(atPath: agent.path) { Shell.run("launchctl", ["bootout", "gui/\(getuid())", agent.path]) }
-            try agentText(script: script.path).write(to: agent, atomically: true, encoding: .utf8)
+            try agentText(script: script.path, watching: displaysFiles).write(to: agent, atomically: true, encoding: .utf8)
             Shell.run("launchctl", ["bootstrap", "gui/\(getuid())", agent.path])
 
             let now = Shell.run("osascript", ["-l", "JavaScript", script.path])
@@ -148,6 +156,7 @@ public enum Wallpaper {
 
     /// No profile of this Mac has a wallpaper any more: new displays are left alone (the picture stays as it is).
     public static func stopKeeping(log: (String) -> Void) {
+        if ProcessInfo.processInfo.environment["IGNITION_DEMO"] != nil { return }
         let agent = expandTilde(agentPath)
         if fm.fileExists(atPath: agent) {
             Shell.run("launchctl", ["bootout", "gui/\(getuid())", agent])
@@ -180,7 +189,7 @@ public enum Wallpaper {
         """
     }
 
-    static func agentText(script: String) -> String {
+    static func agentText(script: String, watching files: [String]) -> String {
         """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -189,7 +198,7 @@ public enum Wallpaper {
             <key>Label</key><string>\(label)</string>
             <key>ProgramArguments</key><array><string>/usr/bin/osascript</string><string>-l</string><string>JavaScript</string><string>\(script)</string><string>wait</string></array>
             <key>RunAtLoad</key><true/>
-            <key>WatchPaths</key><array><string>\(displaysFile)</string></array>
+            <key>WatchPaths</key><array>\(files.map { "<string>\($0)</string>" }.joined())</array>
             <key>KeepAlive</key><false/>
         </dict>
         </plist>

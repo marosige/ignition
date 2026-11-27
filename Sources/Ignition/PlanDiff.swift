@@ -43,7 +43,10 @@ struct ProfileDelta {
 
     /// A renamed profile shows up as one that is gone and one that is new: makes it one again.
     static func joiningRenames(_ deltas: [ProfileDelta]) -> [ProfileDelta] {
-        func file(_ path: String) -> String { path.components(separatedBy: "/dotfiles/").last ?? path }
+        func file(_ path: String) -> String {
+            if path.contains("/wallpaper/") { return "wallpaper/" + (path.components(separatedBy: "/wallpaper/").last ?? path) }
+            return path.components(separatedBy: "/dotfiles/").last ?? path
+        }
         var out = deltas
         for delta in deltas where delta.old == nil {
             guard let new = delta.new,
@@ -84,7 +87,8 @@ extension AppState {
             }
         }
         return ProfileDelta.joiningRenames(names.keys.sorted().map { name in
-            let dot = (names[name] ?? []).filter { $0.path.contains("/\(name)/dotfiles/") }
+            // Files of the profile besides its data: dotfiles and the wallpaper.
+            let dot = (names[name] ?? []).filter { $0.path.contains("/\(name)/dotfiles/") || $0.path.contains("/\(name)/wallpaper/") }
             return ProfileDelta(name: name, old: decode(name, oldRev), new: decode(name, newRev), dotfiles: dot)
         })
     }
@@ -252,7 +256,15 @@ extension AppState {
             break
         }
 
-        for file in delta.dotfiles {
+        // The wallpaper: a new picture replaces the old file, so one row for both.
+        let wallpaper = delta.dotfiles.filter { $0.path.contains("/wallpaper/") }
+        if let picture = wallpaper.first(where: { $0.status != "D" }) {
+            let name = picture.path.components(separatedBy: "/wallpaper/").last ?? picture.path
+            add(wallpaper.contains { $0.status == "D" } || picture.status != "A" ? .changed : .added, "photo", "Wallpaper", detail: name)
+        } else if let gone = wallpaper.first {
+            add(.removed, "photo", "Wallpaper", detail: gone.path.components(separatedBy: "/wallpaper/").last)
+        }
+        for file in delta.dotfiles where !file.path.contains("/wallpaper/") {
             let rel = file.path.components(separatedBy: "/dotfiles/").last ?? file.path
             let kind: PlanChange.Kind = file.status == "A" ? .added : (file.status == "D" ? .removed : .changed)
             add(kind, "doc.text", "~/\(rel)", detail: "dotfile")
