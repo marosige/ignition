@@ -146,6 +146,10 @@ public enum DefaultsService {
                 if let name, !name.isEmpty, name != "U.S." { return .string(name) }
             }
             return nil
+        case .handoff:
+            let value = CFPreferencesCopyValue("ActivityAdvertisingAllowed" as CFString, handoffDomain as CFString,
+                                               kCFPreferencesCurrentUser, kCFPreferencesCurrentHost) as? NSNumber
+            return .bool(value?.boolValue ?? true)
         case .languages:
             guard let list = CFPreferencesCopyAppValue("AppleLanguages" as CFString, kCFPreferencesAnyApplication) as? [String], !list.isEmpty else { return nil }
             return .string(list.joined(separator: ", "))
@@ -209,6 +213,8 @@ public enum DefaultsService {
             return setDefaultShell(name)
         case .appearance:
             return setAppearance(value.stringValue ?? "light")
+        case .handoff:
+            return setHandoff(value.boolValue ?? true)
         case .languages:
             let list = (value.stringValue ?? "").components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             guard !list.isEmpty else { return ShellResult(status: 1, out: "", err: "Name at least one language, e.g. en-US.") }
@@ -232,6 +238,17 @@ public enum DefaultsService {
             colorsChanged()
             return r
         }
+    }
+
+    private static let handoffDomain = "com.apple.coreservices.useractivityd"
+
+    /// Handoff is two switches System Settings sets together: offering activities to other devices, and taking theirs.
+    private static func setHandoff(_ on: Bool) -> ShellResult {
+        for key in ["ActivityAdvertisingAllowed", "ActivityReceivingAllowed"] {
+            let r = Shell.run("defaults", ["-currentHost", "write", handoffDomain, key, "-bool", on ? "true" : "false"])
+            if !r.ok { return r }
+        }
+        return ShellResult(status: 0, out: "", err: "")
     }
 
     /// AppleAccentColor values (no key: Multicolor).
@@ -295,6 +312,7 @@ public enum DefaultsService {
         // The languages are never removed: a Mac without any would fall back to what it was set up with, which is
         // rarely what was meant; "Reset" leaves them as they are.
         case .languages: return ShellResult(status: 0, out: "", err: "")
+        case .handoff: return setHandoff(true)
         case .firstWeekday: return deleting("AppleFirstWeekday")
         case .measurement: _ = deleting("AppleMeasurementUnits"); return deleting("AppleMetricUnits")
         case .accentColor: let r = deleting("AppleAccentColor"); colorsChanged(); return r

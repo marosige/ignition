@@ -75,7 +75,7 @@ public struct PrefOption: Equatable, Hashable {
 /// Settings that are not a plain `defaults` key.
 public enum PrefCustom: String {
     case timezone, networkTime, showLibrary, inputSource, defaultShell, trackpadClick, lockPassword, appearance
-    case accentColor, highlightColor, languages, firstWeekday, measurement
+    case accentColor, highlightColor, languages, firstWeekday, measurement, handoff
 }
 
 public enum ProcessToRestart: String { case dock = "Dock", finder = "Finder", systemUI = "SystemUIServer", controlCenter = "ControlCenter" }
@@ -254,6 +254,18 @@ public enum PreferenceCatalog {
             .picker([PrefOption(.string("metric"), "Metric"), PrefOption(.string("us"), "US")]), default: nil, custom: .measurement)
         picker("general.temperature", .general, "Language & Region", "Temperature", domain: global, key: "AppleTemperatureUnit",
                [.init(.string("Celsius"), "Celsius (°C)"), .init(.string("Fahrenheit"), "Fahrenheit (°F)")], default: nil)
+        toggle("update.check", .general, "Software Update", "Check for updates", domain: "/Library/Preferences/com.apple.SoftwareUpdate", key: "AutomaticCheckEnabled",
+               default: true, scope: .system)
+        toggle("update.download", .general, "Software Update", "Download new updates when available", domain: "/Library/Preferences/com.apple.SoftwareUpdate", key: "AutomaticDownload",
+               default: true, scope: .system)
+        toggle("update.install-macos", .general, "Software Update", "Install macOS updates", domain: "/Library/Preferences/com.apple.SoftwareUpdate", key: "AutomaticallyInstallMacOSUpdates",
+               default: false, scope: .system)
+        toggle("update.security", .general, "Software Update", "Install Security Responses and system files", domain: "/Library/Preferences/com.apple.SoftwareUpdate", key: "CriticalUpdateInstall",
+               default: true, scope: .system)
+        toggle("update.app-store", .general, "Software Update", "Install application updates from the App Store",
+               domain: "/Library/Preferences/com.apple.commerce", key: "AutoUpdate", default: true, scope: .system)
+        add("general.handoff", .general, "AirDrop & Handoff", "Allow Handoff between this Mac and your iCloud devices", nil,
+            domain: "", key: "", .toggle, default: .bool(true), custom: .handoff)
         add("finder.library", .finder, "Files", "Show the ~/Library folder", domain: "", key: "", .toggle, default: .bool(false), custom: .showLibrary)
         toggle("finder.folders-first", .finder, "Files", "Keep folders on top when sorting by name", domain: "com.apple.finder", key: "_FXSortFoldersFirst", default: false, restart: [.finder])
         toggle("finder.ext-warning", .finder, "Files", "Show warning before changing an extension", domain: "com.apple.finder", key: "FXEnableExtensionChangeWarning", default: true)
