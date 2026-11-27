@@ -125,6 +125,12 @@ enum Bench {
                     window.level = .normal
                     window.order(.below, relativeTo: 0)
                 }
+                if ProcessInfo.processInfo.environment["IGNITION_BENCH_SHOT"] == "dotfiles" {
+                    state.navigate(to: .dotfiles)
+                    await shot("dotfiles")
+                    NSApp.terminate(nil)
+                    return
+                }
                 state.navigate(to: .brewInstalled)
                 await shot("this-mac")
                 memory.scope = "~saved"; memory.profile = "work"
