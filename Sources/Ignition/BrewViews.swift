@@ -1401,7 +1401,7 @@ struct InstalledView: View {
         Form {
             if memory.profileOffOnly {
                 Section {
-                    InfoBox("Apps that are saved in a profile, but only in profiles that are switched off on this Mac. They are installed here, but no profile this Mac follows has them.")
+                    InfoBox("Installed here, but saved only in profiles this Mac doesn't use, so setting this Mac up again wouldn't bring them back.")
                         .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
             }
@@ -1499,7 +1499,7 @@ struct InstalledView: View {
             if offersProfileOff || memory.profileOffOnly { Text("Off profile").tag("~off") }
         }
         .pickerStyle(.segmented).labelsHidden().fixedSize()
-        .help("This Mac: installed here. In a profile: listed by a profile. Off profile: installed here, but only in profiles that are switched off on this Mac. No profile: installed here and in none.")
+        .help("This Mac: everything installed here. In a profile: what the profiles save. No profile: installed here, saved nowhere. Off profile: installed here, saved only in profiles this Mac doesn't use.")
     }
 
     /// Quiet extras under the toolbar, only while there is something to do: updates, and apps Homebrew can take over.
