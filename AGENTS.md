@@ -51,15 +51,24 @@ say clearly that the Swift code has not been compiled or tested.
 A change is done when it has tests where practical, `README.md` and `docs/ui-patterns.md` match
 any user-visible or UI change, and `swift test` passes.
 
-## Versions and releases
+## Releasing
 
-- There is no version file: the version comes from the tag `v<version>` (or the version typed into the Release
-  workflow's manual run). `build-app.sh` writes it into `Info.plist` through `IGNITION_VERSION`.
-- Release only when the owner asks. A release is a `v*` tag or a manual run of the **Release** workflow: it
-  builds `Ignition.zip` and `Ignition.dmg`, publishes a pre-release and redeploys the site.
-- Before a release: `swift test`, and refresh the landing page screenshots if the UI changed
-  (`scripts/screenshots/README.md`).
-- Releases are not notarized; the installer script and in-app updates use `Ignition.zip`.
+Release only when the owner asks. There is no version file: the version comes from the tag `v<version>`
+(or the version typed into the Release workflow's manual run) and `build-app.sh` writes it into `Info.plist`
+through `IGNITION_VERSION`.
+
+1. **Version:** SemVer. Patch for fixes, minor for features, major for breaking changes, unless the owner names one.
+2. **Check:** `swift test` passes and the app builds (`./scripts/build-app.sh`).
+3. **Screenshots:** if the UI changed, refresh the landing page screenshots on a Mac
+   (`scripts/screenshots/README.md`: `shoot-all.sh`, then `export.sh`, which writes `site/screens/*.webp`) and
+   commit them as `docs(site): …`.
+4. **Release commit:** the commit that carries the release has the trailer `Release: <version>`.
+5. **Publish:** tag `v<version>` on that commit and push the tag, or run the **Release** workflow by hand with the
+   version. Cloud sessions cannot push tags, so there the owner starts the manual run. The workflow tests, builds
+   `Ignition.zip` and `Ignition.dmg`, publishes a pre-release and redeploys the site.
+6. **Verify:** the release has both files, and `https://ignition.marosi.me/version.txt` shows the new version.
+
+Releases are not notarized. The installer script and in-app updates use `Ignition.zip`.
 
 ## Principles already in the code
 
