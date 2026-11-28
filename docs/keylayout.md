@@ -1,14 +1,14 @@
 ## Keylayout
 
 #### About
-The `en_hu.keylaout` was made by me with [ukelele](https://software.sil.org/ukelele/) unicode keyboard layout editor software.  
-With this keyboard layout you can use the ABC (english) keyboard layout and also be able to write all letters of the Hungarian alphabet.  
+The `en_hu.keylayout` was made by me with [Ukelele](https://software.sil.org/ukelele/), a Unicode keyboard layout editor.  
+With this keyboard layout you can use the ABC (English) keyboard layout and still be able to write all letters of the Hungarian alphabet.  
 #### Usage
-Press the ⌥ (option/alt) modifier key and press a character go get it's accentuated letter.
-* The ü,ű,ö,ő letters are above the u,o keys.  
-* There are two extra ⌥ keys
- * the list dot `•` character on the `l` key
- * the shrug emoticon `¯\_(ツ)_/¯` string on the `/` key.
+Hold the ⌥ (option/alt) key and press a letter to get its accented version.
+* The ü, ű, ö, ő letters are on the u and o keys.  
+* There are two extra ⌥ shortcuts:
+ * the bullet `•` on the `l` key
+ * the shrug emoticon `¯\_(ツ)_/¯` on the `/` key.
 
 ![The en-hu layout after pressing the option modifier key](./en-hu.png)  
 
