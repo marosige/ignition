@@ -57,14 +57,16 @@ Release only when the owner asks. There is no version file: the version comes fr
 (or the version typed into the Release workflow's manual run) and `build-app.sh` writes it into `Info.plist`
 through `IGNITION_VERSION`.
 
-1. **Version:** SemVer. Patch for fixes, minor for features, major for breaking changes, unless the owner names one.
+1. **Version:** SemVer. The owner names the version to start; do not pick one yourself.
 2. **Check:** `swift test` passes and the app builds (`./scripts/build-app.sh`).
-3. **Screenshots:** if the UI changed, refresh the landing page screenshots on a Mac
-   (`scripts/screenshots/README.md`: `shoot-all.sh`, then `export.sh`, which writes `site/screens/*.webp`) and
+3. **Screenshots:** before the release, ask the owner whether the landing page screenshots need refreshing and
+   name the ones you would update (the screens whose UI changed). Refresh only the ones the owner approves, on a
+   Mac (`scripts/screenshots/README.md`: `shoot-all.sh`, then `export.sh`, which writes `site/screens/*.webp`), and
    commit them as `docs(site): …`.
 4. **Release commit:** the commit that carries the release has the trailer `Release: <version>`.
-5. **Publish:** tag `v<version>` on that commit and push the tag, or run the **Release** workflow by hand with the
-   version. Cloud sessions cannot push tags, so there the owner starts the manual run. The workflow tests, builds
+5. **Publish:** in a session on the owner's computer, tag `v<version>` on that commit and push the tag. A cloud
+   session cannot push tags (the push is refused): there, ask the owner to run the **Release** workflow by hand
+   with the version. Either way the workflow tests, builds
    `Ignition.zip` and `Ignition.dmg`, publishes a pre-release and redeploys the site.
 6. **Verify:** the release has both files, and `https://ignition.marosi.me/version.txt` shows the new version.
 
