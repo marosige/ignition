@@ -22,7 +22,7 @@ These rules apply to every AI coding agent working in this repository (`CLAUDE.m
   else is worth improving, suggest it and ask; touch it only with the owner's permission.
 - **Bugs:** first write a test that reproduces the bug, then fix it. For UI-only fixes say how you verified it.
 - **UI work:** read `docs/ui-patterns.md` first and keep it up to date with the change.
-- **Never:** force-push `main` or rewrite published history, create tags or releases by hand, commit secrets
+- **Never:** force-push `main` or rewrite published history, release without the owner's request, commit secrets
   or build output (no tokens, keys or personal data in the repo, logs, commit messages or screenshots),
   or add a dependency without the owner's approval.
 
@@ -55,8 +55,10 @@ any user-visible or UI change, and `swift test` passes.
 
 - There is no version file: the version comes from the tag `v<version>` (or the version typed into the Release
   workflow's manual run). `build-app.sh` writes it into `Info.plist` through `IGNITION_VERSION`.
-- Only the owner releases: pushing a `v*` tag or running the **Release** workflow builds `Ignition.zip` and
-  `Ignition.dmg`, publishes a pre-release and redeploys the site. Agents never tag or edit releases.
+- Release only when the owner asks. A release is a `v*` tag or a manual run of the **Release** workflow: it
+  builds `Ignition.zip` and `Ignition.dmg`, publishes a pre-release and redeploys the site.
+- Before a release: `swift test`, and refresh the landing page screenshots if the UI changed
+  (`scripts/screenshots/README.md`).
 - Releases are not notarized; the installer script and in-app updates use `Ignition.zip`.
 
 ## Principles already in the code
