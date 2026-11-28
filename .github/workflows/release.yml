@@ -19,7 +19,7 @@ jobs:
       contents: write
     env:
       IGNITION_VERSION: ${{ inputs.version || '1.0.0' }}
-      IGNITION_SITE_URL: ${{ vars.NETLIFY_SITE_URL }}
+      IGNITION_SITE_URL: https://ignition.marosi.me
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain
@@ -63,12 +63,13 @@ jobs:
           files: |
             Ignition.zip
             Ignition.dmg
-      - name: Deploy landing page and download to Netlify
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
-          SITE_URL: ${{ vars.NETLIFY_SITE_URL }}
-        run: |
-          VERSION="${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', inputs.version) }}"
-          ./scripts/deploy-site.sh Ignition.zip Ignition.dmg "$VERSION" "$SITE_URL"
-          npx --yes netlify-cli deploy --prod --dir=dist --no-build
+
+  # The landing page serves the installer and the newest release, so it is redeployed after each release.
+  site:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/site.yml

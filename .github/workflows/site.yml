@@ -1,21 +1,31 @@
 name: Site
 
-# Redeploys the landing page when it changes, using the newest release's zip.
+# Publishes the landing page, the installer script and the newest release's zip/dmg with GitHub Pages
+# (https://ignition.marosi.me). Runs when the page changes and after every release.
 on:
   push:
     branches: [main]
     paths: ["site/**", "scripts/install.sh", "scripts/deploy-site.sh"]
   workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     env:
       GH_TOKEN: ${{ github.token }}
-      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+      SITE_URL: https://ignition.marosi.me
     steps:
       - uses: actions/checkout@v4
       - name: Newest release zip
@@ -24,7 +34,11 @@ jobs:
           [ -n "$TAG" ] || { echo "No release yet"; exit 1; }
           gh release download "$TAG" --pattern Ignition.zip --pattern Ignition.dmg
           echo "TAG=$TAG" >> "$GITHUB_ENV"
-      - name: Deploy
-        run: |
-          ./scripts/deploy-site.sh Ignition.zip Ignition.dmg "$TAG" "${{ vars.NETLIFY_SITE_URL }}"
-          npx --yes netlify-cli deploy --prod --dir=dist --no-build
+      - name: Assemble the site
+        run: ./scripts/deploy-site.sh Ignition.zip Ignition.dmg "$TAG" "$SITE_URL"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4

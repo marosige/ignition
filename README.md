@@ -62,7 +62,7 @@ anything that looks different from System Settings.
 On a fresh Mac:
 
 ```sh
-bash -c "$(curl -fsSL https://<your-landing-page>/install.sh)"
+bash -c "$(curl -fsSL https://ignition.marosi.me/install.sh)"
 ```
 
 Then: **GitHub Sync** → repository + token + device name → **Connect** → pick profiles → **Apply to this Mac**.

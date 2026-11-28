@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Assembles the Netlify site into dist/: the landing page, the install script and the app zip.
-# The repo is private, so Netlify (not GitHub) serves the download.
-#   scripts/deploy-site.sh path/to/Ignition.zip path/to/Ignition.dmg v1.2.3 https://your-site.netlify.app
+# Assembles the GitHub Pages site into dist/: the landing page, the install script and the app zip.
+#   scripts/deploy-site.sh path/to/Ignition.zip path/to/Ignition.dmg v1.2.3 https://ignition.marosi.me
 set -euo pipefail
 ZIP="${1:?path to Ignition.zip}"; DMG="${2:?path to Ignition.dmg}"; VERSION="${3:?version}"; SITE_URL="${4:?site url}"
 SITE_URL="${SITE_URL%/}"
