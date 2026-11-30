@@ -9,7 +9,7 @@ to a private GitHub repo, and on any other Mac you connect the repo, press **App
 
 | Area | What you get |
 | --- | --- |
-| **Settings** | Per-category panes (Desktop & Dock, Finder, Keyboard, Trackpad, Date & Time, …) – only the options Ignition really sets. Every row can be reset to the macOS default of the running OS version. |
+| **Settings** | Per-category panes (Desktop & Dock, Finder, Keyboard, Trackpad, Date & Time, …) – only the options Ignition really sets. Every row can be reset to the macOS default of the running OS version. **Displays › More Space on every display** sets the largest scaled resolution on every screen, including ones you plug in later (a login agent keeps it there); off returns to the default resolution. |
 | **Dock layout** | Visual editor: apps, spacers, folders, drag to reorder, import the current Dock, apply with `dockutil`. |
 | **Login apps** | The list of apps that start after login. |
 | **Finder sidebar** | Favorites list. |

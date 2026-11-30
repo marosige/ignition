@@ -75,7 +75,7 @@ public struct PrefOption: Equatable, Hashable {
 /// Settings that are not a plain `defaults` key.
 public enum PrefCustom: String {
     case timezone, networkTime, showLibrary, inputSource, defaultShell, trackpadClick, lockPassword, appearance
-    case accentColor, highlightColor, languages, firstWeekday, measurement, handoff, temperature
+    case accentColor, highlightColor, languages, firstWeekday, measurement, handoff, temperature, moreSpace
 }
 
 public enum ProcessToRestart: String { case dock = "Dock", finder = "Finder", systemUI = "SystemUIServer", controlCenter = "ControlCenter" }
@@ -342,6 +342,9 @@ public enum PreferenceCatalog {
         toggle("trackpad.swipe-navigate", .trackpad, "More Gestures", "Swipe between pages with two fingers", domain: global, key: "AppleEnableSwipeNavigateWithScrolls", default: true)
 
         // MARK: Displays
+        add("displays.more-space", .displays, "Resolution", "More Space on every display",
+            "The largest scaled resolution, also on displays you connect later. Off: the default resolution.",
+            domain: "", key: "", .toggle, default: .bool(false), custom: .moreSpace)
         toggle("displays.auto-brightness", .displays, "Brightness", "Automatically adjust brightness", domain: "com.apple.BezelServices", key: "dAuto", default: true)
         toggle("displays.auto-brightness-system", .displays, "Brightness", "Ambient light sensor: automatic display",
                domain: "/Library/Preferences/com.apple.iokit.AmbientLightSensor", key: "Automatic Display Enabled", default: true, scope: .system)
