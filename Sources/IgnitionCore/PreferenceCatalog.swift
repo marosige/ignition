@@ -326,6 +326,9 @@ public enum PreferenceCatalog {
         toggle("keyboard.period-substitution", .keyboard, "Text Input", "Add period with double-space", domain: global, key: "NSAutomaticPeriodSubstitutionEnabled", default: true)
         toggle("keyboard.smart-dashes", .keyboard, "Text Input", "Use smart dashes", domain: global, key: "NSAutomaticDashSubstitutionEnabled", default: true)
         toggle("keyboard.smart-quotes", .keyboard, "Text Input", "Use smart quotes", domain: global, key: "NSAutomaticQuoteSubstitutionEnabled", default: true)
+        toggle("keyboard.inline-prediction", .keyboard, "Text Input", "Show inline predictive text", domain: global, key: "NSAutomaticInlinePredictionEnabled", default: true)
+        toggle("keyboard.text-completion", .keyboard, "Text Input", "Suggest completions while typing", domain: global, key: "NSAutomaticTextCompletionEnabled", default: true)
+        toggle("keyboard.text-replacement", .keyboard, "Text Input", "Replace text automatically", "The text replacements from System Settings › Keyboard › Text Replacements.", domain: global, key: "NSAutomaticTextReplacementEnabled", default: true)
         add("keyboard.input-source", .keyboard, "Input Sources", "Custom keyboard layout", "Name of a .keylayout in ~/Library/Keyboard Layouts (shipped via dotfiles). Replaces the default input sources.",
             domain: "", key: "", .text(placeholder: "en_hu"), default: nil, custom: .inputSource)
         toggle("keyboard.backlight-auto", .keyboard, "Keyboard Backlight", "Adjust keyboard brightness in low light",
