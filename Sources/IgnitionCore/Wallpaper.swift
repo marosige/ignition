@@ -83,7 +83,7 @@ public enum Wallpaper {
     private static let agentPath = "~/Library/LaunchAgents/me.marosi.ignition.wallpaper.plist"
     private static let label = "me.marosi.ignition.wallpaper"
     /// macOS rewrites these when the displays change: the Mac's list, and the user's own copy (named after the Mac).
-    private static var displaysFiles: [String] {
+    static var displaysFiles: [String] {
         let byHost = AppPaths.home + "/Library/Preferences/ByHost"
         let own = ((try? fm.contentsOfDirectory(atPath: byHost)) ?? [])
             .filter { $0.hasPrefix("com.apple.windowserver.displays.") && $0.hasSuffix(".plist") }

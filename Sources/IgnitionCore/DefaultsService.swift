@@ -194,6 +194,8 @@ public enum DefaultsService {
             }
             let style = CFPreferencesCopyAppValue("AppleInterfaceStyle" as CFString, any) as? String
             return .string(style == "Dark" ? "dark" : "light")
+        case .moreSpace:
+            return .bool(DisplayModes.isMoreSpaceEverywhere())
         case .defaultShell:
             let r = Shell.run("dscl", [".", "-read", expandTilde("~"), "UserShell"])
             guard let path = r.out.components(separatedBy: " ").last else { return nil }
@@ -228,6 +230,8 @@ public enum DefaultsService {
             _ = Shell.run("defaults", ["delete", "com.apple.HIToolbox", "AppleEnabledInputSources"])
             let entry = "<dict><key>InputSourceKind</key><string>Keyboard Layout</string><key>KeyboardLayout ID</key><integer>1111</integer><key>KeyboardLayout Name</key><string>\(name)</string></dict>"
             return Shell.run("defaults", ["write", "com.apple.HIToolbox", "AppleEnabledInputSources", "-array-add", entry])
+        case .moreSpace:
+            return DisplayModes.set(moreSpace: value.boolValue ?? false)
         case .defaultShell:
             let name = value.stringValue ?? "zsh"
             return setDefaultShell(name)
@@ -338,6 +342,7 @@ public enum DefaultsService {
             return ShellResult(status: 0, out: "", err: "")
         case .showLibrary: return Shell.run("chflags", ["hidden", expandTilde("~/Library")])
         case .inputSource: return Shell.run("defaults", ["delete", "com.apple.HIToolbox", "AppleEnabledInputSources"])
+        case .moreSpace: return DisplayModes.set(moreSpace: false)
         case .defaultShell: return setDefaultShell("zsh")
         case .appearance: return setAppearance("light")
         // The languages are never removed: a Mac without any would fall back to what it was set up with, which is
