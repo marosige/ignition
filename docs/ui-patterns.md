@@ -20,6 +20,8 @@ Shared building blocks so the screens feel like one app. Individual screens may 
 
 ## Software pages (All Software, Install Software, Extensions)
 - Grouped `Form` lists; the profile membership is shown with `PackagePills` and the uninstall button comes last.
+- Extensions installed in an editor (VS Code, Android Studio, …) that no profile lists appear on the Overview under
+  "Not Saved Yet", like apps, and are included in "Save Everything".
 - Detail pages use `DetailCard`, `DetailRow` and `ProfilesCard`; the header shows the source logo and name.
 
 ## Dialogs

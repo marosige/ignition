@@ -304,6 +304,20 @@ struct OverviewView: View {
                 state.navigate(to: .brewInstalled)
             })
         }
+        let extensions = state.unsavedExtensions(store: store)
+        if !extensions.isEmpty {
+            let total = extensions.reduce(0) { $0 + $1.refs.count }
+            out.append(Todo(id: "extensions", signature: extensions.map { "\($0.tool.id):\($0.refs.count)" }.joined(separator: ","),
+                            symbol: "puzzlepiece.extension", color: .orange,
+                            title: "\(total) extension\(total == 1 ? " is" : "s are") not saved",
+                            detail: extensions.map { "\($0.tool.title) \($0.refs.count)" }.joined(separator: " · "),
+                            saveAll: { target in
+                                let refs = extensions.flatMap(\.refs)
+                                Task { await store.saveAll(refs, to: target, state: state) }
+                            }) {
+                state.navigate(to: .extensions)
+            })
+        }
         if state.effective.dock == nil {
             out.append(Todo(id: "dock", signature: "unsaved", symbol: "dock.rectangle", color: .orange,
                             title: "Your Dock layout is not saved", detail: "The apps and folders in your Dock, in their order.",
@@ -997,6 +1011,17 @@ final class LineSink: @unchecked Sendable {
 
 
 extension AppState {
+    /// Extensions and plugins installed in VS Code, Android Studio and the other tools that no profile lists (nor ignores),
+    /// per tool, in the order of the Extensions page.
+    func unsavedExtensions(store: BrewStore) -> [(tool: ExtensionTool, refs: [PackageRef])] {
+        ExtensionTool.all.compactMap { tool in
+            let installed = tool.id == "vscode" ? store.vscodeInstalled : (store.pluginsInstalled[tool.id] ?? [])
+            let refs = installed.sorted().map { tool.id == "vscode" ? PackageRef.vscode($0) : PackageRef.plugin(tool.id, $0) }
+                .filter { store.isUnassigned($0, state: self) }
+            return refs.isEmpty ? nil : (tool, refs)
+        }
+    }
+
     /// Settings this Mac has set to something other than the macOS default that no profile lists.
     var unplannedSettings: [PreferenceDef] {
         PreferenceCatalog.all.filter { isChangedHere($0) && !isPlanned($0) }
