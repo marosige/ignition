@@ -27,7 +27,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       SITE_URL: https://ignition.marosi.me
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Newest release zip
         run: |
           TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName')"
@@ -36,9 +36,9 @@ jobs:
           echo "TAG=$TAG" >> "$GITHUB_ENV"
       - name: Assemble the site
         run: ./scripts/deploy-site.sh Ignition.zip Ignition.dmg "$TAG" "$SITE_URL"
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
