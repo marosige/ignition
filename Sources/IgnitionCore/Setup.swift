@@ -434,6 +434,13 @@ public enum Setup {
                 if !tool.install(e.name, log: log).ok { ok = false; log("✗ \(tool.title): \(e.name) did not install") }
             }
         }
+        // Tools straight from GitHub, after Homebrew: what they depend on is there by now.
+        let github = GitHubInstaller.standard
+        for tool in merged.github where github.installedPath(tool) == nil {
+            log("Installing \(tool.name)")
+            do { try github.install(tool, log: log) }
+            catch { ok = false; log("✗ \(tool.name) did not install: \(error.localizedDescription)") }
+        }
         return ok
     }
 

@@ -178,7 +178,7 @@ final class AppState: ObservableObject {
             let pages: [String: Destination] = [
                 "overview": .overview, "settings": .settings, "sync": .sync, "apply": .apply, "software": .brewInstalled,
                 "dock": .dock, "finder": .finderSidebar, "login": .loginApps, "wallpaper": .wallpaper, "folders": .directories, "dotfiles": .dotfiles,
-                "extensions": .extensions, "discover": .brewDiscover, "profiles": .profiles, "allsettings": .allSettings,
+                "extensions": .extensions, "github": .github, "discover": .brewDiscover, "profiles": .profiles, "allsettings": .allSettings,
                 "menubar": .pref(MenuBarSettings.category),
                 "prefs": .pref(.desktopDock), "general": .pref(.general)]
             if let d = pages[page] { destination = d; history = [d] }
@@ -354,6 +354,7 @@ final class AppState: ObservableObject {
                 guard let pk = profiles[name]?.packages else { continue }
                 var keys = pk.casks.map { "cask:\($0.name)" } + pk.brews.map { "formula:\($0.name)" }
                 keys += pk.mas.map { "mas:\($0.id)" } + pk.vscode.map { "vscode:\($0.name)" } + pk.manual.map { "manual:\($0.name)" }
+                keys += pk.github.map { "github:\($0.name)" }
                 for (tool, entries) in pk.extensions { keys += entries.map { "plugin:\(tool):\($0.name)" } }
                 for key in Set(keys) { listing[key, default: []].append(name) }
                 for key in Set(pk.ignored.map(\.key)) { ignoring[key, default: []].append(name) }

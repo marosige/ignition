@@ -109,6 +109,7 @@ extension AppState {
                 add(.added, "plus.square.on.square", simpleMode ? "Setup started" : "Profile created",
                     detail: {
                         let apps = new.packages.casks.count + new.packages.brews.count + new.packages.mas.count + new.packages.manual.count
+                            + new.packages.github.count
                         return "\(new.preferences.count) setting\(new.preferences.count == 1 ? "" : "s"), \(apps) app\(apps == 1 ? "" : "s")"
                     }())
             }
@@ -159,6 +160,12 @@ extension AppState {
                         $0.packages.extensions[toolID, default: []].append(e)
                     }
                 }
+            }
+            for t in new.packages.github where !old.packages.github.contains(where: { $0.name == t.name }) {
+                add(.added, "arrow.down.circle", t.name, detail: "from GitHub") { $0.packages.github.removeAll { $0.name == t.name } }
+            }
+            for t in old.packages.github where !new.packages.github.contains(where: { $0.name == t.name }) {
+                add(.removed, "arrow.down.circle", t.name, detail: "from GitHub") { $0.packages.github.append(t) }
             }
             for m in new.packages.mas where !old.packages.mas.contains(where: { $0.id == m.id }) {
                 add(.added, "app.badge", m.name, detail: "App Store") { $0.packages.mas.removeAll { $0.id == m.id } }

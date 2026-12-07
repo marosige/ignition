@@ -31,7 +31,7 @@ enum ApplyStep: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .folders: return "Create the folder structure from your profiles"
-        case .packages: return "Install the Homebrew, App Store and VS Code software in your profiles"
+        case .packages: return "Install the Homebrew, App Store, VS Code and GitHub software in your profiles"
         case .dotfiles: return "Link or copy your dotfiles into your home folder"
         case .preferences: return "Set the settings saved in your profiles"
         case .dock: return "Arrange the Dock"
@@ -157,6 +157,13 @@ extension AppState {
                 for e in wanted where !have.contains(e.name.lowercased()) {
                     out.append(ApplyAction(step: .packages, title: e.name, detail: "\(tool.title) extension", symbol: tool.symbol))
                 }
+            }
+        }
+
+        if steps.contains(.packages) {
+            let github = GitHubInstaller.standard
+            for tool in profile.packages.github where github.installedPath(tool) == nil {
+                out.append(ApplyAction(step: .packages, title: tool.name, detail: "from GitHub (\(tool.repo))", symbol: "arrow.down.circle.fill"))
             }
         }
 

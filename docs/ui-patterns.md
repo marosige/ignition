@@ -18,10 +18,12 @@ Shared building blocks so the screens feel like one app. Individual screens may 
   (`ProfileMoveMenu`), then state / primary action (Link, Install).
 - Folders and dotfiles are sorted A to Z; the Dock and Finder lists are ordered by dragging.
 
-## Software pages (All Software, Install Software, Extensions)
+## Software pages (All Software, Install Software, Extensions, From GitHub)
 - Grouped `Form` lists; the profile membership is shown with `PackagePills` and the uninstall button comes last.
 - Extensions installed in an editor (VS Code, Android Studio, …) that no profile lists appear on the Overview under
   "Not Saved Yet", like apps, and are included in "Save Everything".
+- From GitHub lists one section with an `InfoBox`, an add row (like Extensions) and a row per tool: pills, link to
+  GitHub, then install or update, and uninstall last.
 - Detail pages use `DetailCard`, `DetailRow` and `ProfilesCard`; the header shows the source logo and name.
 
 ## Dialogs

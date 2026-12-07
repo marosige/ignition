@@ -189,7 +189,7 @@ struct ProfileStats: View {
     var body: some View {
         let profile = state.profiles[name] ?? Profile()
         let packages = profile.packages.brews.count + profile.packages.casks.count + profile.packages.mas.count
-            + profile.packages.manual.count
+            + profile.packages.manual.count + profile.packages.github.count
         let files = Dotfiles.trackedPaths(profiles: [name]).count
         HStack(spacing: 14) {
             stat("slider.horizontal.3", "\(profile.preferences.count)", profile.preferences.count == 1 ? "setting" : "settings")

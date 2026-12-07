@@ -110,7 +110,7 @@ enum Destination: Hashable {
     case overview, profiles, sync, apply
     case pref(PrefCategory)
     case dock, loginApps, finderSidebar, directories, dotfiles, wallpaper
-    case brewDiscover, brewInstalled, extensions, settings
+    case brewDiscover, brewInstalled, extensions, github, settings
     /// Every settings category in one list (opened from the Overview, not in the sidebar).
     case allSettings
 }
@@ -257,6 +257,7 @@ struct DetailRouter: View {
         case .allSettings: AllSettingsView()
         case .brewInstalled: InstalledView()
         case .extensions: ExtensionsView()
+        case .github: GitHubView()
         case .settings: IgnitionSettingsView()
         }
     }
@@ -343,6 +344,7 @@ struct SidebarView: View {
                 if !store.relevantTools(state: state).isEmpty {
                     Label("Extensions", systemImage: "puzzlepiece.extension").tag(Destination.extensions)
                 }
+                Label("From GitHub", systemImage: "chevron.left.slash.chevron.right").tag(Destination.github)
                 Label("Install", systemImage: "arrow.down.app").tag(Destination.brewDiscover)
             }
         }

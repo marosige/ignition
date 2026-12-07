@@ -87,7 +87,7 @@ struct InstalledList {
             case .cask, .formula: return installedIDs.contains(ref.key)
             case .mas(let id, _): return input.masInstalled.contains(id)
             case .manual(let name): return AppIconIndex.path(for: [name]) != nil
-            case .vscode, .plugin: return false
+            case .vscode, .plugin, .github: return false
             }
         }
         func nonEmpty(_ text: String?) -> String? { text.flatMap { $0.isEmpty ? nil : $0 } }

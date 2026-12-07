@@ -16,11 +16,14 @@ enum PackageRef: Hashable {
     case plugin(String, String)
     /// An app installed from the web (not Homebrew, not the App Store), remembered by its name.
     case manual(String)
+    /// A tool installed straight from a GitHub repository.
+    case github(GitHubTool)
 
     var title: String {
         switch self {
         case .cask(let t), .formula(let t), .vscode(let t), .plugin(_, let t), .manual(let t): return t
         case .mas(_, let name): return name
+        case .github(let tool): return tool.name
         }
     }
 
@@ -32,6 +35,7 @@ enum PackageRef: Hashable {
         case .vscode(let t): return p.vscode.contains { $0.name == t }
         case .plugin(let tool, let t): return (p.extensions[tool] ?? []).contains { $0.name == t }
         case .manual(let t): return p.manual.contains { $0.name == t }
+        case .github(let tool): return p.github.contains { $0.name == tool.name }
         }
     }
 
@@ -44,6 +48,7 @@ enum PackageRef: Hashable {
         case .vscode(let t): p.vscode.append(PackageEntry(name: t, comment: comment))
         case .plugin(let tool, let t): p.extensions[tool, default: []].append(PackageEntry(name: t, comment: comment))
         case .manual(let t): p.manual.append(PackageEntry(name: t, comment: comment))
+        case .github(let tool): p.github.append(tool)
         }
     }
 
@@ -57,6 +62,7 @@ enum PackageRef: Hashable {
             p.extensions[tool]?.removeAll { $0.name == t }
             if p.extensions[tool]?.isEmpty == true { p.extensions[tool] = nil }
         case .manual(let t): p.manual.removeAll { $0.name == t }
+        case .github(let tool): p.github.removeAll { $0.name == tool.name }
         }
     }
 }
@@ -86,6 +92,7 @@ extension PackageRef {
         case .vscode(let t): return "vscode:\(t)"
         case .plugin(let tool, let t): return "plugin:\(tool):\(t)"
         case .manual(let t): return "manual:\(t)"
+        case .github(let tool): return "github:\(tool.name)"
         }
     }
 }
@@ -222,6 +229,8 @@ final class BrewStore: ObservableObject {
     @Published var masDescriptions: [Int: String] = [:] { didSet { dataVersion &+= 1 } }
     /// When the software lists were last read from this Mac.
     private var lastRefresh: Date?
+    /// Counts uninstalls of GitHub tools, so their page looks again.
+    @Published var githubRemovals = 0
     /// The look at the Mac that is running, and whether another one was asked for meanwhile.
     private var refreshTask: Task<Void, Never>?
     private var refreshAgain = false
@@ -337,6 +346,7 @@ final class BrewStore: ObservableObject {
         case .vscode(let t): return vscodeInstalled.contains(t.lowercased())
         case .plugin(let tool, let t): return pluginsInstalled[tool]?.contains(t.lowercased()) ?? false
         case .manual(let t): return AppIconIndex.path(for: [t]) != nil
+        case .github(let tool): return GitHubInstaller.standard.installedPath(tool) != nil
         }
     }
 
@@ -393,7 +403,7 @@ final class BrewStore: ObservableObject {
             switch ref {
             case .cask, .formula: return Brew.upgrade(brew, log: log).ok
             case .mas(let id, _): return Mas.upgrade(id, log: log).ok
-            case .vscode, .plugin, .manual: return true
+            case .vscode, .plugin, .manual, .github: return true
             }
         }.value
         working.remove(key)
@@ -433,7 +443,7 @@ final class BrewStore: ObservableObject {
                 switch item.ref {
                 case .cask, .formula: return Brew.upgrade(item.brew, log: log).ok
                 case .mas(let id, _): return Mas.upgrade(id, log: log).ok
-                case .vscode, .plugin, .manual: return true
+                case .vscode, .plugin, .manual, .github: return true
                 }
             }.value
             if ok, let info = updates[key] {
@@ -536,9 +546,13 @@ final class BrewStore: ObservableObject {
             case .manual:
                 guard let manualPath else { return ShellResult(status: 1, out: "", err: "The app was not found in Applications.") }
                 return trashApp(at: manualPath)
+            case .github(let tool):
+                do { try GitHubInstaller.standard.uninstall(tool); return ShellResult(status: 0, out: "", err: "") }
+                catch { return ShellResult(status: 1, out: "", err: error.localizedDescription) }
             }
         }.value
         await refreshEverything()
+        if case .github = ref { githubRemovals += 1 }
         if result.ok { for name in removeFrom { remove(ref, from: name, state: state) } }
         else { state.errorMessage = Self.uninstallFailure(ref, result) }
     }

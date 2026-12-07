@@ -16,7 +16,23 @@ to a private GitHub repo, and on any other Mac you connect the repo, press **App
 | **Folders** | The directory structure you want (`~/workspace/work`, …). |
 | **Dotfiles** | Files are moved into the repo and symlinked back (or copied, for apps that ignore symlinks). Suggestions for files found on the Mac, backups of anything replaced. |
 | **Software** | One place for Homebrew, the Mac App Store and VS Code extensions: search and install, an Installed list with one-click updates and filters by profile, and an Extensions page. What a profile wants that this Mac still lacks shows up in Apply. |
+| **From GitHub** | Tools and apps neither Homebrew nor the App Store has, from public GitHub repositories: add `owner/repo` or the link of one file, and Apply installs them on every Mac. |
 | **GitHub sync** | Fine-grained token + `owner/repo`; optional config folder and branch. Green / orange / red status, one smart button (save, pull or sync), diff viewer and a conflict resolver. Commits are tagged with the device (`[Mac mini] Update base (settings)`). |
+
+## Software from GitHub
+
+On **Software › From GitHub** type `owner/repo` (for example `marosige/adbutil`) or paste the link of one file.
+Ignition takes the newest release if it has a zip, tar or program for your Mac, else the script named like the
+repository. Disk images and installer packages are not supported.
+
+* Commands go to `~/bin`, with a link in Homebrew's `bin` so every shell finds them. Apps go to `~/Applications`
+  and are marked as downloaded, so macOS checks them before they first open.
+* Apply installs what is missing. The update button on the page gets the newest version; uninstall moves it to the Trash.
+  A file that gets replaced is kept in `~/.ignition-backup`.
+* Ignition only downloads and places files, it never runs a repository's install script. What you install can still
+  run anything once you start it, so add only repositories you trust.
+* Dependencies are not installed for you: add them with Homebrew (adbutil needs `android-platform-tools`, and `gum`
+  is recommended).
 
 ## Profiles: base + personal / work
 

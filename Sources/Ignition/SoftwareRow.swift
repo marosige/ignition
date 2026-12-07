@@ -184,7 +184,7 @@ struct SoftwareRow: View, Equatable {
                 Button { openInstallerSearch(for: appName) } label: { Image(systemName: "magnifyingglass") }
                     .buttonStyle(.borderless)
                     .help("Search the web for the installer")
-            case .vscode, .plugin:
+            case .vscode, .plugin, .github:
                 EmptyView()
             }
         }

@@ -214,13 +214,15 @@ public struct Packages: Codable, Equatable {
     public var extensions: [String: [PackageEntry]] = [:]
     /// Apps that are neither in Homebrew nor in the App Store: remembered by name, installed by hand from the web.
     public var manual: [PackageEntry] = []
+    /// Tools and apps installed straight from a public GitHub repository.
+    public var github: [GitHubTool] = []
     /// Software this profile knows about and does not want: never installed by Apply, and not reported as "not in a
     /// profile" while the profile is on.
     public var ignored: [IgnoredItem] = []
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case taps, brews, casks, mas, vscode, extensions, manual, ignored }
+    enum CodingKeys: String, CodingKey { case taps, brews, casks, mas, vscode, extensions, manual, github, ignored }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -231,6 +233,7 @@ public struct Packages: Codable, Equatable {
         vscode = try c.decodeIfPresent([PackageEntry].self, forKey: .vscode) ?? []
         extensions = try c.decodeIfPresent([String: [PackageEntry]].self, forKey: .extensions) ?? [:]
         manual = try c.decodeIfPresent([PackageEntry].self, forKey: .manual) ?? []
+        github = try c.decodeIfPresent([GitHubTool].self, forKey: .github) ?? []
         ignored = try c.decodeIfPresent([IgnoredItem].self, forKey: .ignored) ?? []
     }
 
@@ -244,11 +247,12 @@ public struct Packages: Codable, Equatable {
         let used = extensions.filter { !$0.value.isEmpty }
         if !used.isEmpty { try c.encode(used, forKey: .extensions) }
         if !manual.isEmpty { try c.encode(manual, forKey: .manual) }
+        if !github.isEmpty { try c.encode(github, forKey: .github) }
         if !ignored.isEmpty { try c.encode(ignored, forKey: .ignored) }
     }
 
     public var isEmpty: Bool {
-        taps.isEmpty && brews.isEmpty && casks.isEmpty && mas.isEmpty && vscode.isEmpty && manual.isEmpty && ignored.isEmpty && extensions.values.allSatisfy(\.isEmpty)
+        taps.isEmpty && brews.isEmpty && casks.isEmpty && mas.isEmpty && vscode.isEmpty && manual.isEmpty && github.isEmpty && ignored.isEmpty && extensions.values.allSatisfy(\.isEmpty)
     }
 }
 
@@ -377,6 +381,9 @@ public struct Profile: Codable, Equatable {
             result.packages.casks = uniqueEntries(result.packages.casks + layer.packages.casks)
             result.packages.vscode = uniqueEntries(result.packages.vscode + layer.packages.vscode)
             result.packages.manual = uniqueEntries(result.packages.manual + layer.packages.manual)
+            for tool in layer.packages.github where !result.packages.github.contains(where: { $0.name == tool.name }) {
+                result.packages.github.append(tool)
+            }
             for (tool, list) in layer.packages.extensions {
                 result.packages.extensions[tool] = uniqueEntries((result.packages.extensions[tool] ?? []) + list)
             }
